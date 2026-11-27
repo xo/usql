@@ -4633,3 +4633,83 @@ ox.
 
 The `--help` example of the README was generated again on 2026-11-27 with
 `go run gen.go -examples`, against SQL Server 2025 through `dbrun`.
+
+## W84. A browser build of usql
+
+Source: notes from the hail session on 2026-11-28. hail
+(`github.com/xo/hail`) is a shell in pure Go that uses ox, rline and
+transit. It will have a build that runs in a browser, so that a reader can
+try it. The maintainer asked that the notes go to usql, because a browser
+build of usql uses the same design. No work has started.
+
+### SQLite
+
+The maintainer decided on 2026-11-28 that usql gets its own small
+`database/sql` driver for the browser. The driver calls a WebAssembly build
+of SQLite from Go, for example the official build of sqlite.org. Its speed
+is to be tried and measured later.
+
+The hail session measured these with Go 1.27.4 and TinyGo 0.44.0 on
+2026-11-28:
+
+- `modernc.org/sqlite` does not build for `GOOS=js` or `wasip1`.
+  `modernc.org/libc` v1.82.14 has no Go files for wasm. An open ticket asks
+  for the target: https://gitlab.com/cznic/libc/-/work_items/14.
+- `github.com/ncruces/go-sqlite3` v0.38.1 builds for `GOOS=js`, at 15.7 MB
+  with SQLite, and for `wasip1`. It converts SQLite from wasm to Go source
+  with wasm2go, and no longer uses wazero. Under Node it printed
+  `sqlite_version()` 3.54.1. It does not build with TinyGo, which has no
+  `os.SameFile`. Its storage in a browser (OPFS) was not tested. It is a
+  data point only. The maintainer chose the driver above.
+- ox, rline and transit build for `GOOS=js`. There rline uses its mode for
+  no terminal, so it gets no keys and no size. rline needs a small interface,
+  so that a host page can give it a terminal.
+- TinyGo's browser target does not send file reads and writes to
+  `globalThis.fs`. Standard Go under `GOOS=js` calls a `globalThis.fs` in the
+  style of Node, which `wasm_exec.js` replaces with stubs.
+
+### The design
+
+Gemini 3.1 Pro, DeepSeek V4 Pro and GPT-6 Astra agreed on this design:
+
+- Build for `GOOS=js`. WASI (`wasip1`, `wasip2`) is a second target, for
+  runtimes such as wasmtime and wazero.
+- Run the Go program in a Web Worker, and keep xterm.js on the main thread.
+  The two exchange input, output, resizes and interrupts with `postMessage`.
+  Only a Worker has the synchronous access handles of OPFS.
+- Under `GOOS=js`, a goroutine that waits on a channel lets the event loop
+  run. So a message handler can feed the input without `SharedArrayBuffer`.
+  A synchronous `fd_read` of WASI needs `SharedArrayBuffer`, `Atomics.wait`
+  and the COOP and COEP headers.
+- A browser has no signals. On Ctrl-C the host page sends an interrupt, and
+  Go cancels a context, so a driver must honor `QueryContext`. The last
+  resort is to end the Worker. The page must tell Ctrl-C apart from a copy
+  of a selection.
+- A browser has no TCP. A database over TCP needs a gateway on a server
+  that carries WebSocket to TCP, through the custom dialer of a driver. pgx
+  and `go-sql-driver/mysql` take one. A database with an HTTP API works
+  through `net/http`, which uses fetch under `GOOS=js` and is subject to
+  CORS. The wasm module must not hold the credentials of a gateway. The
+  gateway needs authentication and a list of allowed destinations.
+- Two tabs that write to one database corrupt it. Use Web Locks so that one
+  tab writes, or keep the state of each tab apart.
+- A browser can clear its storage, so offer export and import.
+  `config.yaml` can hold secrets.
+- Use an explicit interface for the file system, not the `globalThis.fs`
+  shim. TinyGo does not use the shim.
+- Link a chosen set of drivers with `no_drivers`, and serve the module
+  compressed. usql uses `database/sql`, YAML and much reflection, so its
+  browser build uses standard Go, not TinyGo.
+
+### Open questions for a maintainer
+
+1. Whether the plumbing goes in a new xo repository that hail and usql
+   share. The plumbing is the host page with xterm.js, the protocol of the
+   Worker, the adapter of the Go console, the adapters of the file system,
+   and a bundler. The three models said that such a repository holds the
+   plumbing only. The commands, the drivers and the configuration stay in
+   each program.
+2. Whether hail links usql into one binary as a command, which Astra
+   preferred, or loads a separate wasm module for each command, which Gemini
+   and DeepSeek preferred. hail builds with TinyGo, and usql builds with
+   standard Go.
