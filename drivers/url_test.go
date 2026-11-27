@@ -3,6 +3,7 @@ package drivers
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -55,6 +56,12 @@ func TestURLPathMustExist(t *testing.T) {
 	}
 	if u, err := URL(existing); err != nil || u.SchemeName != "sqlite3" {
 		t.Errorf("URL(%q) = %v, %v, want sqlite3", existing, u, err)
+	}
+	// dburl reads a directory and a socket as the socket of a server only on
+	// Unix, and on Windows the drive of an absolute path reads as the scheme
+	// of a URL
+	if runtime.GOOS == "windows" {
+		return
 	}
 	// a directory opens postgres
 	if u, err := URL(dir); err != nil || u.SchemeName != "postgres" {

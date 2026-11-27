@@ -24,6 +24,8 @@
 -----------+---------+----------+---------
  author_id | INTEGER | not null | 
  name      | VARCHAR | not null | 
+Indexes:
+    "authors_author_id_pkey" PRIMARY KEY, art
 Referenced by:
     TABLE "books" CONSTRAINT "books_author_id_author_id_fkey" FOREIGN KEY (author_id) REFERENCES authors(author_id)
 
@@ -35,15 +37,27 @@ Referenced by:
  book_id   | INTEGER | not null | 
  author_id | INTEGER |          | 
  title     | VARCHAR | not null | 
+Indexes:
+    "books_book_id_pkey" PRIMARY KEY, art
 Foreign-key constraints:
     "books_author_id_author_id_fkey" FOREIGN KEY (author_id) REFERENCES authors(author_id)
 
 
 -- \di *authors*
-Did not find any indexes named "*authors*".
+                  List of indexes
+ Schema |          Name          | Type  |  Table  
+--------+------------------------+-------+---------
+ main   | authors_author_id_pkey | index | authors
+(1 row)
+
 
 -- \di *books*
-Did not find any indexes named "*books*".
+               List of indexes
+ Schema |        Name        | Type  | Table 
+--------+--------------------+-------+-------
+ main   | books_book_id_pkey | index | books
+(1 row)
+
 
 -- SELECT book_id, author_id, title FROM books ORDER BY book_id;
  book_id | author_id |   title    

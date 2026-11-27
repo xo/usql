@@ -41,7 +41,9 @@ func TestIncludeStatementError(t *testing.T) {
 	if err := os.WriteFile(name, []byte("select 1;\nselect nope;\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.RunCommand(`\i ` + name); err != nil {
+	// a backslash of a Windows path would start a meta command, and Windows
+	// opens a path with forward slashes too
+	if err := h.RunCommand(`\i ` + filepath.ToSlash(name)); err != nil {
 		t.Errorf("\\i = %v, want no error", err)
 	}
 	if got := strings.Count(stderr.String(), "no such column: nope"); got != 1 {
