@@ -70,6 +70,7 @@ var (
 	ConfirmPassword           = `Confirm password: `
 	PasswordChangeFailed      = `\password for %q failed: %v`
 	CouldNotSetVariable       = `could not set variable %q`
+	FileDoesNotExist          = `%s does not exist: to create it, name its driver, as in %s:%s`
 	ChartParseFailed          = `\chart: invalid argument for %q: %v`
 	CommandIgnoredUseEndIf    = `\%s command ignored; use \endif or Ctrl-C to exit current \if block`
 	QueryIgnoredUseEndIf      = `query ignored; use \endif or Ctrl-C to exit current \if block`
@@ -116,6 +117,7 @@ var (
 		`recordsep_zero`:           `Record separator is zero byte.`,
 		`tableattr`:                `Table attributes are %q.`,
 		`time`:                     `Time display is %s.`,
+		`timezone`:                 `Time zone is %q.`,
 		`title`:                    `Title is %q.`,
 		`tuples_only`:              `Tuples only is %s.`,
 		`unicode_border_linestyle`: `Unicode border line style is %q.`,
@@ -126,6 +128,7 @@ var (
 	}
 	FormatFieldNameUnsetMap = map[string]string{
 		`tableattr`: `Table attributes unset.`,
+		`timezone`:  `Time zone is unset.`,
 		`title`:     `Title is unset.`,
 	}
 	TimingSet                 = `Timing is %s.`

@@ -886,6 +886,53 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - When the command of `\g |command` quits before it reads all the output, usql
   closes the pipe and waits for the command. Before, it left both.
 
+### Fixes found while writing usql.app
+
+The guides of usql.app ran every command that they show, and these were
+wrong. Each fix has a test.
+
+- `\copy` finds a named connection of `\cset` or of `config.yaml`, for the
+  source and the destination. Before, it reported `invalid database scheme`.
+- `\c DRIVER PARAMS`, `\cset NAME DRIVER PARAMS` and the list form of a
+  connection in `config.yaml` connect again. Before, they reported that the
+  driver was not available.
+- A path with no driver must exist, as the README says. usql reports a missing
+  file and names the driver that creates it, as in `sq:books.db`. Before,
+  `usql books.db` created an empty SQLite file, and an absolute path opened
+  the directory above it as the socket of PostgreSQL.
+- `-W` asks for the password of a named connection. Before, it reported that
+  the named connection was not a URL.
+- `\set` and `\unset` refuse the psql name of a setting, such as
+  `ON_ERROR_STOP`, and point to `\uset`, as they do for `pager`. So
+  `-v ON_ERROR_STOP=1` fails at startup.
+- The error of `\pset format` names `vertical`.
+- `\gset` fails when a column names a setting of usql, and a script that ends
+  with it exits with an error.
+- The prompt escape `%x` shows the state of the transaction, as in psql. It
+  reads the state from PostgreSQL and SQLite, and other drivers show `*` only
+  inside `\begin`.
+- On DuckDB, `\dnS` lists `main` once. dbmeta v0.50.1 shows the primary key
+  in `\d`, the columns of `\d` of an index, and `main` in `\dn`.
+- `\timing on` in `init.sql` or in a file of `\i` stays on after the file
+  ends.
+- A failed statement in `init.sql` no longer stops usql, unless
+  `on_error_stop` is on. `\i` writes the error of a failed statement once and
+  does not fail, as in psql, so the next `-c` runs.
+- `\begin -read-only` on SQLite is an error, because neither SQLite driver
+  makes the transaction read-only. Before, it began a transaction that could
+  write.
+- The time zone of `\pset timezone` moves only a timestamp with a time zone.
+  A date and a timestamp with no time zone stay as stored. `\pset timezone`
+  prints the zone that it set.
+- A statement prints a count only when it changes rows. On SQLite,
+  `CREATE INDEX`, `BEGIN` and `COMMIT` printed the count of the last
+  `INSERT`. `CREATE TABLE ... AS SELECT` no longer prints a count.
+- A DuckDB `DECIMAL` keeps every digit of its scale, so `4.50::decimal(8,2)`
+  prints `4.50`. DuckDB has a package of its own under `drivers/` for it.
+- `\chart bg=` sets the background of the chart. Before, it did nothing.
+- A NULL in a column of numbers is a gap in its series. Before, the whole
+  column was left out of the chart.
+
 ## What to check by hand
 
 Use dbmeta's `dbrun` to start a database: `DBMETA_OWNER_NAME=usql go run

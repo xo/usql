@@ -57,7 +57,7 @@ var (
 	// rows, as psql words it.
 	ErrNoRowsGset = errors.New(`no rows returned for \gset`)
 	// ErrInvalidFormatType is the invalid format type error.
-	ErrInvalidFormatType = errors.New(`\pset: allowed formats are unaligned, aligned, wrapped, html, asciidoc, latex, latex-longtable, troff-ms, json, csv, markdown`)
+	ErrInvalidFormatType = errors.New(`\pset: allowed formats are unaligned, aligned, wrapped, html, asciidoc, latex, latex-longtable, troff-ms, json, csv, vertical, markdown`)
 	// ErrInvalidFormatPagerType is the invalid format pager error.
 	ErrInvalidFormatPagerType = errors.New(`\pset: allowed pager values are on, off, always`)
 	// ErrInvalidFormatExpandedType is the invalid format expanded error.
@@ -84,6 +84,9 @@ var (
 	ErrUnableToNormalizeURL = errors.New(`unable to normalize URL`)
 	// ErrInvalidIsolationLevel is the invalid isolation level error.
 	ErrInvalidIsolationLevel = errors.New(`invalid isolation level`)
+	// ErrReadOnlyNotSupported is the error of \begin -read-only with a
+	// driver that cannot begin a read-only transaction.
+	ErrReadOnlyNotSupported = errors.New(`read-only transaction not supported by driver`)
 	// ErrNotSupported is the not supported error.
 	ErrNotSupported = errors.New(`not supported`)
 	// ErrWrongNumberOfArguments is the wrong number of arguments error.

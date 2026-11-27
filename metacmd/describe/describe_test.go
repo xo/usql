@@ -45,3 +45,31 @@ func TestTypePatterns(t *testing.T) {
 		t.Errorf("no patterns gave %q, want nil", got)
 	}
 }
+
+// TestInCatalog checks that \dn drops a schema of another catalog that has
+// the name of a schema of the current catalog, and keeps every schema when
+// the current catalog is not known.
+func TestInCatalog(t *testing.T) {
+	schemas := func() []dbmeta.Schema {
+		return []dbmeta.Schema{
+			{Catalog: "shop", Name: "main"},
+			{Catalog: "system", Name: "main"},
+			{Catalog: "temp", Name: "main"},
+			{Catalog: "system", Name: "information_schema"},
+			{Name: "public"},
+		}
+	}
+	names := func(v []dbmeta.Schema) []string {
+		var s []string
+		for _, schema := range v {
+			s = append(s, schema.Catalog+"."+schema.Name)
+		}
+		return s
+	}
+	if got, want := names(inCatalog(schemas(), "shop")), []string{"shop.main", "system.information_schema", ".public"}; !slices.Equal(got, want) {
+		t.Errorf("inCatalog(shop) = %q, want %q", got, want)
+	}
+	if got, want := names(inCatalog(schemas(), "")), names(schemas()); !slices.Equal(got, want) {
+		t.Errorf("inCatalog(\"\") = %q, want %q", got, want)
+	}
+}

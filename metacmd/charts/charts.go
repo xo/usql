@@ -74,6 +74,8 @@ type Chart struct {
 	XAxis    Series
 	YAxis    Series
 	Series   []Series
+	// Background is the color behind the chart, or nil for none.
+	Background color.Color
 }
 
 type Series struct {
@@ -82,21 +84,14 @@ type Series struct {
 	Data any
 }
 
+// MakeChart makes the chart of the result of a query, as columns. A column
+// is a series when each of its values is a number or empty, and at least one
+// is a number. An empty value is a NULL, which the series holds as NaN, and
+// which the chart leaves out as a gap.
 func MakeChart(cfg ChartConfig, cols []string, transposed [][]string) (*Chart, error) {
 	numCols := make([][]float64, len(cols))
 	for i, col := range transposed {
-		for _, v := range col {
-			f, err := parseFloat(v, cfg.Prec)
-			if err != nil {
-				numCols[i] = nil
-				break
-			}
-			if numCols[i] == nil {
-				// don't allocate slice unless we have at least some valid data
-				numCols[i] = make([]float64, 0, len(col))
-			}
-			numCols[i] = append(numCols[i], f)
-		}
+		numCols[i] = numbers(col, cfg.Prec)
 	}
 	firstReg, firstNumeric := -1, -1
 	for i, c := range numCols {
@@ -108,8 +103,9 @@ func MakeChart(cfg ChartConfig, cols []string, transposed [][]string) (*Chart, e
 		}
 	}
 	c := &Chart{
-		Title:    cfg.Title,
-		Subtitle: cfg.Subtitle,
+		Title:      cfg.Title,
+		Subtitle:   cfg.Subtitle,
+		Background: cfg.Background,
 	}
 	var x int
 	var chartType string
@@ -164,9 +160,15 @@ func (c Chart) ToVegaLite(width, height int) ([]byte, error) {
 		}
 		series = append(series, s.Name)
 		for i, v := range data {
-			if i < len(categories) {
-				values = append(values, vegaLiteRow{X: categories[i], Series: s.Name, Value: v})
+			if i >= len(categories) {
+				break
 			}
+			row := vegaLiteRow{X: categories[i], Series: s.Name}
+			// a NULL is a null value, which the chart leaves out
+			if !math.IsNaN(v) {
+				row.Value = &v
+			}
+			values = append(values, row)
 		}
 	}
 	mark := "line"
@@ -174,13 +176,14 @@ func (c Chart) ToVegaLite(width, height int) ([]byte, error) {
 		mark = c.Series[0].Type
 	}
 	spec := vegaLite{
-		Schema:   "https://vega.github.io/schema/vega-lite/v5.json",
-		Width:    width,
-		Height:   height,
-		Padding:  padding,
-		Autosize: vegaLiteAutosize{Type: "fit", Contains: "padding"},
-		Data:     vegaLiteData{Values: values},
-		Mark:     mark,
+		Schema:     "https://vega.github.io/schema/vega-lite/v5.json",
+		Width:      width,
+		Height:     height,
+		Padding:    padding,
+		Autosize:   vegaLiteAutosize{Type: "fit", Contains: "padding"},
+		Background: cssColor(c.Background),
+		Data:       vegaLiteData{Values: values},
+		Mark:       mark,
 		Encoding: vegaLiteEncoding{
 			// a sort of null keeps the order of the rows
 			X:     &vegaLiteChannel{Field: "x", Type: "nominal", Title: c.XAxis.Name, Sort: json.RawMessage("null")},
@@ -208,10 +211,12 @@ type vegaLite struct {
 	Height   int              `json:"height"`
 	Padding  int              `json:"padding"`
 	Autosize vegaLiteAutosize `json:"autosize"`
-	Title    *vegaLiteTitle   `json:"title,omitempty"`
-	Data     vegaLiteData     `json:"data"`
-	Mark     string           `json:"mark"`
-	Encoding vegaLiteEncoding `json:"encoding"`
+	// Background is a CSS color, or empty for the default of the renderer.
+	Background string           `json:"background,omitempty"`
+	Title      *vegaLiteTitle   `json:"title,omitempty"`
+	Data       vegaLiteData     `json:"data"`
+	Mark       string           `json:"mark"`
+	Encoding   vegaLiteEncoding `json:"encoding"`
 }
 
 // vegaLiteAutosize says how the chart fits its width and height.
@@ -233,9 +238,9 @@ type vegaLiteData struct {
 
 // vegaLiteRow is one value of one series.
 type vegaLiteRow struct {
-	X      string  `json:"x"`
-	Series string  `json:"series"`
-	Value  float64 `json:"value"`
+	X      string   `json:"x"`
+	Series string   `json:"series"`
+	Value  *float64 `json:"value"`
 }
 
 // vegaLiteEncoding maps the fields of a row to the channels of the mark.
@@ -253,6 +258,41 @@ type vegaLiteChannel struct {
 	Type  string `json:"type,omitempty"`
 	Title string `json:"title,omitempty"`
 	Sort  any    `json:"sort,omitempty"`
+}
+
+// numbers returns the values of a column as numbers, with NaN for an empty
+// value, or nil when a value is not a number or no value is one.
+func numbers(col []string, prec int) []float64 {
+	nums := make([]float64, 0, len(col))
+	found := false
+	for _, v := range col {
+		if v == "" {
+			nums = append(nums, math.NaN())
+			continue
+		}
+		f, err := parseFloat(v, prec)
+		if err != nil {
+			return nil
+		}
+		nums = append(nums, f)
+		found = true
+	}
+	if !found {
+		return nil
+	}
+	return nums
+}
+
+// cssColor returns c as a CSS color, or an empty string for nil.
+func cssColor(c color.Color) string {
+	if c == nil {
+		return ""
+	}
+	n := color.NRGBAModel.Convert(c).(color.NRGBA)
+	if n.A == 0xff {
+		return fmt.Sprintf("#%02x%02x%02x", n.R, n.G, n.B)
+	}
+	return fmt.Sprintf("rgba(%d, %d, %d, %.3g)", n.R, n.G, n.B, float64(n.A)/0xff)
 }
 
 func parseFloat(v string, prec int) (f float64, err error) {

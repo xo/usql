@@ -25,6 +25,10 @@ func TestRowCount(t *testing.T) {
 	}{
 		{"create table t (a int);", "0", false},
 		{"insert into t values (1), (2), (3);", "3", false},
+		// SQLite keeps the count of the INSERT, which these do not have
+		{"create index i on t (a);", "0", false},
+		{"begin;", "0", false},
+		{"commit;", "0", false},
 		{"select * from t;", "3", false},
 		{"select * from t where a > 1;", "2", false},
 		{"update t set a = a where a = 1;", "1", false},

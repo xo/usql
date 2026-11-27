@@ -67,6 +67,7 @@ func Driver() drivers.Driver {
 		},
 		ColumnTypes: pgshared.Dest,
 		ConnInfo:    connInfo,
+		TxStatus:    txStatus,
 		Err: func(err error) (string, string) {
 			var e *pgconn.PgError
 			if errors.As(err, &e) {
@@ -152,6 +153,25 @@ func Driver() drivers.Driver {
 			return n, err
 		},
 	}
+}
+
+// txStatus returns the state of the transaction of a connection of pgx, from
+// the status that the server sends with each ReadyForQuery, as libpq gives
+// it to psql.
+func txStatus(dc any) drivers.TxStatus {
+	c, ok := dc.(*stdlib.Conn)
+	if !ok {
+		return drivers.TxUnknown
+	}
+	switch c.Conn().PgConn().TxStatus() {
+	case 'I':
+		return drivers.TxIdle
+	case 'T':
+		return drivers.TxActive
+	case 'E':
+		return drivers.TxFailed
+	}
+	return drivers.TxUnknown
 }
 
 // connInfo returns what psql's \conninfo shows about a connection of pgx: the

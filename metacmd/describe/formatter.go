@@ -1291,6 +1291,7 @@ func (f *Formatter) ListSchemas(ctx context.Context, pattern string, verbose, sh
 	if err != nil {
 		return f.check(`\dn`, err)
 	}
+	schemas = inCatalog(schemas, f.currentCatalog(ctx, schemas))
 	slices.SortStableFunc(schemas, func(a, b dbmeta.Schema) int {
 		return cmp.Compare(a.Name, b.Name)
 	})
@@ -1313,6 +1314,41 @@ func (f *Formatter) ListSchemas(ctx context.Context, pattern string, verbose, sh
 		r.add(v...)
 	}
 	return encode(f.out, r, text.ListOfSchemas, nil, f.params())
+}
+
+// currentCatalog returns the catalog of the current schema, when a schema of
+// schemas names its catalog. It returns "" when dbmeta reports no current
+// catalog.
+func (f *Formatter) currentCatalog(ctx context.Context, schemas []dbmeta.Schema) string {
+	if !some(schemas, func(s dbmeta.Schema) bool { return s.Catalog != "" }) || !f.supports(dbmeta.CurrentSchema) {
+		return ""
+	}
+	current, err := all(ctx, f, dbmeta.CurrentSchema, dbmeta.Args{})
+	if err != nil || len(current) == 0 {
+		return ""
+	}
+	return current[0].Catalog
+}
+
+// inCatalog drops a schema of another catalog that has the name of a schema
+// of catalog, so that \dn lists each name once, as psql lists the schemas of
+// the current database. DuckDB reports main once for each attached catalog:
+// the database, system and temp. A schema of another catalog with a name of
+// its own stays, as DuckDB's information_schema and pg_catalog, which are in
+// system and which every database sees. An empty catalog keeps every schema.
+func inCatalog(schemas []dbmeta.Schema, catalog string) []dbmeta.Schema {
+	if catalog == "" {
+		return schemas
+	}
+	names := make(map[string]bool)
+	for _, s := range schemas {
+		if s.Catalog == catalog {
+			names[s.Name] = true
+		}
+	}
+	return slices.DeleteFunc(schemas, func(s dbmeta.Schema) bool {
+		return s.Catalog != "" && s.Catalog != catalog && names[s.Name]
+	})
 }
 
 // ShowStats prints the statistics of the columns of the tables that match

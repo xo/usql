@@ -224,10 +224,14 @@ no dbmeta model gets only block comments. W28 holds the four drivers whose
 statement handling waits for dbmeta.
 
 A driver that cannot compile everywhere gives a constraint in the `Build`
-field, and `gen.go` adds it to the generated file under `internal`. DuckDB
-uses it, because its prebuilt library has no 32 bit arm build:
+field, and `gen.go` adds it to the generated file under `internal`. This
+entry leaves out 32 bit arm:
 
-    {Tag: "duckdb", Build: "!(linux && arm)"},
+    {Tag: "mydb", Build: "!(linux && arm)"},
+
+A driver with a package gives the constraint on a `Build:` line in the
+comment of its package. DuckDB does, because its prebuilt library has no 32
+bit arm build.
 
 ### A driver with a hook has a package
 

@@ -368,7 +368,13 @@ func Run(ctx context.Context, args *Args) error {
 	// init.sql
 	if !args.NoInit {
 		if name := env.InitFile(u); name != "" {
-			if err = h.Include(name, false); err != nil && err != text.ErrNoSuchFileOrDirectory {
+			// a statement of init.sql that fails writes its error where it
+			// runs, and usql goes on, unless on_error_stop stopped the file
+			var written *handler.Error
+			switch err = h.Include(name, false); {
+			case err == nil, err == text.ErrNoSuchFileOrDirectory:
+			case errors.As(err, &written) && env.Setting("on_error_stop") != "on":
+			default:
 				return err
 			}
 		}

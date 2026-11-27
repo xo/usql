@@ -1852,8 +1852,9 @@ flag and before the first prompt:
 The `USQLRC` environment variable names another file. `usql` reads the file as
 it reads a file passed with `-f` / `--file`, so it can hold any meta command
 and any SQL statement. A statement runs on the connection named on the command
-line, and fails with `error: not connected` when there is none. The file is
-commonly used to set [variables][variables] and settings:
+line, and fails with `error: not connected` when there is none. `usql` writes
+the error of a failed statement and goes on, unless `on_error_stop` is on.
+The file is commonly used to set [variables][variables] and settings:
 
 ```sh
 $ cat $HOME/.config/usql/init.sql

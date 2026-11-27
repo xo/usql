@@ -78,10 +78,18 @@ type Driver struct {
 	ConvertDefault func(interface{}) (string, error)
 	// Copy rows into the database table
 	Copy func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error)
+	// TxStatus returns the state of the transaction of a connection of the
+	// driver, for the %x of the prompt. It returns TxUnknown when it cannot
+	// read it.
+	TxStatus func(driverConn any) TxStatus
 	// ConnInfo returns facts about the connection that only the driver
 	// knows, such as the process of the server, as pairs of a name and a
 	// value. \conninfo shows them.
 	ConnInfo func(context.Context, DB) ([][2]string, error)
+	// IgnoresReadOnly is set for a driver that begins a transaction that can
+	// write when [sql.TxOptions] asks for a read-only one. usql refuses to
+	// begin a read-only transaction with such a driver.
+	IgnoresReadOnly bool
 }
 
 // drivers are registered drivers.
@@ -118,6 +126,12 @@ func Registered(name string) bool {
 func LowerColumnNames(u *dburl.URL) bool {
 	info, ok := dbmeta.Dialect(u.Dialect).Info()
 	return ok && info.Fold == dbmeta.FoldUpper
+}
+
+// IgnoresReadOnly reports whether the driver of u begins a transaction that
+// can write when it is asked for a read-only one.
+func IgnoresReadOnly(u *dburl.URL) bool {
+	return drivers[u.SchemeName].IgnoresReadOnly
 }
 
 // UseColumnTypes reports whether the driver takes its column types from the

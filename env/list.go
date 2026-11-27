@@ -167,8 +167,11 @@ var settingNames = []varName{
 	},
 }
 
+// formats are the values of \pset format. text.ErrInvalidFormatType names
+// each of them.
+var formats = []string{"unaligned", "aligned", "wrapped", "html", "asciidoc", "latex", "latex-longtable", "troff-ms", "json", "csv", "vertical", "markdown"}
+
 var (
-	formatRE    = regexp.MustCompile(`^(unaligned|aligned|wrapped|html|asciidoc|latex|latex-longtable|troff-ms|csv|json|vertical|markdown)$`)
 	linestlyeRE = regexp.MustCompile(`^(ascii|old-ascii|unicode)$`)
 	borderRE    = regexp.MustCompile(`^(single|double)$`)
 )
@@ -252,7 +255,7 @@ var pvarNames = []varName{
 	},
 	{
 		`timezone`,
-		`the timezone to display dates in (default "")`,
+		`the time zone to display a timestamp with a time zone in (default "")`,
 	},
 	{
 		`title`,

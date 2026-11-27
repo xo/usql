@@ -219,8 +219,8 @@ func (v *Variables) Set(name, value string) error {
 	if err := ValidIdentifier(name); err != nil {
 		return err
 	}
-	if _, ok := v.uset[name]; ok {
-		return fmt.Errorf(text.IsASetting, name, text.CommandName, name)
+	if setting, ok := v.settingOf(name); ok {
+		return fmt.Errorf(text.IsASetting, name, text.CommandName, setting)
 	}
 	v.vars[name] = value
 	return nil
@@ -231,11 +231,26 @@ func (v *Variables) Unset(name string) error {
 	if err := ValidIdentifier(name); err != nil {
 		return err
 	}
-	if _, ok := v.uset[name]; ok {
-		return fmt.Errorf(text.IsASetting, name, text.CommandName, name)
+	if setting, ok := v.settingOf(name); ok {
+		return fmt.Errorf(text.IsASetting, name, text.CommandName, setting)
 	}
 	delete(v.vars, name)
 	return nil
+}
+
+// settingOf returns the setting of the application that name names as a
+// variable. That is the setting itself, as pager, or the setting in upper
+// case, as psql names its variables, such as ON_ERROR_STOP.
+func (v *Variables) settingOf(name string) (string, bool) {
+	if _, ok := v.uset[name]; ok {
+		return name, true
+	}
+	if lower := strings.ToLower(name); lower != name && strings.ToUpper(name) == name {
+		if _, ok := v.uset[lower]; ok {
+			return lower, true
+		}
+	}
+	return "", false
 }
 
 // Setting returns a setting of the application.
@@ -412,7 +427,7 @@ func (v *Variables) SetPrint(name, value string) (string, error) {
 		}
 		v.prnt[name] = s
 	case "format":
-		if !formatRE.MatchString(value) {
+		if !slices.Contains(formats, value) {
 			return "", text.ErrInvalidFormatType
 		}
 		v.prnt[name] = value

@@ -36,5 +36,19 @@ func init() {
 			return drivers.Verbose(strconv.Itoa(int(e.Code)), e.Error(), [2]string{"DETAIL", detail})
 		},
 		ConvertBytes: sqshared.ConvertBytes,
+		// SQLite is in autocommit mode outside a transaction
+		TxStatus: func(driverConn any) drivers.TxStatus {
+			conn, ok := driverConn.(*sqlite3.SQLiteConn)
+			switch {
+			case !ok:
+				return drivers.TxUnknown
+			case conn.AutoCommit():
+				return drivers.TxIdle
+			}
+			return drivers.TxActive
+		},
+		// the driver begins a transaction that can write when ReadOnly is
+		// set, so usql refuses the read-only transaction
+		IgnoresReadOnly: true,
 	})
 }

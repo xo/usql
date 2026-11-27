@@ -32,8 +32,8 @@ The short version:
 A driver that cannot compile everywhere says so with a build constraint: the
 `Build` field of its entry in `plainDrivers`, or a `Build:` line in the comment
 of its package. `gen.go` adds that constraint to the file it generates in
-`internal`. The duckdb driver uses `Build: "!(linux && arm)"`, because its
-prebuilt library has no 32 bit arm build.
+`internal`. The comment of the duckdb package has `Build: !(linux && arm)`,
+because its prebuilt library has no 32 bit arm build.
 
 usql has one build. A build with no tags has every driver. The tag `no_<tag>`
 leaves one driver out, and `no_drivers` leaves out every driver that the build

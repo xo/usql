@@ -181,6 +181,14 @@ func TestGsetRows(t *testing.T) {
 	if err := h.RunCommand(`select 1 as gset_a union all select 2 \gset`); !errors.Is(err, text.ErrTooManyRows) {
 		t.Errorf("\\gset with two rows = %v, want %v", err, text.ErrTooManyRows)
 	}
+	// a setting of usql is not a variable, so \gset fails, and a script
+	// that ends with it exits with an error
+	if err := h.RunCommand(`select 'more' as pager \gset`); err == nil || !strings.Contains(err.Error(), `use \uset pager`) {
+		t.Errorf("\\gset of the setting pager = %v, want the error of \\set", err)
+	}
+	if err := h.RunCommand(`select 'on' as "ON_ERROR_STOP" \gset`); err == nil || !strings.Contains(err.Error(), `use \uset on_error_stop`) {
+		t.Errorf("\\gset of ON_ERROR_STOP = %v, want the error of \\set", err)
+	}
 	if err := h.RunCommand(`select 7 as gset_a \gset`); err != nil {
 		t.Fatal(err)
 	}
@@ -304,5 +312,52 @@ func TestRestrict(t *testing.T) {
 	}
 	if h.restrictKey != "" {
 		t.Errorf("restricted after \\unrestrict abc")
+	}
+}
+
+// TestPromptTransaction checks that %x in the prompt is ? with no
+// connection, nothing outside a transaction, and * inside the transaction of
+// \begin. The ModernC SQLite driver cannot read the state of a transaction
+// that BEGIN starts.
+func TestPromptTransaction(t *testing.T) {
+	l, err := rline.New(
+		rline.WithStdin(strings.NewReader("")),
+		rline.WithStdout(new(bytes.Buffer)),
+		rline.WithStderr(new(bytes.Buffer)),
+		rline.WithColor(false),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	h, err := New(l, feed.NewLines(strings.NewReader("")), &user.User{}, ".", memfs.New(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Prompt("[%x]"); got != "[?]" {
+		t.Errorf("%%x with no connection = %q, want [?]", got)
+	}
+	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "x.db")); err != nil {
+		t.Fatal(err)
+	}
+	// Windows cannot remove the file of the database while it is open
+	defer h.Close()
+	for _, test := range []struct {
+		cmd  string
+		want string
+	}{
+		{"", "[]"},
+		{`\begin`, "[*]"},
+		{`select 1;`, "[*]"},
+		{`\commit`, "[]"},
+	} {
+		if test.cmd != "" {
+			if err := h.RunCommand(test.cmd); err != nil {
+				t.Fatalf("%s: %v", test.cmd, err)
+			}
+		}
+		if got := h.Prompt("[%x]"); got != test.want {
+			t.Errorf("%%x after %q = %q, want %q", test.cmd, got, test.want)
+		}
 	}
 }

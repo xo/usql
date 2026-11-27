@@ -1,0 +1,75 @@
+package drivers
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestURLDriverParams checks that the name of a driver and its parameters
+// give the scheme, the driver of database/sql and the dialect that dburl
+// gives a URL of that scheme, by its name or by an alias.
+func TestURLDriverParams(t *testing.T) {
+	for _, test := range []struct {
+		params                  []string
+		scheme, driver, dialect string
+		dsn                     string
+	}{
+		{[]string{"sqlite3", "books.db"}, "sqlite3", "sqlite3", "sqlite3", "books.db"},
+		{[]string{"sq", "books.db"}, "sqlite3", "sqlite3", "sqlite3", "books.db"},
+		{[]string{"postgres", "host=localhost", "dbname=app"}, "postgres", "pgx", "postgres", "host=localhost dbname=app"},
+		{[]string{"pg", "host=localhost"}, "postgres", "pgx", "postgres", "host=localhost"},
+		{[]string{"tidb", "root@/app"}, "tidb", "mysql", "tidb", "root@/app"},
+		{[]string{"odbc", "DSN=app"}, "odbc", "odbc", "odbc", "DSN=app"},
+		{[]string{"bogus", "x"}, "bogus", "bogus", "bogus", "x"},
+	} {
+		u, err := URL(test.params...)
+		if err != nil {
+			t.Fatalf("URL(%q): %v", test.params, err)
+		}
+		if u.SchemeName != test.scheme || u.Driver != test.driver || u.Dialect != test.dialect || u.DSN != test.dsn {
+			t.Errorf("URL(%q) = scheme %q, driver %q, dialect %q, dsn %q, want %q, %q, %q, %q",
+				test.params, u.SchemeName, u.Driver, u.Dialect, u.DSN, test.scheme, test.driver, test.dialect, test.dsn)
+		}
+	}
+}
+
+// TestURLPathMustExist checks that a path to a database file that names no
+// driver must exist, and that a driver or file: creates it.
+func TestURLPathMustExist(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	missing := "missing.db"
+	if _, err := URL(missing); err == nil || !strings.Contains(err.Error(), "does not exist: to create it, name its driver, as in sq:"+missing) {
+		t.Errorf("URL(%q) = %v, want the error that the file does not exist", missing, err)
+	}
+	for _, s := range []string{"sq:" + missing, "file:" + missing} {
+		if u, err := URL(s); err != nil || u.SchemeName != "sqlite3" {
+			t.Errorf("URL(%q) = %v, %v, want sqlite3", s, u, err)
+		}
+	}
+	existing := "existing.db"
+	if err := os.WriteFile(existing, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := URL(existing); err != nil || u.SchemeName != "sqlite3" {
+		t.Errorf("URL(%q) = %v, %v, want sqlite3", existing, u, err)
+	}
+	// a directory opens postgres
+	if u, err := URL(dir); err != nil || u.SchemeName != "postgres" {
+		t.Errorf("URL(%q) = %v, %v, want postgres", dir, u, err)
+	}
+	// an absolute path under a directory that exists is still a file, and
+	// not the postgres socket of that directory
+	for _, test := range []struct{ name, alias string }{
+		{"absent.db", "sq"},
+		{"absent.duckdb", "dk"},
+	} {
+		abs := filepath.Join(dir, test.name)
+		want := "does not exist: to create it, name its driver, as in " + test.alias + ":" + abs
+		if _, err := URL(abs); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("URL(%q) = %v, want the error that the file does not exist", abs, err)
+		}
+	}
+}

@@ -29,6 +29,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/xo/dbfwd"
 	"github.com/xo/dbmeta"
+	dbdump "github.com/xo/dbmeta/dump"
 	"github.com/xo/dburl"
 	"github.com/xo/rline"
 	"github.com/xo/tblfmt"
@@ -439,7 +440,18 @@ func (h *Handler) apply(stdout, stderr io.Writer, it feed.Item) (metacmd.Option,
 		return metacmd.Option{}, true, nil
 	}
 	opt, unread, err := f(h)
-	if err != nil && !errors.Is(err, rline.ErrInterrupted) {
+	var written *Error
+	switch {
+	case err == nil, errors.Is(err, rline.ErrInterrupted):
+	case errors.As(err, &written) && env.Setting("on_error_stop") != "on":
+		// the file of \i wrote the error of its statement where the
+		// statement ran. The file ran to its end, so \i did not fail, as in
+		// psql.
+		return metacmd.Option{}, true, nil
+	case errors.As(err, &written):
+		// on_error_stop stopped the file of \i, which wrote the error
+		return metacmd.Option{}, true, err
+	default:
 		// the error goes after the output, not into the middle of it
 		h.endPage()
 		fmt.Fprintln(stderr, "error:", err)
@@ -853,6 +865,7 @@ func (h *Handler) render(prompt string, cont bool) string {
 				buf = append(buf, '=')
 			}
 		case 'x': // empty when not in a transaction block, * in transaction block, ! in failed transaction block, or ? when indeterminate
+			buf = append(buf, h.txStatus().String()...)
 		case 'l': // line number
 		case ':': // variable value
 		case '`': // value of the evaluated command
@@ -862,6 +875,22 @@ func (h *Handler) render(prompt string, cont bool) string {
 		i++
 	}
 	return string(buf)
+}
+
+// txStatus returns the state of the transaction of the session, for the %x
+// of the prompt. When the driver cannot read it, a transaction of \begin is
+// the only one that usql knows of.
+func (h *Handler) txStatus() drivers.TxStatus {
+	if h.db == nil {
+		return drivers.TxUnknown
+	}
+	if status := drivers.Transaction(h.u, h.conn); status != drivers.TxUnknown {
+		return status
+	}
+	if h.tx != nil {
+		return drivers.TxActive
+	}
+	return drivers.TxIdle
 }
 
 // host returns the URL whose host and port the prompt shows. For a forward,
@@ -961,15 +990,13 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 			params = v
 		}
 	}
-	var u, fwdURL *dburl.URL
+	u, err := drivers.URL(params...)
+	if err != nil {
+		return err
+	}
+	var fwdURL *dburl.URL
 	var fwd *dbfwd.Forward
 	if len(params) < 2 {
-		dsn := params[0]
-		// parse dsn
-		var err error
-		if u, err = dburl.Parse(dsn); err != nil {
-			return err
-		}
 		// a URL such as k+cnpg://pg.prod/app opens through a forward. The
 		// current connection stays when the forward cannot start.
 		if dbfwd.Handles(u) {
@@ -984,11 +1011,6 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 		}
 		// force parameters
 		h.forceParams(u)
-	} else {
-		u = &dburl.URL{
-			Driver: params[0],
-			DSN:    strings.Join(params[1:], " "),
-		}
 	}
 	// the new connection replaces the current one
 	h.drop()
@@ -997,7 +1019,6 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 		h.fwdDSN = params[0]
 	}
 	// open connection
-	var err error
 	h.db, err = drivers.Open(ctx, h.u, h.GetOutput, h.l.Stderr)
 	if err != nil && !drivers.IsPasswordErr(h.u, err) {
 		defer h.Close()
@@ -1074,13 +1095,9 @@ func (h *Handler) forceParams(u *dburl.URL) {
 // Password collects a password from input, and returns a modified DSN
 // including the collected password.
 func (h *Handler) Password(dsn string) (string, error) {
-	switch conn, ok := env.Vars().GetConn(dsn); {
-	case dsn == "":
-		return "", text.ErrMissingDSN
-	case ok && len(conn) < 2:
-		return "", text.ErrNamedConnectionIsNotAURL
-	case ok:
-		dsn = conn[0]
+	dsn, err := passwordDSN(dsn)
+	if err != nil {
+		return "", err
 	}
 	u, err := dburl.Parse(dsn)
 	if err != nil {
@@ -1101,6 +1118,21 @@ func (h *Handler) Password(dsn string) (string, error) {
 	}
 	u.User = url.UserPassword(user, pass)
 	return u.String(), nil
+}
+
+// passwordDSN returns the URL that a password is asked for: dsn, or the URL
+// of the named connection dsn. A named connection of a driver and its
+// parameters holds no URL to add a password to.
+func passwordDSN(dsn string) (string, error) {
+	switch conn, ok := env.Vars().GetConn(dsn); {
+	case dsn == "":
+		return "", text.ErrMissingDSN
+	case ok && len(conn) != 1:
+		return "", text.ErrNamedConnectionIsNotAURL
+	case ok:
+		return conn[0], nil
+	}
+	return dsn, nil
 }
 
 // Close closes the database connection if it is open, and stops its forward.
@@ -1534,7 +1566,11 @@ func (h *Handler) doExecSet(ctx context.Context, w io.Writer, opt metacmd.Option
 		if err = env.ValidIdentifier(n); err != nil {
 			return fmt.Errorf(text.CouldNotSetVariable, n)
 		}
-		_ = env.Vars().Set(n, row[i])
+		// a setting of usql, such as pager, is not a variable, and \gset
+		// fails on it as psql fails on a variable it cannot set
+		if err = env.Vars().Set(n, row[i]); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1571,7 +1607,7 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 		_ = env.Vars().Set("ROW_COUNT", "0")
 		return err
 	}
-	rows := &countedRows{Rows: sqlRows}
+	rows := &countedRows{Rows: sqlRows, dialect: dbmeta.Dialect(h.u.Dialect)}
 	defer rows.Close()
 	defer func() {
 		n := rows.n
@@ -1585,6 +1621,14 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 	for k, v := range opt.Params {
 		params[k] = v
 	}
+	// the rows move each instant to the time zone, and tblfmt moves no value,
+	// so that a date stays on its day
+	if tz := params["timezone"]; tz != "" {
+		if rows.loc, err = time.LoadLocation(tz); err != nil {
+			return err
+		}
+	}
+	delete(params, "timezone")
 	var pipe io.WriteCloser
 	var cmd *exec.Cmd
 	if pipeName := params["pipe"]; pipeName != "" || h.out != nil {
@@ -1671,9 +1715,69 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 
 // countedRows counts the rows that are read from the last result set, for
 // ROW_COUNT. It keeps the ColumnTypes method of sql.Rows, which tblfmt uses.
+//
+// When loc is set, it moves each instant that it scans to loc, as the
+// timezone setting asks.
 type countedRows struct {
 	*sql.Rows
 	n int64
+	// dialect gives the kind of the type of each column.
+	dialect dbmeta.Dialect
+	// loc is the location of the timezone setting, or nil.
+	loc *time.Location
+	// instants holds for each column of the result set whether it holds an
+	// instant. It is read with the first row of the result set.
+	instants []bool
+}
+
+// Scan satisfies the tblfmt.ResultSet interface.
+func (r *countedRows) Scan(dest ...any) error {
+	if err := r.Rows.Scan(dest...); err != nil || r.loc == nil {
+		return err
+	}
+	if r.instants == nil {
+		cols, err := r.Rows.ColumnTypes()
+		if err != nil {
+			return err
+		}
+		r.instants = instants(r.dialect, cols)
+	}
+	for i, d := range dest {
+		if i >= len(r.instants) || !r.instants[i] {
+			continue
+		}
+		switch v := d.(type) {
+		case *any:
+			if t, ok := (*v).(time.Time); ok {
+				*v = t.In(r.loc)
+			}
+		case *time.Time:
+			*v = v.In(r.loc)
+		case *sql.NullTime:
+			v.Time = v.Time.In(r.loc)
+		}
+	}
+	return nil
+}
+
+// instants reports for each column whether its type holds an instant, which
+// the timezone setting moves to its zone. A date, a time of day and a
+// timestamp with no time zone hold no instant, so they do not move. A column
+// of a type that dbmeta does not know holds an instant.
+func instants(d dbmeta.Dialect, cols []*sql.ColumnType) []bool {
+	v := make([]bool, len(cols))
+	for i, col := range cols {
+		typ, err := dbdump.ParseType(d, col.DatabaseTypeName())
+		v[i] = err != nil || !noZone[typ.Kind]
+	}
+	return v
+}
+
+// noZone are the kinds of the types that hold no instant.
+var noZone = map[dbdump.Kind]bool{
+	dbdump.Date:           true,
+	dbdump.TimeOfDay:      true,
+	dbdump.LocalTimestamp: true,
 }
 
 // Next satisfies the tblfmt.ResultSet interface.
@@ -1689,7 +1793,7 @@ func (r *countedRows) Next() bool {
 func (r *countedRows) NextResultSet() bool {
 	ok := r.Rows.NextResultSet()
 	if ok {
-		r.n = 0
+		r.n, r.instants = 0, nil
 	}
 	return ok
 }
@@ -1791,6 +1895,12 @@ func (h *Handler) doExec(ctx context.Context, w io.Writer, _ metacmd.Option, typ
 		_ = env.Vars().Set("ROW_COUNT", "0")
 		return err
 	}
+	// only a statement that changes rows has a count. SQLite gives the count
+	// of the last INSERT, UPDATE or DELETE after any other statement, such as
+	// 3 after CREATE INDEX.
+	if !countTags[typ] {
+		count = 0
+	}
 	// print name
 	if env.Setting("quiet") == "off" {
 		fmt.Fprint(w, typ)
@@ -1801,6 +1911,21 @@ func (h *Handler) doExec(ctx context.Context, w io.Writer, _ metacmd.Option, typ
 		fmt.Fprintln(w)
 	}
 	return env.Vars().Set("ROW_COUNT", strconv.FormatInt(count, 10))
+}
+
+// countTags are the command tags of the statements that change rows, which
+// usql prints with the number of rows, as psql prints INSERT 0 1 and UPDATE 3.
+// Each other statement, such as CREATE INDEX or BEGIN, prints its tag alone.
+var countTags = map[string]bool{
+	"COPY":        true,
+	"DELETE":      true,
+	"INSERT":      true,
+	"LOAD":        true,
+	"MERGE":       true,
+	"REPLACE":     true,
+	"SELECT INTO": true,
+	"UPDATE":      true,
+	"UPSERT":      true,
 }
 
 // Begin begins a transaction.
@@ -1815,6 +1940,10 @@ func (h *Handler) BeginTx(ctx context.Context, txOpts *sql.TxOptions) error {
 	}
 	if h.tx != nil {
 		return text.ErrPreviousTransactionExists
+	}
+	// a driver that ignores ReadOnly would begin a transaction that writes
+	if txOpts != nil && txOpts.ReadOnly && drivers.IgnoresReadOnly(h.u) {
+		return drivers.WrapErr(h.u.SchemeName, text.ErrReadOnlyNotSupported)
 	}
 	// the transaction runs on the connection of the session
 	db, ok := h.DB().(interface {
@@ -1888,7 +2017,8 @@ func (h *Handler) EndIf() error {
 
 // IncludeReader includes the content of rdr, as \i does. A handler of its
 // own reads rdr, on the same connection, and the connection it ends with is
-// kept, so that a \c in the file applies after it.
+// kept, so that a \c in the file applies after it. \timing is kept the same
+// way, so that a \timing in init.sql or in a file of \i applies after it.
 //
 // rdr is decoded from the encoding setting, or from the byte order mark at
 // its start (see feed.Decode).
@@ -1903,7 +2033,7 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	}
 	p.db, p.conn, p.tx, p.u, p.meta = h.db, h.conn, h.tx, h.u, h.meta
 	p.fwd, p.fwdURL, p.fwdDSN = h.fwd, h.fwdURL, h.fwdDSN
-	p.restrictKey = h.restrictKey
+	p.restrictKey, p.timing = h.restrictKey, h.timing
 	if err := p.src.SetLanguage(drivers.Language(p.u)); err != nil {
 		return err
 	}
@@ -1913,7 +2043,7 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	}
 	h.db, h.conn, h.tx, h.u, h.meta = p.db, p.conn, p.tx, p.u, p.meta
 	h.fwd, h.fwdURL, h.fwdDSN = p.fwd, p.fwdURL, p.fwdDSN
-	h.restrictKey = p.restrictKey
+	h.restrictKey, h.timing = p.restrictKey, p.timing
 	if lerr := h.setLanguage(); err == nil {
 		err = lerr
 	}

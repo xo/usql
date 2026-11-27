@@ -46,5 +46,8 @@ func init() {
 			return drivers.Verbose(strconv.Itoa(e.Code()), msg, [2]string{"DETAIL", sqlite.ErrorCodeString[e.Code()]})
 		},
 		ConvertBytes: sqshared.ConvertBytes,
+		// the driver begins a transaction that can write when ReadOnly is
+		// set, so usql refuses the read-only transaction
+		IgnoresReadOnly: true,
 	})
 }

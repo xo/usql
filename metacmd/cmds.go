@@ -788,7 +788,7 @@ func Copy(p *Params) error {
 	if err != nil {
 		return err
 	}
-	src, err := dburl.Parse(srcstr)
+	src, err := connURL(srcstr)
 	if err != nil {
 		return err
 	}
@@ -796,7 +796,7 @@ func Copy(p *Params) error {
 	if err != nil {
 		return err
 	}
-	dest, err := dburl.Parse(deststr)
+	dest, err := connURL(deststr)
 	if err != nil {
 		return err
 	}
@@ -835,6 +835,16 @@ func Copy(p *Params) error {
 	}
 	p.Handler.Print("COPY %d", n)
 	return nil
+}
+
+// connURL returns the URL of a database of \copy: a named connection of
+// \cset or of the configuration file, a URL, or a path on disk.
+func connURL(s string) (*dburl.URL, error) {
+	params := []string{s}
+	if conn, ok := env.Vars().GetConn(s); ok {
+		params = conn
+	}
+	return drivers.URL(params...)
 }
 
 // DumpDatabase is a Input/Output meta command (\dump). Writes the database of
@@ -1012,7 +1022,7 @@ func Include(p *Params) error {
 	}
 	relative := p.Name == "ir" || p.Name == "include_relative"
 	if err := p.Handler.Include(path, relative); err != nil {
-		return fmt.Errorf("%s: %v", path, err)
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
 }

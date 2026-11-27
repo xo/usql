@@ -470,8 +470,6 @@ var plainDrivers = []Plain{
 	// It reads only, because the SQL API of Druid refuses INSERT, REPLACE,
 	// UPDATE and DELETE.
 	{Tag: "druid"},
-	// Needs cgo. The prebuilt library has no build for 32 bit arm.
-	{Tag: "duckdb", Build: "!(linux && arm)"},
 	// dbimp's driver, pure Go, over HTTP. The URL is
 	// dynamodb://key:secret@host:port?region=us-east-1, and a missing key is
 	// dburl.ErrMissingUser.
