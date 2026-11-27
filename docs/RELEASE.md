@@ -871,8 +871,22 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - CI runs these tests through `dbrun` (W38) on each push, for PostgreSQL 18,
   SQL Server 2025, MySQL 26.7, SQLite and DuckDB. Every other database is
   tested locally.
-- `usql --help` no longer shows `(default true)` after each switch, such as
-  `--no-align`, which pflag v1.0.10 printed.
+- usql parses its command line with `github.com/xo/ox`, in place of cobra,
+  pflag and viper (W83). `usql --help` follows the layout of `psql --help`:
+  the usage line `usql [OPTION]... [DSN]`, then the sections "General
+  options", "Input and output options", "Output format options" and
+  "Connection options", and text at the end. `-?` shows the help, and `-V`
+  the version. `--help=commands` lists the meta commands and
+  `--help=variables` lists the variables and settings, as in psql. Four options of psql are new: `-d`/`--dbname` names the DSN,
+  as the argument does, `-l`/`--list` runs `\l` and exits, `-E`/`--echo-hidden`
+  sets `usql.echo_hidden`, and `--output` is the long name of `-o`, with
+  `--out` as a hidden alias. The text of the help is in package `text`, for a
+  translation later. `-h` still fails at once, because psql's `-h` is the host. An
+  error of the command line names the option first, as in `--nope: unknown
+  flag`. A stripped build is 692,544 bytes smaller. A `USQL_` variable no
+  longer sets an option of the command line, as `USQL_QUIET=true` did
+  through viper. `USQL_CONFIG`, `USQL_DSN` and the variables of the
+  settings, such as `USQL_PAGER`, still work.
 - The message that usql connected goes to the terminal and not to the pager,
   so a long version of the server does not open the pager.
 - The Releases badge drops `sort=semver`, on which shields.io times out.
@@ -1144,6 +1158,10 @@ At a terminal, with PAGER unset, with `PAGER=less`, and with
 - `-1` with a file, and on_error_stop on and off
 - `--set`, `--variable`, `init.sql`, `USQLRC`, and `config.yaml` with named
   connections, and the error for a `config.yaml` that holds `init:`
+- `-d DSN`, `-l`, `-E` and `--output FILE`, as psql takes them
+- `usql --help` and `usql -?` against `psql --help`, `usql -V`, and the
+  completion scripts of `--completion-script-bash`, `-zsh`, `-fish` and
+  `-powershell` in each shell
 - `\copy` between two databases, and into a database with no transactions,
   such as rqlite
 

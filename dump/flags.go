@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/xo/usql/text"
 )
 
 // Flag is an option of a dump. The command line takes it as --NAME, after
@@ -50,62 +52,62 @@ func (f Flag) Set(o *Options, value string) error {
 var Flags = []Flag{
 	{
 		Name:  "target",
-		Value: "DRIVER",
-		Usage: "write the dump for another database, such as duckdb",
+		Value: text.OptionValueDriver,
+		Usage: text.OptionDumpTarget,
 		set:   func(o *Options, v string) { o.Target = v },
 	},
 	{
 		Name:  "schema-only",
-		Usage: "dump the schema and no rows",
+		Usage: text.OptionDumpSchemaOnly,
 		set:   func(o *Options, v string) { o.SchemaOnly = v != "" },
 	},
 	{
 		Name:  "data-only",
-		Usage: "dump the rows and no schema",
+		Usage: text.OptionDumpDataOnly,
 		set:   func(o *Options, v string) { o.DataOnly = v != "" },
 	},
 	{
 		Name:   "schema",
-		Value:  "PATTERN",
+		Value:  text.OptionValuePattern,
 		Repeat: true,
-		Usage:  "dump the schemas that match PATTERN",
+		Usage:  text.OptionDumpSchema,
 		set:    func(o *Options, v string) { o.Schemas = append(o.Schemas, v) },
 	},
 	{
 		Name:   "exclude-schema",
-		Value:  "PATTERN",
+		Value:  text.OptionValuePattern,
 		Repeat: true,
-		Usage:  "do not dump the schemas that match PATTERN",
+		Usage:  text.OptionDumpExcludeSchema,
 		set:    func(o *Options, v string) { o.ExcludeSchemas = append(o.ExcludeSchemas, v) },
 	},
 	{
 		Name:   "table",
-		Value:  "PATTERN",
+		Value:  text.OptionValuePattern,
 		Repeat: true,
-		Usage:  "dump the tables that match PATTERN",
+		Usage:  text.OptionDumpTable,
 		set:    func(o *Options, v string) { o.Tables = append(o.Tables, v) },
 	},
 	{
 		Name:   "exclude-table",
-		Value:  "PATTERN",
+		Value:  text.OptionValuePattern,
 		Repeat: true,
-		Usage:  "do not dump the tables that match PATTERN",
+		Usage:  text.OptionDumpExcludeTable,
 		set:    func(o *Options, v string) { o.ExcludeTables = append(o.ExcludeTables, v) },
 	},
 	{
 		Name:  "allow-lossy",
-		Usage: "allow a type of the target that holds less than the source type",
+		Usage: text.OptionDumpAllowLossy,
 		set:   func(o *Options, v string) { o.Lossy = v != "" },
 	},
 	{
 		Name:  "allow-text",
-		Usage: "allow the string type of the target for a type that it does not have",
+		Usage: text.OptionDumpAllowText,
 		set:   func(o *Options, v string) { o.Text = v != "" },
 	},
 	{
 		Name:  "restrict-key",
-		Value: "KEY",
-		Usage: `the key of the \restrict line of the dump`,
+		Value: text.OptionValueKey,
+		Usage: text.OptionDumpRestrictKey,
 		set:   func(o *Options, v string) { o.RestrictKey = v },
 	},
 }

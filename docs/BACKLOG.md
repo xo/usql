@@ -4559,3 +4559,77 @@ which PostgreSQL refuses. Only a load into DuckDB now gets a list. A dump
 from PostgreSQL to DuckDB still failed, because dbmeta wrote no literal for
 NaN or an infinity in DuckDB. dbmeta v0.46.6, the same day, writes them, and
 every subtest of `TestDump` passes on postgres-17 with no known failure.
+
+## W83. Parse the command line with xo/ox: Done
+
+Source: the maintainer asked on 2026-11-26 to move usql from cobra, pflag and
+viper to `github.com/xo/ox`, and said that the ox session adds what usql
+needs. W80 had kept cobra and viper for the command line until ox could
+replace them.
+
+`cmdline.go` builds the command line with ox. `New` and the pflag types are
+gone from `run.go`, and `go.mod` requires no cobra, pflag or viper. The
+options and their order are the same as before. Each option that sets a
+setting, such as `-v`, `-A` or `-F`, is a hook of ox that appends to
+`Args.Options` in the order of the command line. `-c` and `-f` append to
+`Args.CommandOrFiles` the same way. The options of `--dump` stay hidden and
+long only. `-h` fails at once, `-?` shows the help, and `-V` the version.
+`ox.Comp()` writes the completion scripts from the same hidden options as
+before, such as `--completion-script-bash`. A stripped build for linux/amd64
+is 692,544 bytes smaller, 199,688,968 bytes against 200,381,512.
+
+The maintainer asked on the same day for the options of psql that usql can
+add with little work. Four are new: `-d`/`--dbname` names the DSN, and fails
+with the argument, `-l`/`--list` runs `\l` and exits, `-E`/`--echo-hidden`
+sets `usql.echo_hidden`, and `--output` is the long name of `-o`, with `--out`
+as its alias. psql's `-a`, `-b`, `-e`, `-s` and `-S` need modes that usql
+does not have: psql's `ECHO` and `SINGLESTEP` variables, and single-line mode
+as a setting. `-L` needs a session log, and `-n` needs rline to turn editing
+off. `-h`, `-p` and `-U` stay out, because the DSN holds the
+host, the port and the user, and `-U` is `--uset`.
+
+The text of the command line is in `text/options.go`, and the text of the
+options of a dump is there too, so that a translation can replace it later.
+
+The help follows `psql --help`: the usage line `usql [OPTION]... [DSN]`, the
+sections "General options", "Input and output options", "Output format
+options" and "Connection options", and text at the end. `main.go` prints the
+hint to run `--help` after an error of the command line, which
+`IsUsageError` finds with `errors.Is` on the errors of ox.
+
+ox added for usql, on 2026-11-26, B33: an option that is a hook shows its
+placeholder in help. It added B32: `ox.HelpColumn(27)` starts each
+description at psql's column 27, puts an option that is too long on a line
+of its own, and does not wrap. Under it, ox writes the aliases of an option
+as psql does, so the descriptions no longer name them. usql sets
+`FlagSpecSpacer` of ox's package `text` to `=`, so that an option and its
+value read `--command=COMMAND`, as in psql.
+
+ox added B25 the same day. `ox.HiddenAliases` keeps an alias out of help
+and offers it in completion, and `ox.DeprecatedAliases` keeps it out of
+both. So `-v` shows `--set=, --variable=` as psql does, with `--var`
+hidden. `-X` shows `--no-init`, with `--no-psqlrc` and `--no-usqlrc` hidden
+and `--no-rc` deprecated, as cobra had them. `-o` shows `--output`, with
+`--out` hidden.
+
+ox released v0.1.0 on 2026-11-27, with B33, B32, B25 and an optional value
+on the help option. `go.mod` requires it, and usql builds without a
+`go.work`. `--help` takes psql's topics: `--help=commands` lists the meta
+commands, as `\? commands` does, `--help=variables` lists the variables and
+the settings, as `\? variables` does, and `--help=options` is the help.
+ox writes the help for any value of its help option, so `helpTopic` in
+`cmdline.go` takes the place of its hook. `TestHelpTopic` and
+`TestHelpListsTopics` check them.
+
+viper filled an option that the command line did not give from
+`USQL_<OPTION>`, such as `USQL_QUIET`, except `--config` and the options of
+`--dump`. No document promised it. The maintainer decided on 2026-11-26 to
+drop it, so usql does not use ox's `EnvPrefix` (its B23). `USQL_CONFIG`,
+`USQL_DSN` and the `USQL_` variables of the settings, such as `USQL_PAGER`,
+stay.
+
+The maintainer decided on the same day to commit this only against a tag of
+ox.
+
+The `--help` example of the README was generated again on 2026-11-27 with
+`go run gen.go -examples`, against SQL Server 2025 through `dbrun`.

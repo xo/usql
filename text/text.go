@@ -206,16 +206,7 @@ var (
 	UnknownShortAlias         = `(unk)`
 	ChartsPathDoesNotExist    = `warning: charts_path %q does not exist`
 	ChartsPathIsNotADirectory = `warning: charts_path %q is not a directory`
-	UsageTemplate             = `Usage:
-  {{.UseLine}}
-
-Arguments:
-  DSN   database url or connection name
-
-Flags:
-{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}
-`
-	ChartUsage = `\chart: create and display charts from SQL data
+	ChartUsage                = `\chart: create and display charts from SQL data
 usage: \chart [opts]
 
 available options:
@@ -263,7 +254,7 @@ var Short = func() string {
 	return Command() + ", " + Banner
 }
 
-// UsageString is used to return the
+// UsageString returns the help of the command line, without the banner.
 var UsageString = func() string {
 	return ""
 }

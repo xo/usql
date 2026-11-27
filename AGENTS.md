@@ -145,7 +145,7 @@ usql belongs to a family of repositories, and requires most of them in
 | `xo/oracle` | The Oracle driver |
 | `xo/zuzu` and `xo/okage` | The chart renderer of `\chart`: zuzu draws a Vega-Lite spec in pure Go, and okage draws its image |
 | `xo/terminfo` | The color depth of the terminal |
-| `xo/ox` | A command line parser, planned to replace cobra and viper (W80) |
+| `xo/ox` | The command line parser of usql (W83) |
 
 usql records its own decisions as `D1`, `D2` and so on, one file each in
 `docs/decisions/`. `dburl` and `dbmeta` number theirs the same way, so a
