@@ -4664,6 +4664,9 @@ The hail session measured these with Go 1.27.4 and TinyGo 0.44.0 on
 - ox, rline and transit build for `GOOS=js`. There rline uses its mode for
   no terminal, so it gets no keys and no size. rline needs a small interface,
   so that a host page can give it a terminal.
+  rline v0.12.0, of 2026-11-28, adds `WithTerminal` (its D79). A program
+  gives it a `Terminal`, which reads the keys, draws the screen and reports
+  its size. Go and TinyGo both build it for js and wasm.
 - TinyGo's browser target does not send file reads and writes to
   `globalThis.fs`. Standard Go under `GOOS=js` calls a `globalThis.fs` in the
   style of Node, which `wasm_exec.js` replaces with stubs.
@@ -4701,15 +4704,29 @@ Gemini 3.1 Pro, DeepSeek V4 Pro and GPT-6 Astra agreed on this design:
   compressed. usql uses `database/sql`, YAML and much reflection, so its
   browser build uses standard Go, not TinyGo.
 
-### Open questions for a maintainer
+### The shared repository
 
-1. Whether the plumbing goes in a new xo repository that hail and usql
-   share. The plumbing is the host page with xterm.js, the protocol of the
-   Worker, the adapter of the Go console, the adapters of the file system,
-   and a bundler. The three models said that such a repository holds the
-   plumbing only. The commands, the drivers and the configuration stay in
-   each program.
-2. Whether hail links usql into one binary as a command, which Astra
-   preferred, or loads a separate wasm module for each command, which Gemini
-   and DeepSeek preferred. hail builds with TinyGo, and usql builds with
-   standard Go.
+The maintainer decided on 2026-11-28 that the plumbing of a browser build
+goes in a new repository in the xo namespace, which hail and usql both use.
+hail records it as its D21. Its name is not chosen yet. The plumbing is:
+
+- The host page with xterm.js.
+- The protocol between the page and the Web Worker.
+- The console package in Go.
+- The adapters for files in browser storage.
+- A tool that packs a build and the page into static files.
+
+The repository imports neither hail nor usql. The command registries, the
+database drivers and the configuration formats stay in each program.
+
+hail builds its browser build with Go and with TinyGo, and its page ships
+the TinyGo build (hail's D22). hail reaches files through its own
+interfaces, which are built on `io/fs` and compatible with it (hail's D23).
+
+### Open question for a maintainer
+
+Whether hail links usql into one binary as a command, which Astra
+preferred, or the page loads usql as a separate wasm module, which Gemini
+and DeepSeek preferred. hail ships a TinyGo build, and usql builds with
+standard Go. The maintainer chose on 2026-11-28 to decide this when both
+browser builds exist and their sizes can be measured.
