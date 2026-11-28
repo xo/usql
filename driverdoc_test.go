@@ -34,6 +34,10 @@ func TestDriverSeeMatchesDburl(t *testing.T) {
 	var checked int
 	for _, tag := range driverTags(t) {
 		scheme, ok := schemes[tag]
+		// dburl defines the scheme of a tag-only driver only under its tag
+		if _, tagOnly := internal.TagOnlyDrivers()[tag]; !ok && tagOnly {
+			continue
+		}
 		if !ok {
 			t.Errorf("driver %s has no dburl scheme.\n"+
 				"Every driver needs one, because gen.go reads the driver's\n"+

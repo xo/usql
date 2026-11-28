@@ -14,6 +14,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -104,6 +105,11 @@ func loadDrivers(wd string) error {
 			return nil
 		}
 		tag := m[0][1]
+		// dburl has no scheme for a driver that exists only under its tag
+		if _, ok := tagOnlyDrivers[tag]; ok {
+			tagOnlyFound = append(tagOnlyFound, tag)
+			return nil
+		}
 		driver, err := parseDriverInfo(tag, filepath.Join(wd, n))
 		if err != nil {
 			return err
@@ -210,7 +216,15 @@ func writeInternal(wd string) error {
 	sort.Strings(extra)
 	knownStr += strings.Join(extra, "")
 	// format and write internal.go
-	buf, err := format.Source([]byte(fmt.Sprintf(internalGo, knownStr)))
+	var tagOnlyStr string
+	for _, tag := range slices.Sorted(maps.Keys(tagOnlyDrivers)) {
+		var names []string
+		for _, name := range tagOnlyDrivers[tag] {
+			names = append(names, strconv.Quote(name))
+		}
+		tagOnlyStr += fmt.Sprintf("\n%q: {%s},", tag, strings.Join(names, ", "))
+	}
+	buf, err := format.Source([]byte(fmt.Sprintf(internalGo, knownStr, tagOnlyStr)))
 	if err != nil {
 		return err
 	}
@@ -232,6 +246,12 @@ func writeInternal(wd string) error {
 			}
 		}
 		tags := buildConstraint(v.Tag, v.Tags, also, v.Build)
+		// a driver that a tag-only driver replaces goes when its tag is set
+		for _, t := range slices.Sorted(maps.Keys(tagOnlyDrivers)) {
+			if slices.Contains(tagOnlyDrivers[t], v.Tag) {
+				tags += " && !" + t
+			}
+		}
 		src := fmt.Sprintf(internalTagGo, tags, "github.com/xo/usql/drivers/"+v.Tag, v.Desc)
 		if v.Plain {
 			src = fmt.Sprintf(internalPlainGo, tags, v.Pkg, v.Name)
@@ -241,6 +261,17 @@ func writeInternal(wd string) error {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(wd, v.Tag+".go"), buf, 0o644); err != nil {
+			return err
+		}
+	}
+	// write each tag-only driver, which a build links only when it names the
+	// tag
+	for _, tag := range tagOnlyFound {
+		buf, err := format.Source([]byte(fmt.Sprintf(internalTagGo, tag, "github.com/xo/usql/drivers/"+tag, tag)))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(wd, tag+".go"), buf, 0o644); err != nil {
 			return err
 		}
 	}
@@ -416,6 +447,21 @@ type Plain struct {
 	// entry of a driver package.
 	Build string
 }
+
+// tagOnlyDrivers are the drivers that a build links only when it names their
+// tag, each with the drivers that it replaces in that build. dburl defines
+// the scheme of such a driver only under the same tag, so the README has no
+// row for it, and no_drivers does not select it. See the exception to hard
+// rule 10 in AGENTS.md.
+var tagOnlyDrivers = map[string][]string{
+	// SQLite in a browser (W84). Under the tag, dburl's sqlite3wasm scheme
+	// takes the names, the aliases and the file types of sqlite3 and
+	// moderncsqlite.
+	"sqlite3wasm": {"sqlite3", "moderncsqlite"},
+}
+
+// tagOnlyFound are the tag-only drivers that have a package under drivers.
+var tagOnlyFound []string
 
 // plainDrivers are the drivers that usql registers with no hooks, in the
 // order of their tags. A driver that needs a hook, such as Err or Version,
@@ -1048,6 +1094,14 @@ package internal
 // its build tag. A driver with more than one tag has an entry for each.
 func KnownBuildTags() map[string]string{
 	return map[string]string{%s
+	}
+}
+
+// TagOnlyDrivers returns the drivers that a build links only when it names
+// their tag, each with the drivers that it replaces in that build. dburl
+// defines the scheme of such a driver only under the same tag.
+func TagOnlyDrivers() map[string][]string{
+	return map[string][]string{%s
 	}
 }`
 

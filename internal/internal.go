@@ -68,3 +68,12 @@ func KnownBuildTags() map[string]string {
 		"postgres":      "postgres",      // github.com/jackc/pgx/v5/stdlib
 	}
 }
+
+// TagOnlyDrivers returns the drivers that a build links only when it names
+// their tag, each with the drivers that it replaces in that build. dburl
+// defines the scheme of such a driver only under the same tag.
+func TagOnlyDrivers() map[string][]string {
+	return map[string][]string{
+		"sqlite3wasm": {"sqlite3", "moderncsqlite"},
+	}
+}

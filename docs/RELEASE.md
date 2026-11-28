@@ -43,7 +43,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.50.2, dburl v0.58.1, ox v0.7.1,
+usql requires dbfwd v0.3.2, dbmeta v0.50.2, dburl v0.59.0, ox v0.7.1,
 tblfmt v0.24.0, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
 v0.11.1, all in `go.mod`.
 It builds with no `go.work`.
@@ -444,6 +444,11 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 
 ### Drivers
 
+- `-tags sqlite3wasm` builds usql with SQLite built for WebAssembly, from
+  github.com/xo/sqlite3wasm, in place of the `sqlite3` and `moderncsqlite`
+  drivers (W84). It is for usql in a browser. Every database is in memory,
+  so a name such as `books.db` reads and writes no file. The README has no row
+  for it, because dburl v0.59.0 defines its scheme only under the same tag.
 - postgres:// opens through pgx. lib/pq is the libpq driver. A build with
   libpq and no pgx gives postgres:// and its aliases to libpq, as a build
   with moderncsqlite and no sqlite3 does for sqlite3. The README lists pgx and
@@ -957,6 +962,10 @@ wrong. Each fix has a test.
 - `\chart bg=` sets the background of the chart. Before, it did nothing.
 - A NULL in a column of numbers is a gap in its series. Before, the whole
   column was left out of the chart.
+- A `file:` URL of a missing file with a database extension, as in
+  `file:/abs/dir/new.sqlite3`, opens the driver of the extension. Before, it
+  opened the directory above the file as the socket of PostgreSQL. The fix is
+  in dburl v0.59.0, its D75.
 
 ## What to check by hand
 

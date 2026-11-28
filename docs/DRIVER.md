@@ -191,6 +191,13 @@ usql has one build, and every driver is in it. A plain `go build` links the
 new driver, `no_<tag>` leaves it out, and `no_drivers` leaves it out unless the
 build names its tag. There are no build groups to choose from.
 
+The one exception is a driver in `tagOnlyDrivers` in `gen.go`. A build links
+it only when it names the tag, and in that build it replaces the drivers that
+its entry lists. dburl defines its scheme only under the same tag, so
+`gen.go` writes no README row for it and adds `&& !<tag>` to the drivers that
+it replaces. `sqlite3wasm` is the only one (W84). Do not add another without
+a maintainer.
+
 ### A driver with no hooks has no package
 
 Most drivers need no hook, because nearly every field of `drivers.Driver` is

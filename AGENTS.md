@@ -90,6 +90,12 @@ add a row for it or delete it.
     driver out, and `no_drivers` leaves out every driver that the build does
     not name by its tag. A driver that needs no hook gets no package under
     `drivers`. It gets an entry in `plainDrivers` in `gen.go`.
+    One exception exists. A driver in `tagOnlyDrivers` in `gen.go` is linked
+    only when the build names its tag, and in that build it replaces the
+    drivers of its entry. dburl defines its scheme only under the same tag,
+    so the README has no row for it. `sqlite3wasm`, for usql in a browser
+    (W84), is the only one. The maintainer decided it on 2026-11-29. Do not
+    add another without a maintainer.
 
 11. The repository root holds four documents: `README.md`, `AGENTS.md`,
     `CLAUDE.md` and `CONTRIBUTING.md`. Every other document goes under

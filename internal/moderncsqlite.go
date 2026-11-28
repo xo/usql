@@ -1,4 +1,4 @@
-//go:build (!no_drivers || moderncsqlite) && !no_moderncsqlite
+//go:build (!no_drivers || moderncsqlite) && !no_moderncsqlite && !sqlite3wasm
 
 package internal
 

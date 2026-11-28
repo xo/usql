@@ -1,6 +1,6 @@
 module github.com/xo/usql
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/SAP/go-hdb v1.23.1
@@ -28,11 +28,12 @@ require (
 	github.com/xo/dbfwd v0.3.2
 	github.com/xo/dbimp v0.26.1
 	github.com/xo/dbmeta v0.50.2
-	github.com/xo/dburl v0.58.1
+	github.com/xo/dburl v0.59.0
 	github.com/xo/odbc v0.4.1
 	github.com/xo/oracle v0.4.1
 	github.com/xo/ox v0.7.1
 	github.com/xo/rline v0.14.0
+	github.com/xo/sqlite3wasm v0.1.0
 	github.com/xo/tblfmt v0.24.0
 	github.com/xo/terminfo v1.3.1
 	github.com/xo/transit v0.7.8
@@ -134,6 +135,7 @@ require (
 	github.com/shopspring/decimal v1.6.0 // indirect
 	github.com/soniakeys/quant v1.0.0 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
+	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/xo/inputrc v0.9.0 // indirect
 	github.com/xo/okage v0.24.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20260810123728-f0c151ab31b9 // indirect

@@ -4729,6 +4729,44 @@ hail builds its browser build with Go and with TinyGo, and its page ships
 the TinyGo build (hail's D22). hail reaches files through its own
 interfaces, which are built on `io/fs` and compatible with it (hail's D23).
 
+### The driver
+
+github.com/xo/sqlite3wasm is the driver. It registers as `sqlite3wasm`,
+uses no `os` package, opens `:memory:`, and loads a fetched file with
+`(*Conn).Deserialize`. dburl v0.59.0 defines the `sqlite3wasm` scheme only
+under `-tags sqlite3wasm`. In that build the scheme takes the names, the
+aliases and the file types of `sqlite3` and `moderncsqlite`, with Dialect
+`sqlite3`. The maintainer approved it on 2026-11-29, and decided that
+`gen.go` skips the driver. `tagOnlyDrivers` in `gen.go` holds it, so the
+README has no row for it, and the generated files of `sqlite3` and
+`moderncsqlite` carry `&& !sqlite3wasm`. AGENTS.md records the exception to
+hard rule 10.
+
+What is left:
+
+1. `drivers/sqlite3wasm` takes sqlite3wasm v0.1.0, from 2026-11-29, with
+   the hooks `Err`, `ConvertBytes` and `TxStatus`. Its error writes
+   `\errverbose` itself. `go build -tags sqlite3wasm` links it in place of
+   `sqlite3` and `moderncsqlite`, and wazero runs SQLite. The tests of usql
+   do not pass under the tag yet. They assume that `sq:` opens `sqlite3` or
+   `moderncsqlite`, that the handler tests link `moderncsqlite`, and that
+   SQLite reads files on disk, which sqlite3wasm does not. The failing tests
+   are in `drivers/url_test.go`, the handler tests, and
+   `TestRegistryIsKeyedByScheme` and `TestDriverSeeMatchesDburl` in
+   `driverdoc_test.go`.
+2. The tutorial loads a database that the page fetched with
+   `sqlite3wasm.Preload(name, data)`, which the maintainers chose on
+   2026-11-29 (sqlite3wasm's D9). The program that starts usql in the
+   browser calls it before usql opens the database, and never from `init`.
+   usql then opens `sqlite3wasm:northwind.db` with no change. Each new
+   `sql.DB` starts from the bytes that were loaded. What is left is the
+   program that starts usql in the browser.
+3. usql does not build for `GOOS=js` yet. On 2026-11-29, with
+   `-tags no_drivers`, two packages failed: tblfmt v0.24.0 imports
+   `github.com/nathan-fiscaletti/consolesize-go`, which has no files for js,
+   and `run.go` calls `osfs.WithBoundOS` of go-billy, which js does not
+   have. Every other package compiled.
+
 ### Open question for a maintainer
 
 Whether hail links usql into one binary as a command, which Astra
