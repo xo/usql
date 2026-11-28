@@ -25,8 +25,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mx\e[39m \e[38;5;231mon\e[39m\e[K\r
 \e[23C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mx\e[39m \e[38;5;231mon\e[39m\e[K\r
 \e[23C\e[?2004l\r
+\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 
@@ -39,8 +39,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\if\e[39m \e[38;5;186m:\e[38;5;231mx\e[39m\e[K\r
 \e[20C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\if\e[39m \e[38;5;186m:\e[38;5;231mx\e[39m\e[K\r
 \e[20C\e[?2004l\r
+\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 
@@ -53,8 +53,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\echo\e[39m \e[38;5;231myes\e[39m\e[K\r
 \e[23C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\echo\e[39m \e[38;5;231myes\e[39m\e[K\r
 \e[23C\e[?2004l\r
+\r
 \n
 yes\r
 \n
@@ -69,8 +69,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\else\e[39m\e[K\r
 \e[19C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\else\e[39m\e[K\r
 \e[19C\e[?2004l\r
+\r
 \n
 \e[?2004h\e[32msq::memory:@> \e[39m
 
@@ -83,8 +83,8 @@ recv:
 \r
 \e[32msq::memory:@> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m1\e[38;5;231m;\e[39m\e[K\r
 \e[23C\r
-\e[32msq::memory:@> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m1\e[38;5;231m;\e[39m\e[K\r
 \e[23C\e[?2004l\r
+\r
 \n
 query ignored; use \\endif or Ctrl-C to exit current \\if block\r
 \n
@@ -99,8 +99,8 @@ recv:
 \r
 \e[32msq::memory:@> \e[39m\e[38;5;231m\\endif\e[39m\e[K\r
 \e[20C\r
-\e[32msq::memory:@> \e[39m\e[38;5;231m\\endif\e[39m\e[K\r
 \e[20C\e[?2004l\r
+\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 
@@ -113,7 +113,7 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\e[?2004l\r
+\r
 \n
 

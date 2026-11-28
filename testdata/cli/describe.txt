@@ -25,8 +25,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;81mcreate\e[39m \e[38;5;81mtable\e[39m \e[38;5;81mfilms\e[39m \e[38;5;231m(id\e[39m \e[38;5;81mint\e[39m \e[38;5;81mprimary\e[39m \e[38;5;81mkey\e[38;5;231m,\e[39m \e[38;5;231mtitle\e[39m \e[38;5;81mtext\e[38;5;231m);\e[39m\e[K\r
 \e[66C\r
-\e[32msq::memory:=> \e[39m\e[38;5;81mcreate\e[39m \e[38;5;81mtable\e[39m \e[38;5;81mfilms\e[39m \e[38;5;231m(id\e[39m \e[38;5;81mint\e[39m \e[38;5;81mprimary\e[39m \e[38;5;81mkey\e[38;5;231m,\e[39m \e[38;5;231mtitle\e[39m \e[38;5;81mtext\e[38;5;231m);\e[39m\e[K\r
 \e[66C\e[?2004l\r
+\r
 \n
 CREATE TABLE\r
 \n
@@ -41,8 +41,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\dt\e[39m\e[K\r
 \e[17C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\dt\e[39m\e[K\r
 \e[17C\e[?2004l\r
+\r
 \n
      List of tables\r
 \n
@@ -67,8 +67,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\d\e[39m \e[38;5;231mfilms\e[39m\e[K\r
 \e[22C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\d\e[39m \e[38;5;231mfilms\e[39m\e[K\r
 \e[22C\e[?2004l\r
+\r
 \n
          Table "main.films"\r
 \n
@@ -97,7 +97,7 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\e[?2004l\r
+\r
 \n
 

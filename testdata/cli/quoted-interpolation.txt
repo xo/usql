@@ -25,8 +25,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;81mcreate\e[39m \e[38;5;81mtable\e[39m \e[38;5;81mt\e[39m \e[38;5;231m(a\e[39m \e[38;5;81mint\e[38;5;231m);\e[39m\e[K\r
 \e[37C\r
-\e[32msq::memory:=> \e[39m\e[38;5;81mcreate\e[39m \e[38;5;81mtable\e[39m \e[38;5;81mt\e[39m \e[38;5;231m(a\e[39m \e[38;5;81mint\e[38;5;231m);\e[39m\e[K\r
 \e[37C\e[?2004l\r
+\r
 \n
 CREATE TABLE\r
 \n
@@ -41,8 +41,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mtbl\e[39m \e[38;5;231mt\e[39m\e[K\r
 \e[24C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mtbl\e[39m \e[38;5;231mt\e[39m\e[K\r
 \e[24C\e[?2004l\r
+\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 
@@ -55,8 +55,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mword\e[39m \e[38;5;231mhello\e[39m\e[K\r
 \e[29C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mword\e[39m \e[38;5;231mhello\e[39m\e[K\r
 \e[29C\e[?2004l\r
+\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 
@@ -69,8 +69,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;186m:'word'\e[39m \e[38;5;81mas\e[39m \e[38;5;231mliteral;\e[39m\e[K\r
 \e[40C\r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;186m:'word'\e[39m \e[38;5;81mas\e[39m \e[38;5;231mliteral;\e[39m\e[K\r
 \e[40C\e[?2004l\r
+\r
 \n
  literal \r
 \n
@@ -93,8 +93,8 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;148mcount\e[38;5;231m(\e[39m*\e[38;5;231m)\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn\e[39m \e[38;5;81mfrom\e[39m \e[38;5;81m:"tbl"\e[38;5;231m;\e[39m\e[K\r
 \e[47C\r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;148mcount\e[38;5;231m(\e[39m*\e[38;5;231m)\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn\e[39m \e[38;5;81mfrom\e[39m \e[38;5;81m:"tbl"\e[38;5;231m;\e[39m\e[K\r
 \e[47C\e[?2004l\r
+\r
 \n
  n \r
 \n
@@ -117,7 +117,7 @@ recv:
 \r
 \e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\e[?2004l\r
+\r
 \n
 

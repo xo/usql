@@ -3,13 +3,13 @@ module github.com/xo/usql
 go 1.27.3
 
 require (
-	github.com/SAP/go-hdb v1.23.0
+	github.com/SAP/go-hdb v1.23.1
 	github.com/VoltDB/voltdb-client-go v1.0.18
 	github.com/apache/arrow-go/v18 v18.9.0
 	github.com/chaisql/chai v0.18.0
 	github.com/duckdb/duckdb-go/v2 v2.20001.0
 	github.com/go-git/go-billy/v5 v5.9.2
-	github.com/go-sql-driver/mysql v1.10.2
+	github.com/go-sql-driver/mysql v1.11.0
 	github.com/goccy/go-yaml v1.19.2
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
@@ -27,12 +27,12 @@ require (
 	github.com/xo/cassandra v0.2.6
 	github.com/xo/dbfwd v0.3.2
 	github.com/xo/dbimp v0.26.1
-	github.com/xo/dbmeta v0.50.1
+	github.com/xo/dbmeta v0.50.2
 	github.com/xo/dburl v0.58.1
 	github.com/xo/odbc v0.4.1
 	github.com/xo/oracle v0.4.1
-	github.com/xo/ox v0.1.0
-	github.com/xo/rline v0.8.1
+	github.com/xo/ox v0.7.1
+	github.com/xo/rline v0.14.0
 	github.com/xo/tblfmt v0.24.0
 	github.com/xo/terminfo v1.3.1
 	github.com/xo/transit v0.7.8
@@ -51,7 +51,7 @@ require (
 	github.com/xo/transit/grammars/usql v0.7.8
 	github.com/xo/transit/grammars/ydb v0.7.8
 	github.com/xo/transit/styles v0.7.8
-	github.com/xo/zuzu v0.11.0
+	github.com/xo/zuzu v0.11.1
 	github.com/ydb-platform/ydb-go-sdk/v3 v3.158.1
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.44.0
@@ -134,8 +134,8 @@ require (
 	github.com/shopspring/decimal v1.6.0 // indirect
 	github.com/soniakeys/quant v1.0.0 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
-	github.com/xo/inputrc v0.8.0 // indirect
-	github.com/xo/okage v0.23.0 // indirect
+	github.com/xo/inputrc v0.9.0 // indirect
+	github.com/xo/okage v0.24.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20260810123728-f0c151ab31b9 // indirect
 	github.com/zeebo/xxh3 v1.1.1-0.20261118193009-e05079abbd7d // indirect
 	gitlab.com/nyarla/go-crypt v0.0.0-20160106005555-d9a5dc2b789b // indirect
@@ -147,7 +147,7 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d // indirect
+	golang.org/x/exp v0.0.0-20261128033645-f63ec7c7eed0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

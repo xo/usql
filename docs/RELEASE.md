@@ -43,8 +43,9 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.50.0, dburl v0.58.0, tblfmt v0.24.0,
-transit v0.7.8, rline v0.8.1, rasterm v0.3.1 and zuzu v0.7.3, all in `go.mod`.
+usql requires dbfwd v0.3.2, dbmeta v0.50.2, dburl v0.58.1, ox v0.7.1,
+tblfmt v0.24.0, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
+v0.11.1, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -175,6 +176,9 @@ package and the `stmt` package (W36).
   first line of a paste. It turns on bracketed paste, as readline 8.1 does, so
   a paste goes into the entry as rows, and one Enter runs it. `set
   enable-bracketed-paste off` in an inputrc file turns it off.
+- rline v0.14.0 does not draw a line again when Enter accepts it, as readline
+  does (its D89). The recordings of `TestCLI` lost the second drawing of
+  each line.
 - Tab completes a meta command after a statement too, as in `select 1 \g` or
   `select 1\gx`, as psql does. It completed one only at the start of an
   entry.
