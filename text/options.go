@@ -48,8 +48,6 @@ commands) from within %s, or see https://github.com/xo/usql.`
 	OptionHelp              = `show this help, then exit`
 	OptionHelpCommands      = `list backslash commands, then exit`
 	OptionHelpVariables     = `list variables and settings, then exit`
-	// OptionHelpTopic is the error of a value of --help that is not a topic.
-	OptionHelpTopic = `unknown topic %q, want options, commands or variables`
 
 	// Input and output options.
 	OptionEchoHidden = `display queries that internal commands generate`

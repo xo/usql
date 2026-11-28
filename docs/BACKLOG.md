@@ -4617,9 +4617,15 @@ on the help option. `go.mod` requires it, and usql builds without a
 `go.work`. `--help` takes psql's topics: `--help=commands` lists the meta
 commands, as `\? commands` does, `--help=variables` lists the variables and
 the settings, as `\? variables` does, and `--help=options` is the help.
-ox writes the help for any value of its help option, so `helpTopic` in
-`cmdline.go` takes the place of its hook. `TestHelpTopic` and
-`TestHelpListsTopics` check them.
+A topic that is not one of these is a usage error, as in psql.
+`TestHelpTopic` and `TestHelpListsTopics` check them.
+
+In v0.1.0, ox wrote the help for any value of its help option, so
+`cmdline.go` replaced the hook of ox with a func of its own. ox v0.4.0, of
+2026-11-28, runs a func for each value of `ox.HelpValue` (its D46), and
+checks the value of a hook against `ox.Valid` (its D51). `go.mod` requires
+v0.4.0, and the func of usql is gone. `helpCommands` and `helpVariables` in
+`cmdline.go` write the two topics.
 
 viper filled an option that the command line did not give from
 `USQL_<OPTION>`, such as `USQL_QUIET`, except `--config` and the options of

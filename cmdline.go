@@ -72,11 +72,6 @@ func (c cmdline) ExecuteContext(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// ox writes the help for any value of --help, and psql's --help takes a
-	// topic
-	if g := oc.Root.FlagSpecial("hook:help"); g != nil {
-		g.Def = helpTopic
-	}
 	// the error goes back to main, which prints it with its own hint
 	var runErr error
 	oc.Handler = func(err error) bool {
@@ -94,20 +89,15 @@ func (c cmdline) ExecuteContext(ctx context.Context) error {
 	return runErr
 }
 
-// helpTopic writes the help of the topic of --help, as psql does: the
-// options with no topic, the meta commands, or the variables and settings.
-func helpTopic(ctx *ox.Context, topic string) error {
-	switch topic {
-	case "", "options":
-		_, _ = ctx.Root.HelpContext(ctx).WriteTo(ctx.Stdout)
-	case "commands":
-		_ = metacmd.Dump(ctx.Stdout, true)
-	case "variables":
-		_ = env.Listing(ctx.Stdout)
-	default:
-		return fmt.Errorf("%w: "+text.OptionHelpTopic, ox.ErrInvalidValue, topic)
-	}
-	return ox.ErrExit
+// helpCommands writes the meta commands, as psql's --help=commands does.
+func helpCommands(ctx *ox.Context) error {
+	return metacmd.Dump(ctx.Stdout, true)
+}
+
+// helpVariables writes the variables and settings, as psql's
+// --help=variables does.
+func helpVariables(ctx *ox.Context) error {
+	return env.Listing(ctx.Stdout)
 }
 
 // stop reports whether err stops the run. It passes err to handler.
@@ -170,8 +160,9 @@ func options(args *Args) []ox.Option {
 		Var("help", text.OptionHelp,
 			ox.Short("?"), ox.Special("hook:help"), ox.Section(sectionGeneral),
 			ox.OptionalValue(text.OptionValueHelp),
-			ox.HelpValue("commands", text.OptionHelpCommands),
-			ox.HelpValue("variables", text.OptionHelpVariables)).
+			ox.Valid("", text.OptionValueHelp, "commands", "variables"),
+			ox.HelpValue("commands", text.OptionHelpCommands, helpCommands),
+			ox.HelpValue("variables", text.OptionHelpVariables, helpVariables)).
 		// input and output options
 		Var("echo-hidden", text.OptionEchoHidden,
 			ox.HookT, ox.NoArg(true, ""), ox.Default(args.addFixed(env.SectionUsql+".echo_hidden=on")), ox.Short("E"), ox.Section(sectionInputOutput)).
