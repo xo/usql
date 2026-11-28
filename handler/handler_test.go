@@ -361,3 +361,51 @@ func TestPromptTransaction(t *testing.T) {
 		}
 	}
 }
+
+// TestEndOfTypedInput checks that Ctrl-D on an empty entry at a terminal
+// writes psql's \q and the line end, or only the line end when quiet is on,
+// so that the shell prompt starts on a row of its own.
+func TestEndOfTypedInput(t *testing.T) {
+	t.Cleanup(func() { _ = env.Vars().SetSetting("quiet", "off") })
+	for _, quiet := range []string{"off", "on"} {
+		if err := env.Vars().SetSetting("quiet", quiet); err != nil {
+			t.Fatalf("setting quiet: %v", err)
+		}
+		term := &terminal{in: strings.NewReader("\x04")}
+		l, err := rline.New(rline.WithTerminal(term), rline.WithColor(false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := New(l, l, &user.User{}, ".", memfs.New(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !h.Interactive() {
+			t.Fatal("the handler is not interactive")
+		}
+		if err := h.Run(); err != nil {
+			t.Fatalf("quiet %s: Run: %v", quiet, err)
+		}
+		l.Close()
+		out := term.out.String()
+		switch {
+		case !strings.HasSuffix(out, "\n"):
+			t.Errorf("quiet %s: the output %q does not end with a line end", quiet, out)
+		case quiet == "off" && !strings.HasSuffix(out, "\\q\n"):
+			t.Errorf("quiet off: the output %q does not end with \\q and a line end", out)
+		case quiet == "on" && strings.Contains(out, `\q`):
+			t.Errorf("quiet on: the output %q has \\q", out)
+		}
+	}
+}
+
+// terminal is a terminal for rline that reads keys from in and keeps what
+// rline draws in out.
+type terminal struct {
+	in  io.Reader
+	out bytes.Buffer
+}
+
+func (t *terminal) Read(p []byte) (int, error)  { return t.in.Read(p) }
+func (t *terminal) Write(p []byte) (int, error) { return t.out.Write(p) }
+func (t *terminal) Size() (int, int)            { return 80, 24 }

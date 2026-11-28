@@ -176,6 +176,13 @@ package and the `stmt` package (W36).
   first line of a paste. It turns on bracketed paste, as readline 8.1 does, so
   a paste goes into the entry as rows, and one Enter runs it. `set
   enable-bracketed-paste off` in an inputrc file turns it off.
+- Ctrl-D on an empty entry writes `\q` and quits, as psql does. With quiet
+  on, it writes only the line end. rline v0.12.0 moves below the prompt
+  first when bracketed paste is on, as readline 8.3 does (its D78). Then
+  `\q` is on the row below the prompt, and quiet leaves one blank row, as in
+  psql over readline. With bracketed paste off, rline leaves the cursor on
+  the prompt line (its D74), and `\q` follows the prompt.
+  `TestEndOfTypedInput` checks it.
 - rline v0.14.0 does not draw a line again when Enter accepts it, as readline
   does (its D89). The recordings of `TestCLI` lost the second drawing of
   each line.
@@ -1101,7 +1108,9 @@ At a terminal:
 - an entry over several rows, and moving between its rows with the keys of
   readline
 - Ctrl-C on an open entry of one row and of several rows, which stays on the
-  screen with `^C` after it, Ctrl-D, and Ctrl-D on an empty entry
+  screen with `^C` after it, Ctrl-D, and Ctrl-D on an empty entry, which
+  writes `\q`, or only the line end with `-q`, and leaves the shell prompt
+  on a row of its own, with `set enable-bracketed-paste` on and off
 - the history across a restart, in `$XDG_STATE_HOME/usql/history` and in
   `~/.local/state/usql/history`, and the warning at start when the file is a
   directory

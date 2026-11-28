@@ -272,6 +272,16 @@ func (h *Handler) loop() error {
 			}
 			continue
 		case errors.Is(err, io.EOF):
+			// at the end of typed input, psql writes \q and the line end,
+			// unless quiet is on. rline moves below the prompt first only
+			// when bracketed paste is on, so usql writes the line end in
+			// both cases.
+			if h.iactive {
+				if env.Setting("quiet") == "off" {
+					fmt.Fprint(h.l, `\q`)
+				}
+				fmt.Fprintln(h.l)
+			}
 			// input that is not typed, from -c, -f, a pipe or \i, sends what
 			// is left in the buffer at its end, as psql does, unless the
 			// input ends in a branch that does not run
