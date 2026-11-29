@@ -4817,3 +4817,78 @@ answer such as `y`, `RemoveLastHistory` deletes the entry before it, which
 is a statement that the user typed. Remove the answer only when rline added
 it, or read the answer without adding it to the history, for example with
 rline's `WithManualHistory` or a read that does not record.
+
+## W86. Publish a Debian and Ubuntu package repository at apt.usql.app
+
+Source: asked on 2026-11-29, after usql.app moved to GitHub Pages.
+
+Debian and Ubuntu users have no package today. They download an archive from
+the release page, or run `go install`. The goal is that they install usql
+with apt, and that apt upgrades it:
+
+    sudo curl -fsSLo /etc/apt/keyrings/usql.gpg https://apt.usql.app/usql.gpg
+    echo 'deb [signed-by=/etc/apt/keyrings/usql.gpg] https://apt.usql.app stable main' \
+      | sudo tee /etc/apt/sources.list.d/usql.list
+    sudo apt update
+    sudo apt install usql
+
+### Build the package from the static binary
+
+Package the binaries of `usql_static`, which `build.sh -s` makes for amd64
+and arm64. The other Linux binaries link to libicu and unixODBC, whose
+package names differ in each release of Debian and Ubuntu. A package of
+them needs a separate build for each release. A static binary needs one
+package for each architecture, and that package installs on every release.
+32 bit arm has no static build, so it gets no package.
+
+The package installs `/usr/bin/usql` and the license, and depends on nothing.
+A tool such as nFPM builds it from the binary and a short configuration,
+with no Debian build system.
+
+### Host it on Cloudflare R2, not on GitHub Pages
+
+GitHub Pages can serve an apt repository, because a repository is only
+static files. It is not used here, for four reasons:
+
+1. A Pages site can hold about 1 GB. One release of usql has Linux archives
+   of 69 MB for amd64 and 47 MB for arm64, as measured on v0.21.6, so the
+   site could hold only a few releases.
+2. Pages has a soft limit of 100 GB of traffic each month. At about 50 MB for
+   each download, that is about 2,000 installs.
+3. Each deploy of Pages publishes the whole site again. Every change to the
+   pages of usql.app would publish every package again.
+4. Pages cannot redirect. The `Filename` of an apt index is a path under the
+   repository, so the packages cannot stay on the release page of GitHub.
+
+The DNS of usql.app is on Cloudflare. An R2 bucket with the custom domain
+`apt.usql.app` serves the repository, and R2 charges nothing for downloads.
+usql.app documents the setup and holds no package.
+
+### Publish from a workflow
+
+Add a workflow, `apt.yml`, that works as `aur.yml` and `homebrew.yml` do. It
+runs on a schedule and reads the latest published release, so a release
+event that does not arrive does not leave the repository behind (D7). A run
+that finds the repository current changes nothing. For a new release, it:
+
+1. Downloads the `usql_static` archives of amd64 and arm64 from the release.
+2. Builds a package from each.
+3. Adds them to the repository with a tool such as aptly or reprepro, and
+   keeps the packages of the last few releases.
+4. Signs `InRelease` and `Release.gpg` with the key of the repository.
+5. Uploads the changed files to the bucket.
+
+### What a maintainer must do
+
+1. Make the R2 bucket, and connect `apt.usql.app` to it.
+2. Make a signing key for the repository only, with no other use. Store the
+   private key and the R2 credentials as secrets of `xo/usql`.
+3. Publish the public key as `usql.gpg` in the bucket, and write its
+   fingerprint on the install page of usql.app.
+
+### Other hosts
+
+Cloudsmith hosts apt repositories and is free for open source projects. It
+removes the bucket and the signing from this work, and adds an outside
+account. A Launchpad PPA serves Ubuntu only. It builds from source with no
+network, so it needs the Go modules vendored.
