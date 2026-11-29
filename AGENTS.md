@@ -43,10 +43,10 @@ add a row for it or delete it.
 
 ## Hard rules
 
-1. Do not edit generated files. `internal/*.go`, `metacmd/descs.go`, the
-   driver tables in `README.md`, the blocks of `README.md` that have an
-   `<!-- EXAMPLE name -->` marker, `LICENSE` and `text/license.go` are all
-   produced by `gen.go`.
+1. Do not edit generated files. `internal/*.go`, `metacmd/descs.go`,
+   `metacmd/help/commands.go`, the driver tables in `README.md`, the blocks
+   of `README.md` that have an `<!-- EXAMPLE name -->` marker, `LICENSE` and
+   `text/license.go` are all produced by `gen.go`.
    Change `gen.go` or the source it reads, such as
    `internal/readme/examples.go`, then regenerate.
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,5 +64,44 @@ func TestHelpListsTopics(t *testing.T) {
 		if !strings.Contains(help, want) {
 			t.Errorf("the help has no %q:\n%s", want, help)
 		}
+	}
+}
+
+// TestOptionsFillArgs checks that the options of the command line fill Args:
+// the commands and files in order, the settings as SECTION.NAME=VALUE in
+// order, the options of a dump, and the variables that an option binds.
+func TestOptionsFillArgs(t *testing.T) {
+	args := &Args{}
+	oc, err := ox.NewContext(append(options(args), ox.Args(
+		"-c", "select 1", "-f", "a.sql", "-l",
+		"-A", "-F", ";", "-P", "border=2", "-q", "-E",
+		"-v", "A=1", "-U", "pager=less", "-N", "pg=postgres://", "-O", "charts.path=x",
+		"-X", "-1", "-w", "-o", "out.txt", "--config", "c.yaml", "-d", "pg",
+		"--dump", "--schema-only", "--table", "t%",
+	))...)
+	if err != nil {
+		t.Fatalf("making the context: %v", err)
+	}
+	if err := oc.Parse(); err != nil {
+		t.Fatalf("parsing: %v", err)
+	}
+	wantCmds := []CommandOrFile{{true, "select 1"}, {false, "a.sql"}, {true, `\l`}}
+	if !slices.Equal(args.CommandOrFiles, wantCmds) {
+		t.Errorf("CommandOrFiles = %v, want %v", args.CommandOrFiles, wantCmds)
+	}
+	wantOpts := []string{
+		"print.format=unaligned", `print.fieldsep=";"`, `print.csv_fieldsep=";"`, "print.border=2",
+		"usql.quiet=on", "usql.echo_hidden=on", "vars.A=1", "usql.pager=less",
+		"connections.pg=postgres://", "charts.path=x",
+	}
+	if !slices.Equal(args.Options, wantOpts) {
+		t.Errorf("Options = %q, want %q", args.Options, wantOpts)
+	}
+	if !args.NoInit || !args.SingleTransaction || !args.NoPassword || args.ForcePassword ||
+		args.Out != "out.txt" || args.ConfigFile != "c.yaml" || args.DSN != "pg" {
+		t.Errorf("the bound variables are wrong: %+v", args)
+	}
+	if !args.Dump || !args.DumpOptionSet || !args.DumpOptions.SchemaOnly || !slices.Equal(args.DumpOptions.Tables, []string{"t%"}) {
+		t.Errorf("the options of the dump are wrong: %v %v %+v", args.Dump, args.DumpOptionSet, args.DumpOptions)
 	}
 }

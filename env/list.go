@@ -7,12 +7,129 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/xo/usql/text"
 	"github.com/yookoala/realpath"
 )
+
+// Entry is a name that the help of the variables lists, with its
+// description. It is a setting, a print option, a variable, a setting of
+// \chart or a variable of the environment.
+type Entry struct {
+	Name string
+	Desc string
+}
+
+// Section is a section of the configuration, as the help of the variables
+// shows it.
+type Section struct {
+	// Name is the name of the section in the configuration file, such as
+	// print.
+	Name string
+	// Title is the heading of the section in the help.
+	Title string
+	// Usage holds the ways to set a name of the section, one on each line.
+	Usage []string
+	// Entries are the names that the section knows. A section whose names
+	// the user picks, such as connections, has none.
+	Entries []Entry
+}
+
+// HelpSections returns the sections of the configuration, in the order that
+// the help of the variables lists them. A usage that names the configuration
+// file names it as config.yaml.
+func HelpSections() []Section {
+	return helpSections("config.yaml")
+}
+
+// HelpEnviron returns the variables of the environment that usql reads.
+func HelpEnviron() []Entry {
+	return helpEnviron("config.yaml in the configuration directory")
+}
+
+// helpSections returns the sections of the configuration. configFile is the
+// path of the configuration file that a usage names.
+func helpSections(configFile string) []Section {
+	name := text.CommandName
+	return []Section{
+		{
+			Name:  SectionVars,
+			Title: name + " script variables",
+			Usage: []string{
+				name + " --set=NAME=VALUE",
+				`\set NAME VALUE inside ` + name,
+			},
+			Entries: slices.Clone(varNames),
+		},
+		{
+			Name:  SectionUsql,
+			Title: "Settings of " + name,
+			Usage: []string{
+				name + " --uset=NAME=VALUE",
+				`\uset NAME VALUE inside ` + name,
+			},
+			Entries: slices.Clone(settingNames),
+		},
+		{
+			Name:  SectionPrint,
+			Title: "Display settings",
+			Usage: []string{
+				name + " --pset=NAME[=VALUE]",
+				`\pset NAME [VALUE] inside ` + name,
+			},
+			Entries: slices.Clone(pvarNames),
+		},
+		{
+			Name:  SectionCharts,
+			Title: "Chart settings",
+			Usage: []string{
+				name + " --option=charts.NAME=VALUE",
+				`\config charts.NAME VALUE inside ` + name,
+			},
+			Entries: slices.Clone(chartNames),
+		},
+		{
+			Name:  SectionEnv,
+			Title: "Environment of the commands that " + name + ` runs, such as \!, the pager and the editor`,
+			Usage: []string{
+				name + " --option=env.NAME=VALUE",
+				`\setenv NAME [VALUE] inside ` + name,
+			},
+		},
+		{
+			Name:  SectionConnections,
+			Title: "Named connections",
+			Usage: []string{
+				name + " --cset=NAME=DSN",
+				`\cset NAME [DSN] inside ` + name,
+				`\cset NAME DRIVER PARAMS... inside ` + name,
+			},
+		},
+		{
+			Name:  SectionAliases,
+			Title: "Aliases, the meta commands of the user",
+			Usage: []string{
+				`NAME: TEXT under aliases: in ` + configFile + `, which \NAME runs`,
+			},
+		},
+	}
+}
+
+// helpEnviron returns the variables of the environment. configDefault is the
+// default of the configuration file that the description of USQL_CONFIG
+// names.
+func helpEnviron(configDefault string) []Entry {
+	return append([]Entry{
+		{
+			text.CommandUpper() + "_CONFIG",
+			`config file path (default ` + configDefault + `)`,
+		},
+	}, envVarNames...)
+}
 
 // Listing writes the settings of the configuration to w, by their full
 // names, one section at a time, and then the variables of the environment.
@@ -23,14 +140,22 @@ func Listing(w io.Writer) error {
 	if configExtra != "" {
 		configDesc = configExtra
 	}
-	ev := []varName{
-		{
-			text.CommandUpper() + "_CONFIG",
-			fmt.Sprintf(`config file path (default %q)`, configDesc),
-		},
-	}
 	if configExtra != "" {
 		configExtra = " (" + configExtra + ")"
+	}
+	var b strings.Builder
+	for _, s := range helpSections(configDir) {
+		fmt.Fprintf(&b, "%s (section %s):\nUsage:\n", s.Title, s.Name)
+		for i, u := range s.Usage {
+			if i != 0 {
+				u = "or " + u
+			}
+			fmt.Fprintf(&b, "  %s\n", u)
+		}
+		b.WriteString("\n")
+		if len(s.Entries) != 0 {
+			b.WriteString(names(s.Entries) + "\n\n")
+		}
 	}
 	fmt.Fprintf(
 		w,
@@ -38,21 +163,18 @@ func Listing(w io.Writer) error {
 		text.CommandName,
 		configDir,
 		configExtra,
-		names(settingNames),
-		names(pvarNames),
-		names(varNames),
-		names(chartNames),
-		names(append(ev, envVarNames...)),
+		b.String(),
+		names(helpEnviron(strconv.Quote(configDesc))),
 	)
 	return nil
 }
 
 // names returns the names and the descriptions of a section, without the
 // section, as psql lists its variables.
-func names(v []varName) string {
+func names(v []Entry) string {
 	var b strings.Builder
 	for _, n := range v {
-		b.WriteString(n.String())
+		fmt.Fprintf(&b, "  %s\n    %s\n", n.Name, n.Desc)
 	}
 	return strings.TrimRightFunc(b.String(), unicode.IsSpace)
 }
@@ -75,16 +197,8 @@ func buildConfigDir(configName string) (string, string) {
 	return filepath.Join(dir, configName), filepath.Join(configDir, "usql", configName)
 }
 
-type varName struct {
-	name string
-	desc string
-}
-
-func (v varName) String() string {
-	return fmt.Sprintf("  %s\n    %s\n", v.name, v.desc)
-}
-
-var varNames = []varName{
+// varNames are the variables that usql sets.
+var varNames = []Entry{
 	{
 		`ROW_COUNT`,
 		`number of rows returned or affected by the last query, or 0 if it failed`,
@@ -92,7 +206,7 @@ var varNames = []varName{
 }
 
 // chartNames are the settings of \chart.
-var chartNames = []varName{
+var chartNames = []Entry{
 	{
 		`path`,
 		`directory of the chart files, relative to the directory of the configuration file (default "charts")`,
@@ -100,7 +214,7 @@ var chartNames = []varName{
 }
 
 // settingNames are the settings of the application, which \uset sets.
-var settingNames = []varName{
+var settingNames = []Entry{
 	{
 		`echo_hidden`,
 		`if set, display internal queries executed by backslash commands; if set to "noexec", shows queries without execution`,
@@ -176,7 +290,8 @@ var (
 	borderRE    = regexp.MustCompile(`^(single|double)$`)
 )
 
-var pvarNames = []varName{
+// pvarNames are the print options, which \pset sets.
+var pvarNames = []Entry{
 	{
 		`border`,
 		`border style (number)`,
@@ -220,6 +335,10 @@ var pvarNames = []varName{
 	{
 		`json_indent`,
 		`number of spaces to indent JSON output, 0 for compact output [N, on, off] (default 0)`,
+	},
+	{
+		`locale`,
+		`the locale whose digit group separator numericlocale uses, such as en-US (default the locale of the system)`,
 	},
 	{
 		`null`,
@@ -283,7 +402,9 @@ var pvarNames = []varName{
 	},
 }
 
-var envVarNames = []varName{
+// envVarNames are the variables of the environment that usql reads, after
+// USQL_CONFIG.
+var envVarNames = []Entry{
 	{
 		text.CommandUpper() + `_DSN`,
 		`DSN to open when the command line names none, removed from the environment after it is read`,
@@ -326,6 +447,8 @@ var envVarNames = []varName{
 	},
 }
 
+// variableTpl is the help of the variables. The sections of the
+// configuration come at %[4]s, and the variables of the environment at %[5]s.
 const variableTpl = `List of specially treated variables
 
 Each setting belongs to a section. \config and -O name a setting as
@@ -333,52 +456,9 @@ SECTION.NAME, as in print.border. The configuration file holds each section
 as a map of names and values:
   %[2]s%[3]s
 
-%[1]s script variables (section vars):
-Usage:
-  %[1]s --set=NAME=VALUE
-  or \set NAME VALUE inside %[1]s
-
-%[6]s
-
-Settings of %[1]s (section usql):
-Usage:
-  %[1]s --uset=NAME=VALUE
-  or \uset NAME VALUE inside %[1]s
-
-%[4]s
-
-Display settings (section print):
-Usage:
-  %[1]s --pset=NAME[=VALUE]
-  or \pset NAME [VALUE] inside %[1]s
-
-%[5]s
-
-Chart settings (section charts):
-Usage:
-  %[1]s --option=charts.NAME=VALUE
-  or \config charts.NAME VALUE inside %[1]s
-
-%[7]s
-
-Environment of the commands that %[1]s runs, such as \!, the pager and the editor (section env):
-Usage:
-  %[1]s --option=env.NAME=VALUE
-  or \setenv NAME [VALUE] inside %[1]s
-
-Named connections (section connections):
-Usage:
-  %[1]s --cset=NAME=DSN
-  or \cset NAME [DSN] inside %[1]s
-  or \cset NAME DRIVER PARAMS... inside %[1]s
-
-Aliases, the meta commands of the user (section aliases):
-Usage:
-  NAME: TEXT under aliases: in %[2]s, which \NAME runs
-
-Environment variables:
+%[4]sEnvironment variables:
 Usage:
   NAME=VALUE [NAME=VALUE] %[1]s ...
 
-%[8]s
+%[5]s
 `

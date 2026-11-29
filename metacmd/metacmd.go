@@ -23,6 +23,7 @@ import (
 	"github.com/xo/usql/env"
 	"github.com/xo/usql/feed"
 	"github.com/xo/usql/metacmd/describe"
+	"github.com/xo/usql/metacmd/help"
 	"github.com/xo/usql/text"
 )
 
@@ -111,12 +112,6 @@ type Handler interface {
 	Highlight(string) string
 }
 
-// notes are the lines that follow the name of a section in the help, as in
-// psql.
-var notes = map[string]string{
-	"Informational": "(options: S = show system objects, x = expanded mode, + = additional detail)",
-}
-
 // Dump writes the command descriptions to w, separated by section.
 func Dump(w io.Writer, hidden bool) error {
 	n := 0
@@ -132,7 +127,7 @@ func Dump(w io.Writer, hidden bool) error {
 			fmt.Fprintln(w)
 		}
 		fmt.Fprintln(w, s)
-		if note, ok := notes[s]; ok {
+		if note := help.Note(s); note != "" {
 			fmt.Fprintln(w, "  "+note)
 		}
 		for _, desc := range descs[i] {

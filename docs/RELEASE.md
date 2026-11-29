@@ -924,6 +924,15 @@ the XDG Base Directory specification on Linux and other Unix systems.
   bit arm on each push. Scheduled workflows keep the Homebrew formula and the
   AUR packages `usql` and `usql-bin` at the latest published release, and
   Announce Release only posts to Discord.
+- usql exports the facts of its help for the reference pages of usql.app.
+  Package `cmdline` defines the options of the command line, which package
+  main uses, and `cmdline.Options` lists them. `help.Sections` of package
+  `metacmd/help` lists the meta commands, and `gen.go` writes it with
+  `metacmd/descs.go`. `env.HelpSections` lists the sections of the
+  configuration with their settings, print options and variables, and
+  `env.HelpEnviron` lists the variables of the environment. None of these
+  packages links a driver, the handler, rline or the chart renderer. The help
+  that usql writes is the same as before.
 
 ### Fixes found while writing usql.app
 

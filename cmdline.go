@@ -10,18 +10,11 @@ import (
 
 	"github.com/xo/ox"
 	oxtext "github.com/xo/ox/text"
+	"github.com/xo/usql/cmdline"
 	"github.com/xo/usql/dump"
 	"github.com/xo/usql/env"
 	"github.com/xo/usql/metacmd"
 	"github.com/xo/usql/text"
-)
-
-// The sections of the help, in the order of psql's help.
-const (
-	sectionGeneral = iota
-	sectionInputOutput
-	sectionFormat
-	sectionConnection
 )
 
 // ContextExecutor runs a command line.
@@ -29,8 +22,8 @@ type ContextExecutor interface {
 	ExecuteContext(context.Context) error
 }
 
-// cmdline is the command line of usql.
-type cmdline struct {
+// commandLine is the command line of usql.
+type commandLine struct {
 	args []string
 }
 
@@ -40,12 +33,12 @@ func New(cliargs []string) ContextExecutor {
 	text.UsageString = usage
 	// psql writes an option and its value as --command=COMMAND
 	oxtext.FlagSpecSpacer = "="
-	return cmdline{args: cliargs[1:]}
+	return commandLine{args: cliargs[1:]}
 }
 
 // ExecuteContext parses the command line and runs usql. It returns nil after
 // --help and --version.
-func (c cmdline) ExecuteContext(ctx context.Context) error {
+func (c commandLine) ExecuteContext(ctx context.Context) error {
 	args := &Args{}
 	opts := append(options(args),
 		ox.Args(c.args...),
@@ -122,113 +115,11 @@ func IsUsageError(err error) bool {
 	return false
 }
 
-// options returns the options of the command line, which fill args. The text
-// of the help comes from package text.
+// options returns the options of the command line, which fill args. Package
+// cmdline defines the flags, and the text of the help comes from package
+// text.
 func options(args *Args) []ox.Option {
 	name := text.CommandName
-	flags := ox.Flags().
-		// general options
-		Var("command", text.OptionCommand,
-			ox.HookT, ox.Default(args.addCommandOrFile(true)), ox.Short("c"), ox.Spec(text.OptionValueCommand), ox.Section(sectionGeneral)).
-		String("dbname", text.OptionDBName,
-			ox.Short("d"), ox.Spec(text.OptionValueDSN), ox.Bind(&args.DSN), ox.Section(sectionGeneral)).
-		Var("file", text.OptionFile,
-			ox.HookT, ox.Default(args.addCommandOrFile(false)), ox.Short("f"), ox.Spec(text.OptionValueFile), ox.Section(sectionGeneral)).
-		// psql's -l runs \l, then exits
-		Var("list", text.OptionList,
-			ox.HookT, ox.NoArg(true, ""), ox.Default(func(string) error { return args.addCommandOrFile(true)(`\l`) }),
-			ox.Short("l"), ox.Section(sectionGeneral)).
-		Var("set", text.OptionSet,
-			ox.HookT, ox.Default(args.addOption(env.SectionVars)), ox.Short("v"), ox.Spec(text.OptionValueNameValue),
-			ox.Aliases("variable"), ox.HiddenAliases("var"), ox.Section(sectionGeneral)).
-		Var("option", text.OptionOption,
-			ox.HookT, ox.Default(args.addOption("")), ox.Short("O"), ox.Spec(text.OptionValueNameValue), ox.Section(sectionGeneral)).
-		Var("uset", fmt.Sprintf(text.OptionUset, name),
-			ox.HookT, ox.Default(args.addOption(env.SectionUsql)), ox.Short("U"), ox.Spec(text.OptionValueNameValue), ox.Section(sectionGeneral)).
-		Var("cset", text.OptionCset,
-			ox.HookT, ox.Default(args.addOption(env.SectionConnections)), ox.Short("N"), ox.Spec(text.OptionValueNameDSN), ox.Section(sectionGeneral)).
-		Bool("dump", fmt.Sprintf(text.OptionDump, name),
-			ox.Short("D"), ox.Bind(&args.Dump), ox.Section(sectionGeneral)).
-		String("config", text.OptionConfig,
-			ox.Spec(text.OptionValueFile), ox.Bind(&args.ConfigFile), ox.Section(sectionGeneral)).
-		Var("version", text.OptionVersion,
-			ox.Short("V"), ox.Special("hook:version"), ox.Section(sectionGeneral)).
-		Bool("no-init", text.OptionNoInit,
-			ox.Short("X"), ox.Bind(&args.NoInit), ox.HiddenAliases("no-psqlrc", "no-"+name+"rc"), ox.DeprecatedAliases("no-rc"), ox.Section(sectionGeneral)).
-		Bool("single-transaction", text.OptionSingleTransaction,
-			ox.Short("1"), ox.Bind(&args.SingleTransaction), ox.Section(sectionGeneral)).
-		Var("help", text.OptionHelp,
-			ox.Short("?"), ox.Special("hook:help"), ox.Section(sectionGeneral),
-			ox.OptionalValue(text.OptionValueHelp),
-			ox.Valid("", text.OptionValueHelp, "commands", "variables"),
-			ox.HelpValue("commands", text.OptionHelpCommands, helpCommands),
-			ox.HelpValue("variables", text.OptionHelpVariables, helpVariables)).
-		// input and output options
-		Var("echo-hidden", text.OptionEchoHidden,
-			ox.HookT, ox.NoArg(true, ""), ox.Default(args.addFixed(env.SectionUsql+".echo_hidden=on")), ox.Short("E"), ox.Section(sectionInputOutput)).
-		String("output", text.OptionOutput,
-			ox.Short("o"), ox.Spec(text.OptionValueFile), ox.Bind(&args.Out), ox.HiddenAliases("out"), ox.Section(sectionInputOutput)).
-		Var("quiet", text.OptionQuiet,
-			ox.HookT, ox.NoArg(true, ""), ox.Default(args.addFixed(env.SectionUsql+".quiet=on")), ox.Short("q"), ox.Section(sectionInputOutput))
-	// output format options, in psql's order. Each sets the settings of
-	// entries, and an entry with a verb takes the value of the option.
-	for _, o := range []struct {
-		name, short, usage, spec string
-		entries                  []string
-	}{
-		{"no-align", "A", text.OptionNoAlign, "", []string{"format=unaligned"}},
-		{"csv", "C", text.OptionCSV, "", []string{"format=csv"}},
-		{"field-separator", "F", text.OptionFieldSeparator, text.OptionValueString, []string{"fieldsep=%q", "csv_fieldsep=%q"}},
-		{"vertical", "G", text.OptionVertical, "", []string{"format=vertical"}},
-		{"html", "H", text.OptionHTML, "", []string{"format=html"}},
-		{"json", "J", text.OptionJSON, "", []string{"format=json"}},
-		{"markdown", "M", text.OptionMarkdown, "", []string{"format=markdown"}},
-		{"pset", "P", text.OptionPset, text.OptionValueVarArg, nil},
-		{"record-separator", "R", text.OptionRecordSeparator, text.OptionValueString, []string{"recordsep=%q"}},
-		{"tuples-only", "t", text.OptionTuplesOnly, "", []string{"tuples_only=on"}},
-		{"table-attr", "T", text.OptionTableAttr, text.OptionValueText, []string{"tableattr=%q"}},
-		{"expanded", "x", text.OptionExpanded, "", []string{"expanded=on"}},
-		{"field-separator-zero", "z", text.OptionFieldSeparatorZero, "", []string{"fieldsep_zero=on"}},
-		{"record-separator-zero", "0", text.OptionRecordSeparatorZero, "", []string{"recordsep_zero=on"}},
-	} {
-		hook := args.addOption(env.SectionPrint)
-		if o.entries != nil {
-			entries := make([]string, len(o.entries))
-			for i, e := range o.entries {
-				entries[i] = env.SectionPrint + "." + e
-			}
-			hook = args.addFixed(entries...)
-		}
-		opts := []ox.Option{ox.HookT, ox.Default(hook), ox.Short(o.short), ox.Section(sectionFormat)}
-		if o.spec == "" {
-			opts = append(opts, ox.NoArg(true, ""))
-		} else {
-			opts = append(opts, ox.Spec(o.spec))
-		}
-		flags = flags.Var(o.name, o.usage, opts...)
-	}
-	// connection options
-	flags = flags.
-		Bool("no-password", text.OptionNoPassword,
-			ox.Short("w"), ox.Bind(&args.NoPassword), ox.Section(sectionConnection)).
-		Bool("password", text.OptionPassword,
-			ox.Short("W"), ox.Bind(&args.ForcePassword), ox.Section(sectionConnection))
-	// the options of --dump come from the table that \dump reads too. They
-	// are long options only, and hidden, because the short options of psql's
-	// output use -t, -T and -N.
-	for _, df := range dump.Flags {
-		opts := []ox.Option{ox.HookT, ox.Default(args.setDump(df)), ox.Hidden(true)}
-		if df.Value == "" {
-			opts = append(opts, ox.NoArg(true, ""))
-		} else {
-			opts = append(opts, ox.Spec(df.Value))
-		}
-		flags = flags.Var(df.Name, df.Usage, opts...)
-	}
-	// psql's -h is the host, which usql takes in the DSN, so -h fails at once
-	flags = flags.Var("bad-help", "",
-		ox.HookT, ox.NoArg(true, ""), ox.Short("h"), ox.Hidden(true),
-		ox.Default(func(string) error { return ox.ErrUnknownFlag }))
 	return []ox.Option{
 		ox.Usage(name, text.Short()),
 		ox.Banner(text.Short()),
@@ -239,12 +130,7 @@ func options(args *Args) []ox.Option {
 		ox.Help(
 			// psql starts each description at column 27
 			ox.HelpColumn(27),
-			ox.Sections(
-				text.OptionsSectionGeneral,
-				text.OptionsSectionInputOutput,
-				text.OptionsSectionFormat,
-				text.OptionsSectionConnection,
-			),
+			ox.Sections(cmdline.Sections()...),
 			ox.Footer(fmt.Sprintf(text.OptionsFooter, name)),
 		),
 		ox.ArgsFunc(func(cliargs []string) error {
@@ -253,7 +139,27 @@ func options(args *Args) []ox.Option {
 			}
 			return nil
 		}),
-		flags,
+		cmdline.Flags(args.actions()),
+	}
+}
+
+// actions returns the actions of the options, which fill args.
+func (args *Args) actions() cmdline.Actions {
+	return cmdline.Actions{
+		DSN:               &args.DSN,
+		Out:               &args.Out,
+		ConfigFile:        &args.ConfigFile,
+		Dump:              &args.Dump,
+		NoInit:            &args.NoInit,
+		SingleTransaction: &args.SingleTransaction,
+		NoPassword:        &args.NoPassword,
+		ForcePassword:     &args.ForcePassword,
+		Command:           args.addCommandOrFile(true),
+		File:              args.addCommandOrFile(false),
+		Setting:           args.addSetting,
+		DumpOption:        args.setDump,
+		HelpCommands:      helpCommands,
+		HelpVariables:     helpVariables,
 	}
 }
 
@@ -266,39 +172,20 @@ func (args *Args) addCommandOrFile(command bool) func(string) error {
 	}
 }
 
-// addOption returns the hook of an option that sets SECTION.NAME=VALUE. With
-// no section, the value names its section.
-func (args *Args) addOption(section string) func(string) error {
-	return func(value string) error {
-		if section != "" {
-			value = section + "." + value
-		}
-		args.Options = append(args.Options, value)
-		return nil
+// addSetting adds a setting of section, given as NAME=VALUE. With no
+// section, the value names its section.
+func (args *Args) addSetting(section, value string) error {
+	if section != "" {
+		value = section + "." + value
 	}
+	args.Options = append(args.Options, value)
+	return nil
 }
 
-// addFixed returns the hook of an option that sets the settings of entries.
-// An entry with a verb, such as print.fieldsep=%q, takes the value of the
-// option.
-func (args *Args) addFixed(entries ...string) func(string) error {
-	return func(value string) error {
-		for _, e := range entries {
-			if strings.Contains(e, "%") {
-				e = fmt.Sprintf(e, value)
-			}
-			args.Options = append(args.Options, e)
-		}
-		return nil
-	}
-}
-
-// setDump returns the hook of an option of a dump.
-func (args *Args) setDump(f dump.Flag) func(string) error {
-	return func(value string) error {
-		args.DumpOptionSet = true
-		return f.Set(&args.DumpOptions, value)
-	}
+// setDump sets an option of a dump.
+func (args *Args) setDump(f dump.Flag, value string) error {
+	args.DumpOptionSet = true
+	return f.Set(&args.DumpOptions, value)
 }
 
 // usage returns the help of the command line without the banner, for
