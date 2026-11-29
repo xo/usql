@@ -1,0 +1,38 @@
+# The nFPM configuration of the usql package for Debian and Ubuntu (W86). The
+# apt workflow runs nFPM in a directory that holds the usql_static binary and
+# the LICENSE of one release archive, and sets the variables below.
+#
+# The binary is static, so the package depends on nothing, and one package for
+# each architecture installs on every release of Debian and Ubuntu.
+#
+# The workflow sets SOURCE_DATE_EPOCH to the time of the release. nFPM then
+# gives each file that time, so a package that the workflow builds again for
+# the same release is the same file, with the same checksum.
+name: usql
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: database
+priority: optional
+maintainer: ${MAINTAINER}
+homepage: https://github.com/xo/usql
+license: MIT
+description: |-
+  universal command-line interface for SQL databases
+  usql is a command-line interface for PostgreSQL, MySQL, Oracle Database,
+  SQLite3, Microsoft SQL Server, and many other databases, modeled on psql.
+disable_globbing: true
+deb:
+  # xz makes a smaller package than gzip, and dpkg reads it on every release
+  # of Debian and Ubuntu that apt can reach the repository from
+  compression: xz
+contents:
+  - src: ./usql_static
+    dst: /usr/bin/usql
+    file_info:
+      mode: 0755
+  # Debian keeps the license of a package in this file
+  - src: ./LICENSE
+    dst: /usr/share/doc/usql/copyright
+    file_info:
+      mode: 0644

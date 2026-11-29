@@ -1,0 +1,46 @@
+name: Vulnerabilities
+# Checks usql against the Go vulnerability database with govulncheck (W4b).
+# govulncheck fails only for a vulnerability in code that usql calls. A
+# vulnerability in a module that usql requires, in code that usql does not
+# call, shows in the output and does not fail the check.
+#
+# The database changes when no code of usql changes, so the check also runs on
+# a schedule. A release attaches the same answer as a VEX document.
+on:
+  push:
+  pull_request:
+  schedule:
+    # every day. The minute is not 0, because many scheduled workflows start
+    # on the hour, and GitHub delays or drops runs then
+    - cron: '53 5 * * *'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  GO_VERSION: stable
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # govulncheck loads the packages with cgo, which needs the headers of
+      # libicu and unixODBC, as a build does
+      - name: Install packages
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y build-essential libicu-dev unixodbc unixodbc-dev
+      # govulncheck reads the code with the Go that setup-go installs, which is
+      # the latest stable release. An older govulncheck can fail to read the
+      # code of a newer Go, so this takes the latest govulncheck too. A build
+      # with no tags links every driver, so this checks all of them
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest -show verbose ./...

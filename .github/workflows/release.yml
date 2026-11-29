@@ -229,6 +229,25 @@ jobs:
           # The whole history, because the notes are built from the commits
           # between this tag and the one before it.
           fetch-depth: 0
+      # govulncheck loads the packages with cgo, which needs the headers of
+      # libicu and unixODBC, as a build does
+      - name: Install build dependencies
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y build-essential libicu-dev unixodbc unixodbc-dev
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # The VEX document says, for each known vulnerability in a module that
+      # usql requires, whether usql calls the code that has it (W4b). A
+      # scanner that reads it can stop reporting a vulnerability that usql
+      # does not call. With -format openvex, govulncheck does not fail for a
+      # vulnerability. The Vulnerabilities workflow is the check that fails
+      - name: Write the VEX document
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@latest -format openvex ./... > $APP-${VER#v}.vex.json
+          cat $APP-${VER#v}.vex.json
       - name: Download artifacts
         uses: actions/download-artifact@v8
       - name: Extract artifacts
@@ -303,6 +322,7 @@ jobs:
           files: |
             dist-*/*/*/*.tar.bz2
             dist-*/*/*/*.zip
+            *.vex.json
       - name: Add VirusTotal Info to Release Notes
         run: |
           # github api url

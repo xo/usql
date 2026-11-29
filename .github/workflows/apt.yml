@@ -1,0 +1,271 @@
+name: APT
+# Keeps the apt repository at apt.usql.app at the version of the latest
+# published release (W86). It runs on a schedule, and not on the release event,
+# because a release event that does not arrive leaves the repository behind
+# until the next release (D7). A run that finds the repository current changes
+# nothing.
+#
+# The repository is a set of static files in a Cloudflare R2 bucket, and the
+# workflow writes them over the S3 API. Each run that publishes builds the whole
+# repository again from the releases, so the bucket holds no state that the
+# workflow reads back, other than the version in the index.
+#
+# Nothing runs until a maintainer sets the repository variable APT_ENABLED to
+# true. Before that, the bucket and the secrets do not exist.
+on:
+  schedule:
+    # every 12 hours, 10 minutes after the Homebrew workflow. The minute is not
+    # 0, because many scheduled workflows start on the hour, and GitHub delays
+    # or drops runs then
+    - cron: '43 */12 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish the repository again, even when it is current
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# two runs at the same time could write the same files of the bucket
+concurrency:
+  group: apt
+  cancel-in-progress: false
+
+env:
+  APP: usql
+  REPO: ${{ github.repository }}
+  AUTHOR_NAME: Kenneth Shaw
+  AUTHOR_EMAIL: kenshaw@gmail.com
+  # the repository is "deb https://apt.usql.app stable main"
+  SUITE: stable
+  COMPONENT: main
+  # the architectures that build.sh makes a static binary for. 32 bit arm has
+  # no static build, so it has no package
+  ARCHS: amd64 arm64
+  # the repository holds the packages of this many releases
+  KEEP: 3
+  # a package that the workflow builds again must be the same file, or apt
+  # reports a wrong checksum for it. Change this version only together with
+  # a new release
+  NFPM_VERSION: v2.49.0
+  GO_VERSION: stable
+  # aws reads these. R2 has one region, auto
+  AWS_DEFAULT_REGION: auto
+  AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+  # R2 does not accept every checksum that a new aws sends by default
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+jobs:
+  check:
+    name: Check
+    if: vars.APT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      stale: ${{ steps.check.outputs.stale }}
+    steps:
+      # the latest release is the newest one that is published, and not a
+      # draft or a prerelease. The repository is behind when the highest
+      # version in the index of an architecture is lower than the release. An
+      # index that does not exist yet is behind
+      - id: check
+        name: Compare the repository with the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -o pipefail
+          VER=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
+          echo "latest release: $VER"
+          STALE=false
+          if [ "$FORCE" = "true" ]; then
+            echo "publishing again, because the run asks for it"
+            STALE=true
+          fi
+          for ARCH in $ARCHS; do
+            KEY=dists/$SUITE/$COMPONENT/binary-$ARCH/Packages
+            # an error here is an error of the credentials or the bucket, and
+            # stops the run. A count of 0 is an index that does not exist yet
+            COUNT=$(aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$KEY" --query KeyCount --output text)
+            CUR=
+            if [ "$COUNT" != "0" ]; then
+              CUR=$(
+                aws s3 cp "s3://$R2_BUCKET/$KEY" - \
+                  |awk -v app="$APP" '/^Package: / {p = $2} /^Version: / && p == app {print $2}' \
+                  |sort -V \
+                  |tail -n 1
+              )
+            fi
+            echo "$ARCH: ${CUR:-none}"
+            if [ -z "$CUR" ] || dpkg --compare-versions "${VER#v}" gt "$CUR"; then
+              STALE=true
+            fi
+          done
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "stale=$STALE" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish
+    needs: check
+    if: needs.check.outputs.stale == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VER: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # apt-ftparchive writes the index. It is in apt-utils
+      - name: Install build dependencies
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y apt-utils bzip2 gnupg
+          # setup-go puts the bin directory of GOPATH on the PATH
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION
+
+      # the packages of the last KEEP releases go in the repository. A package
+      # takes the time of its release as the time of each file, so that a
+      # package built again for the same release is the same file
+      - name: Build the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          export MAINTAINER="$AUTHOR_NAME <$AUTHOR_EMAIL>"
+          REPO_PATH=$RUNNER_TEMP/repo
+          POOL=$REPO_PATH/pool/$COMPONENT/${APP:0:1}/$APP
+          mkdir -p "$POOL"
+          # drafts and prereleases are left out here, and not by a flag of gh,
+          # so that the count of KEEP is a count of published releases
+          RELEASES=$(
+            gh release list --repo "$REPO" --limit 50 --json tagName,publishedAt,isDraft,isPrerelease \
+              |jq -r --argjson keep "$KEEP" '
+                  [.[] | select((.isDraft or .isPrerelease) | not)]
+                  | sort_by(.publishedAt) | reverse | .[:$keep][]
+                  | [.tagName, .publishedAt] | @tsv
+                '
+          )
+          if ! awk -F'\t' -v ver="$VER" '$1 == ver {found = 1} END {exit !found}' <<< "$RELEASES"; then
+            echo "::error::$VER: not one of the last $KEEP releases"
+            exit 1
+          fi
+          while IFS=$'\t' read -r TAG PUBLISHED; do
+            VERSION=${TAG#v}
+            ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
+            for ARCH in $ARCHS; do
+              ASSET=${APP}_static-$VERSION-linux-$ARCH.tar.bz2
+              # a release older than the static builds has no package. The
+              # latest release must have one
+              if ! grep -qxF "$ASSET" <<< "$ASSETS"; then
+                if [ "$TAG" = "$VER" ]; then
+                  echo "::error::$TAG: the release has no $ASSET"
+                  exit 1
+                fi
+                echo "::warning::$TAG: the release has no $ASSET, so it has no package for $ARCH"
+                continue
+              fi
+              STAGE=$(mktemp -d "$RUNNER_TEMP/$APP-$VERSION-$ARCH.XXXXXX")
+              gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --dir "$STAGE"
+              tar -C "$STAGE" -xjf "$STAGE/$ASSET" ${APP}_static LICENSE
+              # the runner is amd64, so it can run that binary to check it
+              if [ "$ARCH" = "amd64" ]; then
+                REPORTED=$("$STAGE/${APP}_static" --version)
+                if [ "$REPORTED" != "$APP $VERSION" ]; then
+                  echo "::error::$ASSET: the binary reports '$REPORTED', not '$APP $VERSION'"
+                  exit 1
+                fi
+              fi
+              (
+                cd "$STAGE"
+                ARCH=$ARCH \
+                VERSION=$VERSION \
+                SOURCE_DATE_EPOCH=$(date -d "$PUBLISHED" +%s) \
+                  nfpm package \
+                    --config "$GITHUB_WORKSPACE/.github/apt/nfpm.yaml" \
+                    --packager deb \
+                    --target "$POOL/"
+              )
+            done
+          done <<< "$RELEASES"
+          for DEB in "$POOL"/*.deb; do
+            dpkg-deb --info "$DEB"
+            dpkg-deb --contents "$DEB"
+          done
+          sha256sum "$POOL"/*.deb
+
+      # apt-ftparchive writes the Release file to standard output, and lists
+      # every file of the directory it reads. The file goes outside that
+      # directory first, so that the Release file does not list itself
+      - name: Build the index
+        run: |
+          cd "$RUNNER_TEMP/repo"
+          for ARCH in $ARCHS; do
+            DIR=dists/$SUITE/$COMPONENT/binary-$ARCH
+            mkdir -p "$DIR"
+            apt-ftparchive --arch "$ARCH" packages pool > "$DIR/Packages"
+            gzip -9 --no-name --keep "$DIR/Packages"
+          done
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin="$APP" \
+            -o APT::FTPArchive::Release::Label="$APP" \
+            -o APT::FTPArchive::Release::Suite="$SUITE" \
+            -o APT::FTPArchive::Release::Codename="$SUITE" \
+            -o APT::FTPArchive::Release::Architectures="$ARCHS" \
+            -o APT::FTPArchive::Release::Components="$COMPONENT" \
+            -o APT::FTPArchive::Release::Description="$APP, a universal command-line interface for SQL databases" \
+            release "dists/$SUITE" > "$RUNNER_TEMP/Release"
+          mv "$RUNNER_TEMP/Release" "dists/$SUITE/Release"
+          cat "dists/$SUITE/Release"
+          cat dists/$SUITE/$COMPONENT/binary-*/Packages
+
+      # apt reads InRelease, or Release with Release.gpg on an older release.
+      # usql.gpg is the public key that users install. It comes from the
+      # private key, so the two cannot disagree
+      - name: Sign the index
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/repo"
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --import <<< "$APT_GPG_PRIVATE_KEY"
+          FPR=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" {print $10; exit}')
+          if [ -z "$FPR" ]; then
+            echo "::error::APT_GPG_PRIVATE_KEY holds no secret key"
+            exit 1
+          fi
+          echo "signing key: $FPR"
+          SIGN=(gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$FPR" --digest-algo SHA512)
+          "${SIGN[@]}" --clearsign --output "dists/$SUITE/InRelease" "dists/$SUITE/Release" <<< "$APT_GPG_PASSPHRASE"
+          "${SIGN[@]}" --armor --detach-sign --output "dists/$SUITE/Release.gpg" "dists/$SUITE/Release" <<< "$APT_GPG_PASSPHRASE"
+          gpg --batch --export "$FPR" > "$APP.gpg"
+          gpgv --keyring "./$APP.gpg" "dists/$SUITE/InRelease"
+          gpgv --keyring "./$APP.gpg" "dists/$SUITE/Release.gpg" "dists/$SUITE/Release"
+          rm -rf "$GNUPGHOME"
+
+      # the packages go up first, so that no index in the bucket names a
+      # package that is not there. The packages that no index names any more
+      # go last. Cloudflare caches a file that ends in .gz, such as
+      # Packages.gz, and a cached index can disagree with a new Release file,
+      # so the index files and the key go up with no-cache
+      - name: Upload to the bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          cd "$RUNNER_TEMP/repo"
+          aws s3 sync pool "s3://$R2_BUCKET/pool" --no-progress
+          aws s3 cp "$APP.gpg" "s3://$R2_BUCKET/$APP.gpg" --no-progress --cache-control no-cache
+          aws s3 sync dists "s3://$R2_BUCKET/dists" --no-progress --delete --cache-control no-cache
+          aws s3 sync pool "s3://$R2_BUCKET/pool" --no-progress --delete
