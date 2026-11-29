@@ -129,7 +129,7 @@ func TestErrVerbose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "e.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "e.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -149,7 +149,7 @@ func TestErrVerbose(t *testing.T) {
 	if err := h.RunCommand(`\errverbose`); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := stderr.String(), "ERROR:  1: no such table: nope\nDETAIL:  Generic error (SQLITE_ERROR)\n"; got != want {
+	if got, want := stderr.String(), sqliteErrVerbose; got != want {
 		t.Errorf("stderr = %q, want %q", got, want)
 	}
 }
@@ -171,7 +171,7 @@ func TestGsetRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "g.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "g.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -219,7 +219,7 @@ func TestQueryBufferRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(dir, "q.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(dir, "q.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -277,7 +277,7 @@ func TestRestrict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "r.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "r.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -338,7 +338,7 @@ func TestPromptTransaction(t *testing.T) {
 	if got := h.Prompt("[%x]"); got != "[?]" {
 		t.Errorf("%%x with no connection = %q, want [?]", got)
 	}
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "x.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "x.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open

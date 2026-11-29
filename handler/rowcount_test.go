@@ -13,7 +13,7 @@ import (
 // when the statement fails.
 func TestRowCount(t *testing.T) {
 	h, _, _ := newConfigHandler(t)
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "r.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "r.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open

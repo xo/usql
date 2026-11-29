@@ -15,7 +15,6 @@ import (
 	"github.com/xo/dbfwd"
 	"github.com/xo/dburl"
 	"github.com/xo/rline"
-	_ "github.com/xo/usql/drivers/moderncsqlite"
 	"github.com/xo/usql/feed"
 	"github.com/xo/usql/metacmd"
 	"github.com/xo/usql/text"
@@ -115,7 +114,7 @@ func (t *fakeTunnel) stopped() bool {
 // once the forward is lost, opens it again with \c, and stops it on close.
 func TestForward(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "app.db")
-	backend.url = "moderncsqlite:" + file
+	backend.url = sqliteScheme + ":" + file
 	l, err := rline.New(
 		rline.WithStdin(strings.NewReader("")),
 		rline.WithStdout(io.Discard),
@@ -138,8 +137,8 @@ func TestForward(t *testing.T) {
 	if err := h.Open(ctx, "k://pg.prod/app"); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if got := h.URL().SchemeName; got != "moderncsqlite" {
-		t.Errorf("scheme of the local URL = %q, want moderncsqlite", got)
+	if got := h.URL().SchemeName; got != sqliteScheme {
+		t.Errorf("scheme of the local URL = %q, want %q", got, sqliteScheme)
 	}
 	fwdURL, fwd := h.Forward()
 	if fwd == nil || fwdURL.Hostname() != "pg.prod" {
@@ -189,7 +188,7 @@ func TestForward(t *testing.T) {
 		t.Fatal("Forward = nil after the file ran, want the forward")
 	}
 	// another URL replaces the connection, and stops the forward
-	if err := h.Open(ctx, "moderncsqlite:"+file); err != nil {
+	if err := h.Open(ctx, sqliteScheme+":"+file); err != nil {
 		t.Fatalf("Open without a forward: %v", err)
 	}
 	if !tunnels[2].stopped() {

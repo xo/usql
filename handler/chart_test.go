@@ -110,7 +110,7 @@ func TestChartErrors(t *testing.T) {
 		{`select 'x' as a \chart file=` + missing, `\chart: no numeric columns found`},
 		{`select 'x' as a, 2 as b \chart file=` + missing, `\chart: open ` + missing + `: `},
 		{`select 1 as a where 1 = 0 \gset`, `no rows returned for \gset`},
-		{`select nope \chart file=` + missing, `moderncsqlite: `},
+		{`select nope \chart file=` + missing, sqliteScheme + ": "},
 	}
 	for _, test := range tests {
 		t.Run(test.cmd, func(t *testing.T) {
@@ -143,7 +143,7 @@ func newChartHandler(t *testing.T) (*Handler, *bytes.Buffer, *bytes.Buffer) {
 	}
 	t.Cleanup(func() { _ = env.Vars().SetSetting("term_graphics", prev) })
 	h, stdout, stderr := newConfigHandler(t)
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "c.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "c.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open

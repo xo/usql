@@ -9,6 +9,9 @@
 // The pager writes to the terminal itself, not through the line editor,
 // because a pager such as less acts like cat when its output is not a
 // terminal. [Config.Terminal] lends it the terminal for as long as it runs.
+//
+// When the shell cannot run the pager command, because the command is not
+// found or is not executable, the Writer writes the output to its own output.
 package pager
 
 import (
@@ -82,7 +85,26 @@ type Writer struct {
 	done chan error
 	// gone is set when the pager stopped reading, because the user quit it.
 	gone bool
+	// exited is set when the Writer received from done before Close, and
+	// exitErr is what it received.
+	exited  bool
+	exitErr error
+
+	// sent holds the output written to the pager since it started, until the
+	// pager is known to read it. When the shell cannot run the pager, the
+	// Writer writes sent to out.
+	sent bytes.Buffer
+	// sentLen is the number of bytes written to the pager.
+	sentLen int
+	// reading is set when the pager is known to read its input.
+	reading bool
 }
+
+// pipeSize is more bytes than a pipe holds. A pipe holds 64 KiB on Linux and
+// macOS, unless a program makes it larger, and Linux allows 1 MiB at most.
+// When more bytes than this went to the pager, the pager read some of them,
+// so it runs.
+const pipeSize = 1 << 20
 
 // New returns a Writer that writes to out, or to the pager that cfg describes.
 //
@@ -133,17 +155,37 @@ func (w *Writer) Close() error {
 			w.direct = true
 			return w.Close()
 		}
-		if err := w.start(); err != nil {
+		// a pager that the shell could not run sends the output to out
+		if err := w.start(); err != nil || w.direct {
 			return w.Close()
 		}
 	}
 	_ = w.stdin.Close()
-	err := <-w.done
+	err := w.exitErr
+	if !w.exited {
+		err = <-w.done
+	}
 	w.cmd, w.direct = nil, true
+	if !w.reading && notRun(err) {
+		_, _ = w.out.Write(w.sent.Bytes())
+	}
+	w.sent.Reset()
 	if err != nil {
 		return fmt.Errorf("running the pager %q: %w", w.cfg.Command, err)
 	}
 	return nil
+}
+
+// notRun reports whether err is the exit status of a shell that could not run
+// the pager command. A POSIX shell exits with 127 when it does not find the
+// command, and with 126 when the command is not executable.
+func notRun(err error) bool {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	code := exitErr.ExitCode()
+	return code == 126 || code == 127
 }
 
 // fits reports whether the output so far fits on the terminal.
@@ -214,16 +256,44 @@ func (w *Writer) start() error {
 
 // toPager writes p to the pager. A pager that stopped reading closes its end
 // of the pipe, and the rest of the output is then thrown away.
+//
+// Until the pager is known to read, toPager keeps a copy of the output in
+// sent. When the pipe closes before then, toPager waits for the pager to exit.
+// When the shell could not run the pager, toPager writes sent and p to out,
+// and the Writer writes the rest of the output to out. Close reports the
+// error.
 func (w *Writer) toPager(p []byte) (int, error) {
 	if w.gone {
 		return len(p), nil
 	}
 	if _, err := w.stdin.Write(p); err != nil {
-		if errors.Is(err, syscall.EPIPE) || errors.Is(err, os.ErrClosed) {
+		if !errors.Is(err, syscall.EPIPE) && !errors.Is(err, os.ErrClosed) {
+			return 0, err
+		}
+		if w.reading {
 			w.gone = true
 			return len(p), nil
 		}
-		return 0, err
+		w.exited, w.exitErr = true, <-w.done
+		if !notRun(w.exitErr) {
+			w.gone = true
+			w.sent.Reset()
+			return len(p), nil
+		}
+		_ = w.stdin.Close()
+		w.cmd, w.direct = nil, true
+		w.err = fmt.Errorf("running the pager %q: %w", w.cfg.Command, w.exitErr)
+		_, _ = w.out.Write(w.sent.Bytes())
+		w.sent.Reset()
+		return w.out.Write(p)
+	}
+	if !w.reading {
+		w.sentLen += len(p)
+		if w.reading = w.sentLen > pipeSize; w.reading {
+			w.sent.Reset()
+		} else {
+			w.sent.Write(p)
+		}
 	}
 	return len(p), nil
 }

@@ -16,7 +16,7 @@ import (
 func TestTimezone(t *testing.T) {
 	const layout = "2006-01-02 15:04 -0700"
 	h, stdout, stderr := newConfigHandler(t)
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "z.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "z.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -48,9 +48,10 @@ func TestTimezone(t *testing.T) {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
 	// SQLite's timestamp holds an instant, and its datetime holds none. The
-	// driver reads a value with no offset in the zone of the machine.
-	d := time.Date(2026, 11, 2, 0, 0, 0, 0, time.Local).Format(layout)
-	dt := time.Date(2026, 11, 2, 9, 15, 0, 0, time.Local).Format(layout)
+	// driver reads a value with no offset in sqliteZone, which for
+	// moderncsqlite is the zone of the machine.
+	d := time.Date(2026, 11, 2, 0, 0, 0, 0, sqliteZone).Format(layout)
+	dt := time.Date(2026, 11, 2, 9, 15, 0, 0, sqliteZone).Format(layout)
 	want := "d,ts,dt\n" + d + ",2026-11-02 04:15 -0500," + dt + "\n"
 	if got := strings.ReplaceAll(stdout.String(), "\r\n", "\n"); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)

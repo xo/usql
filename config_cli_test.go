@@ -92,11 +92,21 @@ func TestConfigOption(t *testing.T) {
 // user, and the variables of environ.
 func runUsql(t *testing.T, dir string, environ []string, args ...string) (string, string, error) {
 	t.Helper()
+	return runUsqlInput(t, dir, environ, "", args...)
+}
+
+// runUsqlInput runs usql as runUsql does, with input as its standard input.
+// An empty input leaves standard input at the null device, as runUsql does.
+func runUsqlInput(t *testing.T, dir string, environ []string, input string, args ...string) (string, string, error) {
+	t.Helper()
 	cmd := exec.Command(usqlPath, args...)
 	cmd.Env = append([]string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + filepath.Join(dir, "xdg")}, environ...)
 	cmd.Dir = dir
 	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
 	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
 }

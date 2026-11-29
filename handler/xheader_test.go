@@ -14,7 +14,7 @@ import (
 // psql 18.6 on 2026-11-09.
 func TestXheaderWidth(t *testing.T) {
 	h, stdout, stderr := newConfigHandler(t)
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "x.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "x.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open

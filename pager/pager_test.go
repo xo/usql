@@ -3,6 +3,7 @@ package pager
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -146,6 +147,87 @@ func TestWriterFailingPager(t *testing.T) {
 	}
 	if err := w.Close(); err == nil || !strings.Contains(err.Error(), `running the pager "exit 3"`) {
 		t.Errorf("expected the error to name the pager, got: %v", err)
+	}
+}
+
+// TestWriterPagerNotRun runs a pager that the shell cannot run, because it
+// does not exist or is not executable. The output goes to out, all of it and
+// in order, and Close reports the exit status of the shell once.
+func TestWriterPagerNotRun(t *testing.T) {
+	dir := t.TempDir()
+	notExec := filepath.Join(dir, "not-executable")
+	if err := os.WriteFile(notExec, []byte("cat\n"), 0o600); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	small := []string{"a\n", "b\n", "c\n", "d\n"}
+	// more than a pipe holds, so that a write fails after the pager exits
+	var large []string
+	for i := range 4096 {
+		large = append(large, fmt.Sprintf("%04d %s\n", i, strings.Repeat("x", 250)))
+	}
+	tests := []struct {
+		name    string
+		command string
+		code    int
+		cfg     Config
+		input   []string
+	}{
+		{"not found", filepath.Join(dir, "missing"), 127, Config{Always: true}, small},
+		{"not found when tall", filepath.Join(dir, "missing"), 127, Config{Width: 80, Height: 2}, small},
+		{"not found with large output", filepath.Join(dir, "missing"), 127, Config{Always: true}, large},
+		{"not executable", notExec, 126, Config{Always: true}, small},
+		{"not executable with large output", notExec, 126, Config{Width: 80, Height: 2}, large},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg, paged := sh(t, test.cfg)
+			cfg.Command = test.command
+			var out bytes.Buffer
+			w := New(&out, cfg)
+			for _, s := range test.input {
+				if _, err := w.Write([]byte(s)); err != nil {
+					t.Fatalf("expected no error, got: %v", err)
+				}
+			}
+			err := w.Close()
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != test.code {
+				t.Errorf("expected the exit status %d, got: %v", test.code, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "running the pager") {
+				t.Errorf("expected the error to name the pager, got: %v", err)
+			}
+			if want := strings.Join(test.input, ""); out.String() != want {
+				t.Errorf("expected all %d bytes of the output in order, got %d bytes", len(want), out.Len())
+			}
+			// the shell writes its own error to the terminal, and no output
+			if got := paged(); strings.Contains(got, "a\n") || strings.Contains(got, "xxx") {
+				t.Errorf("expected no output on the terminal of the pager, got: %q", got)
+			}
+		})
+	}
+}
+
+// TestWriterPagerReadsLarge sends more output than pipeSize to a pager that
+// reads it. All of it goes to the pager, and none to out.
+func TestWriterPagerReadsLarge(t *testing.T) {
+	cfg, paged := sh(t, Config{Always: true})
+	var out bytes.Buffer
+	w := New(&out, cfg)
+	line := []byte(strings.Repeat("x", 1023) + "\n")
+	for range 2 * pipeSize / len(line) {
+		if _, err := w.Write(line); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("expected no output, got %d bytes", out.Len())
+	}
+	if got, want := len(paged()), 2*pipeSize; got != want {
+		t.Errorf("expected %d bytes in the pager, got %d", want, got)
 	}
 }
 

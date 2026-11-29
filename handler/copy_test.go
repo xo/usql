@@ -50,7 +50,7 @@ func registerCopy() {
 	if drivers.Registered(copyScheme) {
 		return
 	}
-	d := drivers.Available()["moderncsqlite"]
+	d := drivers.Available()[sqliteScheme]
 	d.CopyFromStdin = fakeCopy
 	drivers.Register(copyScheme, d)
 }
@@ -76,7 +76,7 @@ func TestCopyFromStdin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "c.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "c.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -140,7 +140,7 @@ func TestCopyFromStdinTyped(t *testing.T) {
 		if !h.Interactive() {
 			t.Fatal("the handler is not interactive")
 		}
-		if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "c.db")); err != nil {
+		if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "c.db")); err != nil {
 			t.Fatal(err)
 		}
 		// Windows cannot remove the file of the database while it is open

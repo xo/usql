@@ -13,7 +13,6 @@ import (
 
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/memfs"
-	"github.com/go-git/go-billy/v5/osfs"
 	"github.com/mattn/go-isatty"
 	"github.com/xo/rline"
 	"github.com/xo/usql/dump"
@@ -344,7 +343,7 @@ func chartsFS(configFile string) (billy.Filesystem, error) {
 	if chartsPath == "" {
 		chartsPath = "charts"
 	}
-	fs := osfs.New(configDir, osfs.WithBoundOS())
+	fs := configFS(configDir)
 	switch fi, err := fs.Stat(chartsPath); {
 	case err != nil && os.IsNotExist(err) && chartsPath == "charts":
 		return memfs.New(), nil
@@ -377,13 +376,19 @@ func dsnFromEnv() string {
 // last one sets the exit status. A -c fails when any of its entries fails. A
 // file of -f fails only when on_error_stop stops it, or when it cannot be
 // read.
+//
+// The file - is standard input, as in psql. A second - finds standard input
+// at its end, and runs nothing. A -c of - runs the text -, as in psql.
 func runCommandOrFiles(h *handler.Handler, commandsOrFiles []CommandOrFile) func() error {
 	return func() error {
 		var err error
 		for _, c := range commandsOrFiles {
-			if c.Command {
+			switch {
+			case c.Command:
 				err = h.RunCommand(c.Value)
-			} else {
+			case c.Value == "-":
+				err = stopped(h.IncludeReader(os.Stdin, stdinName))
+			default:
 				err = stopped(h.Include(c.Value, false))
 			}
 			if err == nil {
@@ -404,6 +409,10 @@ func runCommandOrFiles(h *handler.Handler, commandsOrFiles []CommandOrFile) func
 		return err
 	}
 }
+
+// stdinName is the name of standard input as a file of -f, which an error in
+// it names.
+const stdinName = "<stdin>"
 
 // exitStopped is the exit status of usql when on_error_stop stops a file of
 // -f or the input from a pipe. psql exits with the same status.

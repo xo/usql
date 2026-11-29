@@ -31,8 +31,14 @@ var seeRE = regexp.MustCompile(`(?m)^See:\s+(.*)$`)
 func TestDriverSeeMatchesDburl(t *testing.T) {
 	t.Parallel()
 	schemes := schemeIndex()
+	replaced := replacedDrivers(t)
 	var checked int
 	for _, tag := range driverTags(t) {
+		// in a build with a tag-only driver, dburl gives the names of the
+		// drivers that it replaces to its own scheme
+		if replaced[tag] {
+			continue
+		}
 		scheme, ok := schemes[tag]
 		// dburl defines the scheme of a tag-only driver only under its tag
 		if _, tagOnly := internal.TagOnlyDrivers()[tag]; !ok && tagOnly {
@@ -145,9 +151,20 @@ func TestRegistryIsKeyedByScheme(t *testing.T) {
 	}
 	// gen.go writes the scheme Name of each driver into KnownBuildTags.
 	// A registered name that no package documents is one registered under
-	// the wrong name, and registering one name twice already panics.
+	// the wrong name, and registering one name twice already panics. A
+	// tag-only driver of this build registers under its tag, and the drivers
+	// that it replaces have no dburl scheme in this build.
+	replaced := replacedDrivers(t)
 	documented := make(map[string]string)
+	for tag := range internal.TagOnlyDrivers() {
+		if names[tag] {
+			documented[tag] = tag
+		}
+	}
 	for tag, name := range internal.KnownBuildTags() {
+		if replaced[tag] {
+			continue
+		}
 		if !names[name] {
 			t.Errorf("KnownBuildTags maps %s to %s, which is not a dburl scheme", tag, name)
 		}
@@ -176,30 +193,15 @@ func TestRegistryIsKeyedByScheme(t *testing.T) {
 
 // linkedDrivers returns the scheme name of each driver that this build links.
 // gen.go writes a file to internal for each driver, whose build constraint
-// decides whether the build imports the driver. The build tags of the test
-// binary are read from its build information, so the result is right for any
-// set of tags.
+// decides whether the build imports the driver. A tag-only driver registers
+// under its tag.
 func linkedDrivers(t *testing.T) []string {
 	t.Helper()
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		t.Fatal("the test binary has no build information")
-	}
-	ctx := build.Default
-	ctx.BuildTags = nil
-	for _, s := range info.Settings {
-		switch s.Key {
-		case "-tags":
-			ctx.BuildTags = strings.Split(s.Value, ",")
-		case "CGO_ENABLED":
-			ctx.CgoEnabled = s.Value == "1"
-		case "GOOS":
-			ctx.GOOS = s.Value
-		case "GOARCH":
-			ctx.GOARCH = s.Value
-		}
-	}
+	ctx := buildContext(t)
 	tags := internal.KnownBuildTags()
+	for tag := range internal.TagOnlyDrivers() {
+		tags[tag] = tag
+	}
 	files, err := filepath.Glob(filepath.Join("internal", "*.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +224,50 @@ func linkedDrivers(t *testing.T) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// replacedDrivers returns the build tags of the drivers that a tag-only
+// driver replaces in this build. It is empty in a build that names no
+// tag-only driver.
+func replacedDrivers(t *testing.T) map[string]bool {
+	t.Helper()
+	ctx := buildContext(t)
+	replaced := make(map[string]bool)
+	for tag, drivers := range internal.TagOnlyDrivers() {
+		if !slices.Contains(ctx.BuildTags, tag) {
+			continue
+		}
+		for _, driver := range drivers {
+			replaced[driver] = true
+		}
+	}
+	return replaced
+}
+
+// buildContext returns the build context of the test binary. Its build tags
+// are read from its build information, so the result is right for any set of
+// tags.
+func buildContext(t *testing.T) build.Context {
+	t.Helper()
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		t.Fatal("the test binary has no build information")
+	}
+	ctx := build.Default
+	ctx.BuildTags = nil
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "-tags":
+			ctx.BuildTags = strings.Split(s.Value, ",")
+		case "CGO_ENABLED":
+			ctx.CgoEnabled = s.Value == "1"
+		case "GOOS":
+			ctx.GOOS = s.Value
+		case "GOARCH":
+			ctx.GOARCH = s.Value
+		}
+	}
+	return ctx
 }
 
 // TestPgwireConstraints checks that pgwire picks pgx exactly when the build has

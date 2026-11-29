@@ -342,3 +342,63 @@ func TestPasswordAtEndOfInputCLI(t *testing.T) {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 }
+
+// TestStdinFileCLI reads the script of -f - from standard input, as psql
+// does. It reads every line, not only the first. A second -f - finds
+// standard input at its end and runs nothing. The -c around it run in order.
+func TestStdinFileCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	dir := t.TempDir()
+	for _, test := range []struct {
+		name  string
+		input string
+		args  []string
+		want  string
+		code  int
+	}{
+		{
+			name:  "every line",
+			input: "select 1 as a;\nselect 2 as b;\n",
+			args:  []string{"-f", "-"},
+			want:  "1\n2\n",
+		},
+		{
+			name:  "a second -f - runs nothing",
+			input: "select 1 as a;\n",
+			args:  []string{"-c", "select 0 as z", "-f", "-", "-f", "-", "-c", "select 3 as c"},
+			want:  "0\n1\n3\n",
+		},
+		{
+			name:  "on_error_stop stops it",
+			input: "select 1 as a;\nselect nope;\nselect 2 as b;\n",
+			args:  []string{"--uset=on_error_stop=on", "-f", "-"},
+			want:  "1\n",
+			code:  exitStopped,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			args := append(append([]string{"-X", "-A", "-t"}, test.args...), "sq::memory:")
+			stdout, stderr, err := runUsqlInput(t, dir, nil, test.input, args...)
+			if code := exitCode(t, err); code != test.code {
+				t.Errorf("exit status %d, want %d\n%s", code, test.code, stderr)
+			}
+			if stdout != test.want {
+				t.Errorf("stdout = %q, want %q", stdout, test.want)
+			}
+		})
+	}
+}
+
+// TestStdinFileNameCLI names standard input <stdin> in an error about the
+// script of -f -.
+func TestStdinFileNameCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	_, stderr, _ := runUsqlInput(t, t.TempDir(), nil, "select 1 as a\xff;\n", "-X", "-f", "-", "sq::memory:")
+	if want := "error: <stdin>: line 1: "; !strings.HasPrefix(stderr, want) {
+		t.Errorf("stderr = %q, want it to start with %q", stderr, want)
+	}
+}

@@ -34,7 +34,7 @@ func TestIncludeKeepsTiming(t *testing.T) {
 func TestIncludeStatementError(t *testing.T) {
 	h, _, stderr := newConfigHandler(t)
 	dir := t.TempDir()
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(dir, "i.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(dir, "i.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -59,7 +59,7 @@ func TestIncludeStatementError(t *testing.T) {
 func TestIncludeKeepsOutput(t *testing.T) {
 	h, stdout, _ := newConfigHandler(t)
 	dir := t.TempDir()
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(dir, "o.db")); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(dir, "o.db")); err != nil {
 		t.Fatal(err)
 	}
 	// Windows cannot remove the file of the database while it is open
@@ -133,7 +133,7 @@ func TestIncludeStatus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h, stdout, _ := newConfigHandler(t)
-			if err := h.Open(context.Background(), "moderncsqlite::memory:"); err != nil {
+			if err := h.Open(context.Background(), sqliteScheme+"::memory:"); err != nil {
 				t.Fatal(err)
 			}
 			defer h.Close()
@@ -158,7 +158,7 @@ func TestIncludeStatus(t *testing.T) {
 // meta command that does not. The text fails, as one -c of psql does.
 func TestRunCommandStatus(t *testing.T) {
 	h, stdout, _ := newConfigHandler(t)
-	if err := h.Open(context.Background(), "moderncsqlite::memory:"); err != nil {
+	if err := h.Open(context.Background(), sqliteScheme+"::memory:"); err != nil {
 		t.Fatal(err)
 	}
 	defer h.Close()
