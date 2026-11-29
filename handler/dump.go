@@ -14,10 +14,11 @@ import (
 )
 
 // Dump writes the database of the connection to w as a usql script, which
-// usql runs with -f to make the database again. It reads the schema and the
-// rows in one transaction, so that they agree. In an open transaction it reads
-// in that one. Each warning of the dump goes to standard error before the
-// script is written.
+// usql runs with -f to make the database again. With the format json or yaml,
+// it writes the schema with no rows instead, as dbmeta's snapshot. It reads
+// the schema and the rows in one transaction, so that they agree. In an open
+// transaction it reads in that one. Each warning of the dump goes to standard
+// error before the dump is written.
 //
 // Outside an open transaction, the script goes to a temporary file first, and
 // w gets it only when it is complete. When reading the rows fails, the dump

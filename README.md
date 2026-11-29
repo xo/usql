@@ -1603,6 +1603,13 @@ database again. The script holds the schema and the rows, in the order that
 pg_dump writes them. `--target` writes it for another database, such as
 DuckDB.
 
+`--format json` and `--format yaml` write the schema with no rows, as
+[dbmeta] reads it. This is dbmeta's snapshot of the schema. It lists
+the tables, columns, indexes, views and other objects in a fixed order, so the
+same database gives the same file. A `diff` of two files shows how two schemas
+differ. The YAML file has the keys of the JSON file, in the same order. The
+default format is `sql`, the script.
+
 On the command line, `--dump`, or `-D`, writes the dump to standard output, or
 to the file that `-o` names, and then exits. Inside `usql`, `\dump` writes it
 to the output, to a file, or to a command after `|`:
@@ -1610,9 +1617,11 @@ to the output, to a file, or to a command after `|`:
 ```sh
 $ usql pg://localhost/app --dump -o app.sql
 $ usql pg://localhost/app --dump --target duckdb --exclude-table 'audit%'
+$ usql pg://localhost/app --dump --format json -o app.json
 (not connected)=> \c pg://localhost/app
 pg:user@localhost/app=> \dump -schema-only schema.sql
 pg:user@localhost/app=> \dump -table 'app.%' |gzip > app.sql.gz
+pg:user@localhost/app=> \dump -format yaml app.yaml
 ```
 
 `--dump` and `\dump` take the same options. The command line writes them as
@@ -1620,6 +1629,7 @@ pg:user@localhost/app=> \dump -table 'app.%' |gzip > app.sql.gz
 
 | Option                   | What it does                                                         |
 | ------------------------ | -------------------------------------------------------------------- |
+| `format FORMAT`          | `sql`, the default, or `json` or `yaml` for the schema with no rows  |
 | `target DRIVER`          | write the dump for another database, such as `duckdb`                |
 | `schema-only`            | dump the schema and no rows                                          |
 | `data-only`              | dump the rows and no schema                                          |
@@ -1633,6 +1643,10 @@ pg:user@localhost/app=> \dump -table 'app.%' |gzip > app.sql.gz
 
 A pattern is a pattern of SQL `LIKE`. A table pattern with a dot, such as
 `app.%`, matches the schema and the table together.
+
+The formats `json` and `yaml` take the patterns and `schema-only`. They refuse
+`data-only`, `target`, `allow-lossy`, `allow-text` and `restrict-key`, because
+the snapshot holds no rows, is not written for a target and is not a script.
 
 The dump reads the schema and the rows in one transaction, so that they agree.
 Inside a transaction that `\begin` started, `\dump` reads in that
@@ -2135,6 +2149,7 @@ requests. For [technical details, see CONTRIBUTING.md](CONTRIBUTING.md).
 [dumping]: #dumping-a-database "Dumping a Database"
 [highlighting]: #syntax-highlighting "Syntax Highlighting"
 [transit]: https://github.com/xo/transit "transit"
+[dbmeta]: https://github.com/xo/dbmeta "dbmeta"
 [styles]: https://github.com/xo/transit/tree/master/styles/chroma "Styles of transit"
 [termgraphics]: #terminal-graphics "Terminal Graphics"
 [timefmt]: #time-formatting "Time Formatting"

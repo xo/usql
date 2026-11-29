@@ -29,6 +29,7 @@ commands) from within %s, or see https://github.com/xo/usql.`
 	OptionValueDriver    = `DRIVER`
 	OptionValuePattern   = `PATTERN`
 	OptionValueKey       = `KEY`
+	OptionValueFormat    = `FORMAT`
 	OptionValueHelp      = `options`
 
 	// General options.
@@ -78,6 +79,7 @@ commands) from within %s, or see https://github.com/xo/usql.`
 	OptionPassword   = `force password prompt (should happen automatically)`
 
 	// The options of a dump, which --dump and \dump take.
+	OptionDumpFormat        = `write sql, the default, or the schema with no rows as json or yaml`
 	OptionDumpTarget        = `write the dump for another database, such as duckdb`
 	OptionDumpSchemaOnly    = `dump the schema and no rows`
 	OptionDumpDataOnly      = `dump the rows and no schema`

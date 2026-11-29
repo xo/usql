@@ -102,7 +102,28 @@ func TestDumpCLI(t *testing.T) {
 	if fi, err := os.Stat(metaFile); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the file of \\dump has mode %v, %v, want 0600", fi.Mode().Perm(), err)
 	}
+	// the schema as dbmeta's snapshot, in json and yaml, the same from
+	// --dump and from \dump, and with no rows
+	for _, format := range []string{"json", "yaml"} {
+		cli, stderr, err := usql(t, src, "--dump", "--format", format)
+		if err != nil {
+			t.Fatalf("--format %s: %v\n%s", format, err, stderr)
+		}
+		for _, s := range []string{"version", "authors", "books"} {
+			if !strings.Contains(cli, s) {
+				t.Errorf("--format %s does not name %s:\n%s", format, s, cli)
+			}
+		}
+		if strings.Contains(cli, "INSERT INTO") || strings.Contains(cli, `\restrict`) {
+			t.Errorf("--format %s wrote a script:\n%s", format, cli)
+		}
+		if got, stderr, err := usql(t, "-X", src, "-c", `\dump -format `+format); err != nil || got != cli {
+			t.Errorf("\\dump -format %s returned %v, %s, and wrote another snapshot than --dump:\n--- --dump\n%s\n--- \\dump\n%s", format, err, stderr, cli, got)
+		}
+	}
 	for cmd, want := range map[string]string{
+		`\dump -format bogus`:                  "unknown format: bogus (use sql, json or yaml)",
+		`\dump -format json -data-only`:        "data-only cannot be used with format json or yaml",
 		`\dump -bogus`:                         `invalid option "bogus"`,
 		`\dump -table`:                         "-table needs a value: PATTERN",
 		`\dump -schema-only -data-only ` + out: "schema-only and data-only cannot be used together",
@@ -122,6 +143,8 @@ func TestDumpCLI(t *testing.T) {
 		{[]string{src, "--dump", "-1"}, "--dump cannot be used with --single-transaction"},
 		{[]string{src, "--dump", "--schema-only", "--data-only", "-o", out}, "schema-only and data-only cannot be used together"},
 		{[]string{src, "--dump", "--target", "nosuchdb", "-o", out}, "unknown target: nosuchdb"},
+		{[]string{src, "--dump", "--format", "bogus", "-o", out}, "unknown format: bogus"},
+		{[]string{src, "--dump", "--format", "yaml", "--restrict-key", "k", "-o", out}, "restrict-key cannot be used with format json or yaml"},
 	} {
 		_, stderr, err := usql(t, test.args...)
 		if err == nil || !strings.Contains(stderr, test.want) {

@@ -21,17 +21,29 @@ type Flag struct {
 	Value string
 	// Repeat is set when the option can be given more than once.
 	Repeat bool
+	// Values are the values that the option takes. It is empty for an option
+	// that takes any value.
+	Values []string
 	// Usage is the description of the option.
 	Usage string
 
 	// set sets the option in o.
 	set func(o *Options, value string)
+	// check reads the value of an option that has Values, and returns it as
+	// set takes it. It is nil for an option that takes any value.
+	check func(value string) (string, error)
 }
 
 // Set sets the option in o. A switch reads value as a Boolean, and an empty
-// value turns it on.
+// value turns it on. An option with Values refuses any other value.
 func (f Flag) Set(o *Options, value string) error {
-	if f.Value == "" {
+	switch {
+	case f.check != nil:
+		var err error
+		if value, err = f.check(value); err != nil {
+			return err
+		}
+	case f.Value == "":
 		if value == "" {
 			value = "true"
 		}
@@ -50,6 +62,14 @@ func (f Flag) Set(o *Options, value string) error {
 
 // Flags are the options of a dump, in the order that the help lists them.
 var Flags = []Flag{
+	{
+		Name:   "format",
+		Value:  text.OptionValueFormat,
+		Values: Formats,
+		Usage:  text.OptionDumpFormat,
+		set:    func(o *Options, v string) { o.Format = v },
+		check:  CheckFormat,
+	},
 	{
 		Name:  "target",
 		Value: text.OptionValueDriver,

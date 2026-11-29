@@ -484,6 +484,12 @@ func (c completer) complete(previousWords []string, text []rune) [][]rune {
 		}
 		return CompleteFromList(text, names...)
 	}
+	// the values of an option of \dump that takes only some, such as -format
+	if len(previousWords) > 1 && slices.Contains(previousWords[1:], `\dump`) && strings.HasPrefix(previousWords[0], "-") {
+		if f, ok := dump.LookupFlag(strings.TrimLeft(previousWords[0], "-")); ok && len(f.Values) != 0 {
+			return CompleteFromList(text, f.Values...)
+		}
+	}
 	if TailMatches(MATCH_CASE, previousWords, `\config`) {
 		return CompleteFromList(text, env.Vars().ConfigNames()...)
 	}

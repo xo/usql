@@ -176,7 +176,7 @@ var sections = []Section{
 			{`out`, ``, `alias for \o`, true, false},
 			{`copy`, `SRC DST QUERY TABLE`, `copy results of query from source database into table on destination database`, false, false},
 			{`copy`, `SRC DST QUERY TABLE(A,...)`, `copy results of query from source database into table's columns on destination database`, false, false},
-			{`dump`, `[OPTIONS] [FILE]`, `write the database as a ` + text.CommandName + ` script to the output, a file or |pipe (OPTIONS: -target DRIVER, -schema-only, -data-only, -schema PATTERN, -exclude-schema PATTERN, -table PATTERN, -exclude-table PATTERN, -allow-lossy, -allow-text, -restrict-key KEY)`, false, false},
+			{`dump`, `[OPTIONS] [FILE]`, `write the database as a ` + text.CommandName + ` script, or its schema as json or yaml, to the output, a file or |pipe (OPTIONS: -format FORMAT, -target DRIVER, -schema-only, -data-only, -schema PATTERN, -exclude-schema PATTERN, -table PATTERN, -exclude-table PATTERN, -allow-lossy, -allow-text, -restrict-key KEY)`, false, false},
 		},
 	},
 	{

@@ -849,13 +849,14 @@ func connURL(s string) (*dburl.URL, error) {
 
 // DumpDatabase is a Input/Output meta command (\dump). Writes the database of
 // the connection as a script, as --dump does, to the output, to a file, or to
-// a command. It takes the options of --dump, written as -NAME, from the same
-// table, so that a \dump and a --dump with the same options write the same
-// script. A file is written whole or not at all.
+// a command. With -format json or -format yaml, it writes the schema with no
+// rows instead, as dbmeta's snapshot. It takes the options of --dump, written
+// as -NAME, from the same table, so that a \dump and a --dump with the same
+// options write the same script. A file is written whole or not at all.
 //
 // Descs:
 //
-//	dump	[OPTIONS] [FILE]	write the database as a {{CommandName}} script to the output, a file or |pipe (OPTIONS: -target DRIVER, -schema-only, -data-only, -schema PATTERN, -exclude-schema PATTERN, -table PATTERN, -exclude-table PATTERN, -allow-lossy, -allow-text, -restrict-key KEY)
+//	dump	[OPTIONS] [FILE]	write the database as a {{CommandName}} script, or its schema as json or yaml, to the output, a file or |pipe (OPTIONS: -format FORMAT, -target DRIVER, -schema-only, -data-only, -schema PATTERN, -exclude-schema PATTERN, -table PATTERN, -exclude-table PATTERN, -allow-lossy, -allow-text, -restrict-key KEY)
 func DumpDatabase(p *Params) error {
 	var opts dump.Options
 	var dest string

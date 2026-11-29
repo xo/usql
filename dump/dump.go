@@ -1,5 +1,6 @@
 // Package dump writes the schema and the rows of a database as a usql script,
-// which usql runs with -f to make the database again.
+// which usql runs with -f to make the database again. It also writes the
+// schema alone as dbmeta's snapshot, in JSON or YAML, to compare two schemas.
 //
 // dbmeta's dump package reads the schema and builds every statement. This
 // package runs the queries that read the rows, and writes the script. It
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
 	"github.com/xo/dbmeta"
 	_ "github.com/xo/dbmeta/all" // every model
 	dbdump "github.com/xo/dbmeta/dump"
@@ -23,8 +25,23 @@ import (
 	"github.com/xo/usql/feed"
 )
 
+// The formats of a dump. FormatSQL is a usql script with the schema and the
+// rows. FormatJSON and FormatYAML are dbmeta's snapshot of the schema, which
+// holds no rows. The YAML is the JSON of dbmeta with the same names, so the
+// two hold the same keys for the same schema.
+const (
+	FormatSQL  = "sql"
+	FormatJSON = "json"
+	FormatYAML = "yaml"
+)
+
+// Formats are the formats of a dump, with the default first.
+var Formats = []string{FormatSQL, FormatJSON, FormatYAML}
+
 // Options says what a dump writes.
 type Options struct {
+	// Format is one of [Formats]. The empty string is FormatSQL.
+	Format string
 	// Target is the dialect that the script is written for, as a scheme or
 	// an alias of dburl, such as duckdb or pg. It is empty for the dialect of
 	// the source.
@@ -74,7 +91,59 @@ const (
 	// ErrNotBoolean is the error for a switch that is given a value that is
 	// not a Boolean.
 	ErrNotBoolean Error = "not a Boolean"
+	// ErrUnknownFormat is the error for a format that is not one of
+	// [Formats].
+	ErrUnknownFormat Error = "unknown format"
+	// ErrNotForSnapshot is the error for an option that the formats json and
+	// yaml cannot use.
+	ErrNotForSnapshot Error = "cannot be used with format json or yaml"
 )
+
+// CheckFormat returns the format that name names, in lower case. The empty
+// name is FormatSQL.
+func CheckFormat(name string) (string, error) {
+	if name == "" {
+		return FormatSQL, nil
+	}
+	if f := strings.ToLower(name); slices.Contains(Formats, f) {
+		return f, nil
+	}
+	return "", fmt.Errorf("%w: %s (use %s)", ErrUnknownFormat, name, list(Formats, "or"))
+}
+
+// snapshot reports whether the format is the snapshot of the schema, json or
+// yaml.
+func (o Options) snapshot() bool {
+	return o.Format == FormatJSON || o.Format == FormatYAML
+}
+
+// check returns an error for options that cannot be used together. The
+// snapshot of json and yaml is the schema of the source, with no rows, so it
+// takes no option for the rows, for a target or for a script.
+func (o Options) check() error {
+	if o.SchemaOnly && o.DataOnly {
+		return ErrSchemaAndDataOnly
+	}
+	if !o.snapshot() {
+		return nil
+	}
+	for _, c := range []struct {
+		set    bool
+		name   string
+		reason string
+	}{
+		{o.DataOnly, "data-only", "the snapshot holds no rows"},
+		{o.Target != "", "target", "the snapshot is the schema of the source"},
+		{o.Lossy, "allow-lossy", "the snapshot is the schema of the source"},
+		{o.Text, "allow-text", "the snapshot is the schema of the source"},
+		{o.RestrictKey != "", "restrict-key", "the snapshot is not a script"},
+	} {
+		if c.set {
+			return fmt.Errorf("%s %w: %s", c.name, ErrNotForSnapshot, c.reason)
+		}
+	}
+	return nil
+}
 
 // Plan reports what a dump with the options does with each column, before
 // anything is written. A column whose type in the target is not exact has a
@@ -111,14 +180,20 @@ type Dumper struct {
 // New fails when the dialect cannot be dumped, or cannot be written, and says
 // why. It fails with a *dbdump.PlanError, which names every column at once,
 // when a column has no type in the target that the options allow.
+//
+// For the formats json and yaml, New reads the snapshot only. It makes no
+// plan, because the snapshot does not depend on a target.
 func New(ctx context.Context, m *dbmeta.Meta, q dbmeta.Queryer, opts Options) (*Dumper, error) {
-	if opts.SchemaOnly && opts.DataOnly {
-		return nil, ErrSchemaAndDataOnly
+	var err error
+	if opts.Format, err = CheckFormat(opts.Format); err != nil {
+		return nil, err
+	}
+	if err := opts.check(); err != nil {
+		return nil, err
 	}
 	source := m.Dialect()
 	target := source
 	if opts.Target != "" {
-		var err error
 		if target, err = Dialect(opts.Target); err != nil {
 			return nil, err
 		}
@@ -126,7 +201,7 @@ func New(ctx context.Context, m *dbmeta.Meta, q dbmeta.Queryer, opts Options) (*
 	if c := dbdump.Support(source); !c.Source {
 		return nil, fmt.Errorf("%s cannot be dumped, and %s can: %w", source, supported(func(c dbdump.Capability) bool { return c.Source }), c.SourceWhy)
 	}
-	if c := dbdump.Support(target); !c.Target {
+	if c := dbdump.Support(target); !c.Target && !opts.snapshot() {
 		return nil, fmt.Errorf("a dump cannot be written for %s, and can be for %s: %w", target, supported(func(c dbdump.Capability) bool { return c.Target }), c.TargetWhy)
 	}
 	snap, err := dbdump.Read(ctx, m, q, dbdump.Filter{
@@ -144,6 +219,9 @@ func New(ctx context.Context, m *dbmeta.Meta, q dbmeta.Queryer, opts Options) (*
 		target: target,
 		policy: dbdump.Policy{Default: dbdump.Allow{Lossy: opts.Lossy, Text: opts.Text}},
 		opts:   opts,
+	}
+	if opts.snapshot() {
+		return d, nil
 	}
 	if lang, ok := feed.DialectLanguage(target); ok {
 		if d.parser, err = feed.NewParser(lang); err != nil {
@@ -196,7 +274,13 @@ func (d *Dumper) Plan() (Plan, error) {
 // writes without a part of it. The lines are what a user needs to know before
 // they load the script. The script also names each object that it does not
 // write, in a comment.
+//
+// For the formats json and yaml, the lines name only the objects that the
+// reader skipped, because no script is written.
 func (d *Dumper) Warnings() []string {
+	if d.opts.snapshot() {
+		return d.skipped(nil)
+	}
 	var lines []string
 	p, err := d.Plan()
 	if err != nil {
@@ -213,13 +297,7 @@ func (d *Dumper) Warnings() []string {
 	for _, c := range p.DroppedCollations {
 		lines = append(lines, fmt.Sprintf("column %s: the collation is left out, which can change how values compare and sort", c))
 	}
-	for _, s := range d.snap.Skipped {
-		name := s.Name
-		if s.Schema != "" {
-			name = s.Schema + "." + s.Name
-		}
-		lines = append(lines, fmt.Sprintf("%s %s is not dumped: %s", s.Kind, name, s.Reason))
-	}
+	lines = d.skipped(lines)
 	for st, err := range dbdump.Script(d.snap, d.target, d.policy) {
 		if err != nil {
 			break
@@ -240,6 +318,18 @@ func (d *Dumper) Warnings() []string {
 	return lines
 }
 
+// skipped adds a line to lines for each object that the reader skipped.
+func (d *Dumper) skipped(lines []string) []string {
+	for _, s := range d.snap.Skipped {
+		name := s.Name
+		if s.Schema != "" {
+			name = s.Schema + "." + s.Name
+		}
+		lines = append(lines, fmt.Sprintf("%s %s is not dumped: %s", s.Kind, name, s.Reason))
+	}
+	return lines
+}
+
 // typeText returns the text of a type, as the source wrote it when it did.
 func typeText(t dbdump.Type) string {
 	if t.Raw != "" {
@@ -252,7 +342,13 @@ func typeText(t dbdump.Type) string {
 // before the rows, the rows of each table, and the statements after the rows.
 // It reads the rows with q, a table at a time and a row at a time, so a dump
 // holds one batch of rows in memory.
+//
+// For the formats json and yaml, Write writes the snapshot instead, and reads
+// no rows.
 func (d *Dumper) Write(ctx context.Context, w io.Writer) error {
+	if d.opts.snapshot() {
+		return d.writeSnapshot(w)
+	}
 	key := d.opts.RestrictKey
 	if key == "" {
 		key = randomKey()
@@ -289,6 +385,23 @@ func (d *Dumper) Write(ctx context.Context, w io.Writer) error {
 	}
 	fmt.Fprintf(bw, "\n\\unrestrict %s\n", key)
 	return bw.err
+}
+
+// writeSnapshot writes the snapshot of the schema to w as dbmeta writes it in
+// JSON. YAML is that JSON converted, with the keys in the same order, so a
+// YAML file has the names and the order of the JSON file.
+func (d *Dumper) writeSnapshot(w io.Writer) error {
+	b, err := d.snap.JSON()
+	if err != nil {
+		return err
+	}
+	if d.opts.Format == FormatYAML {
+		if b, err = yaml.JSONToYAML(b); err != nil {
+			return fmt.Errorf("writing the snapshot as yaml: %w", err)
+		}
+	}
+	_, err = w.Write(b)
+	return err
 }
 
 // header writes what the script says about itself, and the lines that make
@@ -524,13 +637,18 @@ func supported(ok func(dbdump.Capability) bool) string {
 		}
 	}
 	slices.Sort(names)
-	switch len(names) {
-	case 0:
+	if len(names) == 0 {
 		return "no other"
-	case 1:
-		return names[0]
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	return list(names, "and")
+}
+
+// list joins names as "a, b and c", with the word conj before the last.
+func list(names []string, conj string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " " + conj + " " + names[len(names)-1]
 }
 
 // terminate ends a statement with a semicolon. The semicolon goes on a line of
