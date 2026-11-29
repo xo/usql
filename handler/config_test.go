@@ -137,7 +137,6 @@ func TestAlias(t *testing.T) {
 		// a statement that an alias leaves in the buffer stays there
 		{"\\w80_sel\n\\p\n\\r", "select 1\nQuery buffer reset (cleared).\n", nil},
 		{"\\w80_bye\n\\echo after", "bye\n", nil},
-		{`\w80_hi there`, "", text.ErrAliasArguments},
 		{`\w80_loop`, "", text.ErrAliasTooDeep},
 	} {
 		stdout.Reset()
@@ -154,6 +153,77 @@ func TestAlias(t *testing.T) {
 		if got := stdout.String(); got != test.want {
 			t.Errorf("%s = %q, want %q", test.cmd, got, test.want)
 		}
+	}
+}
+
+// TestAliasArgs gives the words after the name of an alias to its text as the
+// variables arg1, arg2 and on, and sets them back after the alias.
+func TestAliasArgs(t *testing.T) {
+	h, stdout, stderr := newConfigHandler(t)
+	for name, body := range map[string]string{
+		"w80_one":   `\echo one :arg1`,
+		"w80_pair":  `\echo :arg2 :arg1`,
+		"w80_quote": `\echo :'arg1' :"arg2"`,
+		"w80_none":  `\echo none`,
+		"w80_outer": "\\w80_pair inner :arg1\n\\echo outer :arg1 :arg2\n",
+	} {
+		if err := env.Vars().SetAlias(name, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, name := range []string{"arg1", "arg2", "arg3"} {
+			_ = env.Vars().Unset(name)
+		}
+	})
+	for _, test := range []struct {
+		cmd, want string
+	}{
+		{`\w80_none`, "none\n"},
+		{`\w80_one a`, "one a\n"},
+		{`\w80_one 'a b'`, "one a b\n"},
+		{`\w80_pair a b`, "b a\n"},
+		// a word that is not given leaves its variable as it is written
+		{`\w80_pair a`, ":arg2 a\n"},
+		{`\w80_quote 'it''s' my`, `'it''s' "my"` + "\n"},
+		// an alias inside an alias has its own words, and the words of the
+		// outer alias come back after it
+		{`\w80_outer x y`, "x inner\nouter x y\n"},
+		{`\w80_outer x`, "x inner\nouter x :arg2\n"},
+	} {
+		stdout.Reset()
+		if err := h.RunCommand(test.cmd); err != nil {
+			t.Fatalf("%s: %v\n%s", test.cmd, err, stderr)
+		}
+		if got := stdout.String(); got != test.want {
+			t.Errorf("%s = %q, want %q", test.cmd, got, test.want)
+		}
+		for _, name := range []string{"arg1", "arg2"} {
+			if v, ok := env.Vars().Get(name); ok {
+				t.Errorf("%s: %s = %q after the alias, want it unset", test.cmd, name, v)
+			}
+		}
+	}
+	// the variables that were set before the alias get their values back,
+	// and a variable that the alias did not use is hidden while it runs
+	for _, cmd := range []string{`\set arg1 before`, `\set arg3 third`, `\w80_one a`, `\echo :arg1 :arg3`} {
+		stdout.Reset()
+		if err := h.RunCommand(cmd); err != nil {
+			t.Fatalf("%s: %v\n%s", cmd, err, stderr)
+		}
+	}
+	if got, want := stdout.String(), "before third\n"; got != want {
+		t.Errorf("after the alias, :arg1 :arg3 = %q, want %q", got, want)
+	}
+	if err := env.Vars().SetAlias("w80_third", `\echo :arg3`); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	if err := h.RunCommand(`\w80_third a`); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stdout.String(), ":arg3\n"; got != want {
+		t.Errorf("an alias with one word: :arg3 = %q, want %q", got, want)
 	}
 }
 

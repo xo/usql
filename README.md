@@ -1110,10 +1110,32 @@ commands.
 
 An alias is a meta command of the user. With the alias `tables: '\dt+'`, the
 input `\tables` runs `\dt+`. The text of an alias can be meta commands, SQL,
-or several lines, and runs as the text of `-c` does. A statement that it leaves
-in the query buffer stays there. An alias takes no arguments, and cannot take
-the name of a meta command of `usql`. Only `config.yaml` sets an alias.
+or several lines, and runs as the text of `-c` does. An alias cannot take the
+name of a meta command of `usql`. Only `config.yaml` sets an alias.
 `\? commands` lists the aliases after the meta commands.
+
+The words after the name of an alias are its arguments. `usql` reads them as
+it reads the arguments of `\set`. Quotes are removed, a variable is replaced
+by its value, and a command between backticks runs. While the alias runs, the
+first word is the variable `arg1`, the second is `arg2`, and so on. The text
+uses them as other variables, as `:arg1`, `:'arg1'` and `:"arg1"`:
+
+```yaml
+aliases:
+  rows: 'select count(*) from :"arg1";'
+```
+
+With this alias, `\rows books` runs `select count(*) from "books";`. A word
+that is not given leaves its variable unset, so `:arg2` stays as it is
+written, as in `psql`. An alias with no words also runs, and then no `argN`
+variable is set. An alias that runs another alias gives it its own words.
+
+When the alias ends, each `argN` variable gets back the value that it had
+before the alias, and a variable that was not set is unset again. A statement
+that the alias leaves in the query buffer stays there. Its variables are
+replaced when it is sent, after `arg1` and the others have their old values
+again. To use a word in a statement, end the statement with `;` in the text of
+the alias.
 
 #### Variables
 

@@ -731,24 +731,91 @@ func (h *Handler) RunCommand(text string) error {
 // maxAliasDepth is the number of aliases that can run one inside the other.
 const maxAliasDepth = 16
 
-// runAlias runs the text of an alias, as its own input. It takes no
-// arguments, and a statement left in the buffer at its end stays there. Each
-// error is written out once, where it happens.
+// runAlias runs the text of an alias, as its own input. The words after the
+// name of the alias are the variables arg1, arg2 and on while the text runs,
+// and the variables return to their earlier values after it. A statement left
+// in the buffer at its end stays there. Each error is written out once, where
+// it happens.
 func (h *Handler) runAlias(stderr io.Writer, body string, it feed.Item) error {
-	var err error
-	switch {
-	case len(it.Args) != 0:
-		err = text.ErrAliasArguments
-	case h.aliasDepth >= maxAliasDepth:
-		err = text.ErrAliasTooDeep
+	if h.aliasDepth >= maxAliasDepth {
+		fmt.Fprintln(stderr, "error:", text.ErrAliasTooDeep)
+		return text.ErrAliasTooDeep
 	}
+	words, err := metacmd.Words(it)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return err
+	}
+	restore, err := setAliasArgs(words)
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return err
 	}
 	h.aliasDepth++
 	defer func() { h.aliasDepth-- }()
-	return h.runText(body, false)
+	err = h.runText(body, false)
+	if rerr := restore(); rerr != nil {
+		fmt.Fprintln(stderr, "error:", rerr)
+		err = errors.Join(err, rerr)
+	}
+	return err
+}
+
+// setAliasArgs sets the variables arg1, arg2 and on to the words of an
+// alias. It first unsets every variable that is named arg and a number, so
+// that the text of the alias sees only its own words. A variable for a word
+// that was not given is not set, and :name keeps its text, as psql keeps it.
+// The function that setAliasArgs returns sets the variables back to the
+// values they had before, and unsets the ones that were not set.
+func setAliasArgs(words []string) (func() error, error) {
+	vars := env.Vars()
+	saved := make(map[string]string)
+	for name, value := range vars.Vars() {
+		if isAliasArg(name) {
+			saved[name] = value
+		}
+	}
+	restore := func() error {
+		for name := range vars.Vars() {
+			if isAliasArg(name) {
+				if err := vars.Unset(name); err != nil {
+					return err
+				}
+			}
+		}
+		for name, value := range saved {
+			if err := vars.Set(name, value); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for name := range saved {
+		if err := vars.Unset(name); err != nil {
+			return nil, errors.Join(err, restore())
+		}
+	}
+	for i, word := range words {
+		if err := vars.Set("arg"+strconv.Itoa(i+1), word); err != nil {
+			return nil, errors.Join(err, restore())
+		}
+	}
+	return restore, nil
+}
+
+// isAliasArg reports whether name is the name of a word of an alias: arg and
+// a number that does not start with 0, such as arg1 or arg12.
+func isAliasArg(name string) bool {
+	n, ok := strings.CutPrefix(name, "arg")
+	if !ok || n == "" || n[0] == '0' {
+		return false
+	}
+	for _, c := range n {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // runText runs s as its own input, which has \if blocks of its own, as a
@@ -804,8 +871,8 @@ func (h *Handler) unbind() []interface{} {
 //	%P       The path of the URL.
 //	%p       The base name of the path of the URL. psql shows the process ID
 //	         of the server here, and usql does not.
-//	%#       >, or ~ in a transaction of \begin. It does not show # for a
-//	         superuser, as psql does.
+//	%#       # when the user of the session is a superuser, and > otherwise,
+//	         as in psql. usql cannot yet tell a superuser, so it shows >.
 //	%R       In prompt1, = for a new statement, @ in a branch of \if that
 //	         does not run, and - while the query buffer holds a statement.
 //	         In prompt2, -. In prompt3, nothing.
@@ -827,6 +894,14 @@ func (h *Handler) unbind() []interface{} {
 //	         in prompt2 or prompt3, so that the rows line up with the first.
 func (h *Handler) Prompt(prompt string) string {
 	return h.render(prompt, 1)
+}
+
+// superuser reports whether the user of the session is a superuser, for the
+// prompt escape %#. It is the one place that answers this question. dbmeta
+// has no fact for it yet, so it reports false. When dbmeta has the fact, read
+// it here.
+func (h *Handler) superuser() bool {
+	return false
 }
 
 // render expands the escapes of prompt, which is prompt1, prompt2 or prompt3
@@ -934,9 +1009,9 @@ func (h *Handler) render(prompt string, n int) string {
 			}
 			// the i++ below and the i++ of the loop move i to k
 			i = k - 2
-		case '#': // >, or ~ in a transaction of \begin, not # for a superuser
-			if h.tx != nil {
-				buf = append(buf, '~')
+		case '#': // # for a superuser, and > otherwise, as in psql
+			if h.superuser() {
+				buf = append(buf, '#')
 			} else {
 				buf = append(buf, '>')
 			}

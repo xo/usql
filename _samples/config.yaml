@@ -64,8 +64,11 @@ connections:
       opt1: "😀"
 
 # meta commands of the user: \tables runs \dt+. Only this file sets an alias.
+# The words after the name of an alias are :arg1, :arg2 and on, so that
+# \rows books runs select count(*) from "books";
 aliases:
   tables: '\dt+'
   hello: |
     \echo hello
     \echo from usql
+  rows: 'select count(*) from :"arg1";'

@@ -42,6 +42,7 @@ words.
   lower case, and the names of `vars`, `env` and `aliases` keep their case.
   cobra and viper stay for the command line until xo/ox can replace them.
 - `\config` saves nothing to the file.
-- An alias takes no arguments yet. How it would take them is an open question
-  in [PLAN.md](../PLAN.md). Adding arguments later breaks no alias that
-  exists.
+- An alias took no arguments at first. The maintainer decided on 2026-11-29
+  that the words after `\NAME` are the variables `arg1`, `arg2` and on while
+  the alias runs, and that the variables get their old values back after it.
+  An alias with no words runs as before.

@@ -119,8 +119,6 @@ var (
 	// ErrAliasConfigOnly is the error of setting an alias other than in the
 	// configuration file.
 	ErrAliasConfigOnly = errors.New(`only the configuration file sets an alias`)
-	// ErrAliasArguments is the error of an alias that is given arguments.
-	ErrAliasArguments = errors.New(`an alias takes no arguments`)
 	// ErrAliasTooDeep is the error of aliases that run each other too many
 	// times.
 	ErrAliasTooDeep = errors.New(`aliases run each other too many times`)

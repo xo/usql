@@ -175,6 +175,24 @@ func Decode(it feed.Item) (func(Handler) (Option, []string, error), error) {
 	}, nil
 }
 
+// Words returns the values of the arguments of the meta command it, as a meta
+// command such as \set reads them. Quotes are removed, a variable is replaced
+// by its value, and a shell command between backticks runs. An option list,
+// such as (format=csv), is a word as it is written. The handler gives these
+// words to an alias of the configuration file.
+func Words(it feed.Item) ([]string, error) {
+	p := &Params{Name: it.Name, item: it}
+	v := make([]string, 0, len(it.Args))
+	for _, a := range it.Args {
+		s, err := p.value(a, true, false)
+		if err != nil {
+			return nil, err
+		}
+		v = append(v, s)
+	}
+	return v, nil
+}
+
 // Styles writes the names of the syntax highlighting styles to w, in columns
 // that read down, as ls lists files, and then the style in use.
 func Styles(w io.Writer, names []string, current string) error {

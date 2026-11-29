@@ -105,6 +105,20 @@ func TestPromptEscapes(t *testing.T) {
 	}
 }
 
+// TestPromptSuperuser checks that %# shows >, in a transaction too. psql
+// shows # for a superuser, and usql cannot yet tell a superuser.
+func TestPromptSuperuser(t *testing.T) {
+	h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
+	if got := h.Prompt("%#"); got != ">" {
+		t.Errorf("%%# = %q, want >", got)
+	}
+	h.tx = new(sql.Tx)
+	t.Cleanup(func() { h.tx = nil })
+	if got := h.Prompt("%#"); got != ">" {
+		t.Errorf("%%# in a transaction = %q, want >", got)
+	}
+}
+
 // TestPromptWidth checks that %w writes as many spaces as the last row of
 // prompt1 takes on the terminal. The text between %[ and %], and escape
 // sequences, take no columns, and a wide character takes two.
