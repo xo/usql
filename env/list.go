@@ -244,6 +244,10 @@ var settingNames = []Entry{
 		`specifies the prompt used when a statement continues on another row`,
 	},
 	{
+		`prompt3`,
+		`specifies the prompt for each row of COPY ... FROM STDIN typed at a terminal (default ">> ")`,
+	},
+	{
 		`quiet`,
 		`run quietly (same as -q option)`,
 	},

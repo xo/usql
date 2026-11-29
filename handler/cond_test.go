@@ -359,18 +359,18 @@ func (r *interruptLines) ReadLine(string) (string, error) {
 func TestPromptInactive(t *testing.T) {
 	t.Parallel()
 	h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
-	if got := h.render("%R", false); got != "=" {
+	if got := h.render("%R", 1); got != "=" {
 		t.Errorf("active: expected =, got %q", got)
 	}
 	h.cond = conds{branchTrue, branchIgnored}
-	if got := h.render("%R", false); got != "@" {
+	if got := h.render("%R", 1); got != "@" {
 		t.Errorf("inactive: expected @, got %q", got)
 	}
-	if got := h.render("%R", true); got != "-" {
+	if got := h.render("%R", 2); got != "-" {
 		t.Errorf("inactive, continued: expected -, got %q", got)
 	}
 	h.buf.Add(feed.Item{Kind: feed.Statement, Text: "select 1"})
-	if got := h.render("%R", false); got != "-" {
+	if got := h.render("%R", 1); got != "-" {
 		t.Errorf("inactive, with a buffer: expected -, got %q", got)
 	}
 }

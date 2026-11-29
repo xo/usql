@@ -234,10 +234,10 @@ object for each row, with the column names as the keys. size and bg apply
 only when the spec has no width, height or background. title, subtitle and
 type cannot be used with spec.`
 
-	// CopyIntro and CopyPrompt are what psql writes when the rows of a COPY
-	// ... FROM STDIN are typed at a terminal.
-	CopyIntro  = "Enter data to be copied followed by a newline.\nEnd with a backslash and a period on a line by itself, or an EOF signal."
-	CopyPrompt = `>> `
+	// CopyIntro is what psql writes when the rows of a COPY ... FROM STDIN
+	// are typed at a terminal. The setting prompt3 is the prompt for each
+	// row.
+	CopyIntro = "Enter data to be copied followed by a newline.\nEnd with a backslash and a period on a line by itself, or an EOF signal."
 )
 
 func init() {

@@ -77,6 +77,9 @@ func TestParse(t *testing.T) {
 		{"select 1 \\g \\x", `S:select 1(open) | C:g[] | C:x[]`},
 		{"\\! ls -l", `C:![ls -l]`},
 		{"\\\\ select 1;", `C:\[] | S:select 1;`},
+		{`\x \\ select 1;`, `C:x[] | C:\[] | S:select 1;`},
+		{`\echo a \\ \echo b`, `C:echo[a] | C:\[] | C:echo[b]`},
+		{`\set x 1 \\ select :x;`, `C:set[x 1] | C:\[] | S:select :x;`},
 	}
 	for _, test := range tests {
 		if got := summary(parse(t, test.src)); got != test.exp {

@@ -14,6 +14,7 @@ import (
 	"github.com/go-git/go-billy/v5/memfs"
 	"github.com/xo/rline"
 	"github.com/xo/usql/drivers"
+	"github.com/xo/usql/env"
 	"github.com/xo/usql/feed"
 	"github.com/xo/usql/text"
 )
@@ -113,49 +114,59 @@ func TestCopyFromStdin(t *testing.T) {
 }
 
 // TestCopyFromStdinTyped types the rows of a COPY ... FROM STDIN at a
-// terminal. The handler writes psql's words that ask for the rows, and its
-// prompt for each row, and the rows stay out of the history.
+// terminal. The handler writes psql's words that ask for the rows, and the
+// prompt of the setting prompt3 for each row, and the rows stay out of the
+// history.
 func TestCopyFromStdinTyped(t *testing.T) {
 	registerCopy()
-	term := &terminal{in: strings.NewReader("copy t (a, b) from stdin;\r5\r66\r\\.\rselect count(*) || ' rows' as n from t;\r\x04")}
-	l, err := rline.New(rline.WithTerminal(term), rline.WithColor(false))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	h, err := New(l, l, &user.User{}, ".", memfs.New(), true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !h.Interactive() {
-		t.Fatal("the handler is not interactive")
-	}
-	if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "c.db")); err != nil {
-		t.Fatal(err)
-	}
-	// Windows cannot remove the file of the database while it is open
-	defer h.Close()
-	// the statements run on SQLite, and dbmeta's postgres dialect says which
-	// one is a copy, which goes through fakeCopy
-	u := *h.u
-	u.SchemeName, u.Dialect = copyScheme, "postgres"
-	h.u = &u
-	if err := h.RunCommand("create table t (a int, b text);"); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.Run(); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	out := term.out.String()
-	for _, s := range []string{text.CopyIntro, text.CopyPrompt + "5", text.CopyPrompt + "66", "COPY 2", "2 rows"} {
-		if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), s) {
-			t.Errorf("the terminal lacks %q:\n%s", s, out)
+	t.Cleanup(func() { _ = env.Vars().SetSetting("prompt3", ">> ") })
+	// the first is the default of prompt3, and %R shows nothing in prompt3,
+	// as in psql
+	for _, prompt3 := range []string{">> ", "row%R> "} {
+		if err := env.Vars().SetSetting("prompt3", prompt3); err != nil {
+			t.Fatal(err)
 		}
-	}
-	// the history is newest first. The line editor keeps no line of one
-	// character, such as the row 5, and the handler drops the row 66.
-	got := strings.Join(l.History(), " | ")
-	if want := "select count(*) || ' rows' as n from t; | copy t (a, b) from stdin;"; got != want {
-		t.Errorf("history = %q, want %q", got, want)
+		shown := strings.ReplaceAll(prompt3, "%R", "")
+		term := &terminal{in: strings.NewReader("copy t (a, b) from stdin;\r5\r66\r\\.\rselect count(*) || ' rows' as n from t;\r\x04")}
+		l, err := rline.New(rline.WithTerminal(term), rline.WithColor(false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		h, err := New(l, l, &user.User{}, ".", memfs.New(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !h.Interactive() {
+			t.Fatal("the handler is not interactive")
+		}
+		if err := h.Open(context.Background(), "moderncsqlite:"+filepath.Join(t.TempDir(), "c.db")); err != nil {
+			t.Fatal(err)
+		}
+		// Windows cannot remove the file of the database while it is open
+		defer h.Close()
+		// the statements run on SQLite, and dbmeta's postgres dialect says
+		// which one is a copy, which goes through fakeCopy
+		u := *h.u
+		u.SchemeName, u.Dialect = copyScheme, "postgres"
+		h.u = &u
+		if err := h.RunCommand("create table t (a int, b text);"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Run(); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		out := term.out.String()
+		for _, s := range []string{text.CopyIntro, shown + "5", shown + "66", "COPY 2", "2 rows"} {
+			if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), s) {
+				t.Errorf("prompt3 %q: the terminal lacks %q:\n%s", prompt3, s, out)
+			}
+		}
+		// the history is newest first. The line editor keeps no line of one
+		// character, such as the row 5, and the handler drops the row 66.
+		got := strings.Join(l.History(), " | ")
+		if want := "select count(*) || ' rows' as n from t; | copy t (a, b) from stdin;"; got != want {
+			t.Errorf("prompt3 %q: history = %q, want %q", prompt3, got, want)
+		}
 	}
 }

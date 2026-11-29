@@ -111,6 +111,7 @@ func NewDefaultVars() *Variables {
 			// prompts
 			"prompt1": "%S%N%m%/%R%# ",
 			"prompt2": "%S%N%m%/%R%# ",
+			"prompt3": ">> ",
 			// syntax highlighting variables
 			"syntax_hl":             enableSyntaxHL,
 			"syntax_hl_format":      colorLevel.ChromaFormatterName(),
@@ -381,7 +382,7 @@ func (v *Variables) SettingText(name string) string {
 func (v *Variables) settingText(name string) string {
 	val := v.uset[name]
 	switch name {
-	case "editor", "pager", "prompt1", "prompt2":
+	case "editor", "pager", "prompt1", "prompt2", "prompt3":
 		return strconv.QuoteToASCII(val)
 	}
 	return val

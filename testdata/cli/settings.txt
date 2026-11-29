@@ -44,6 +44,8 @@ prompt1               "%S%N%m%/%R%# "\r
 \n
 prompt2               "%S%N%m%/%R%# "\r
 \n
+prompt3               ">> "\r
+\n
 quiet                 off\r
 \n
 show_host_information true\r

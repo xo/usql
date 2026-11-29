@@ -148,7 +148,7 @@ func TestForward(t *testing.T) {
 	if got, want := fwd.String(), "Service pg-rw in context kind-test, namespace prod, owned by CloudNativePG Cluster pg"; got != want {
 		t.Errorf("forward = %q, want %q", got, want)
 	}
-	if got, want := h.render("%M %m [%>]", false), "pg.prod pg []"; got != want {
+	if got, want := h.render("%M %m [%>]", 1), "pg.prod pg []"; got != want {
 		t.Errorf("prompt = %q, want %q", got, want)
 	}
 	if err := query(); err != nil {

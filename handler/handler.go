@@ -25,9 +25,11 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-git/go-billy/v5"
 	"github.com/mattn/go-isatty"
+	"github.com/mattn/go-runewidth"
 	"github.com/xo/dbfwd"
 	"github.com/xo/dbmeta"
 	dbdump "github.com/xo/dbmeta/dump"
@@ -68,8 +70,12 @@ type Handler struct {
 	// historyWarned is set once the handler has said that the history file
 	// cannot be read or written.
 	historyWarned bool
-	// reading is set while \prompt reads an answer from the line editor.
+	// reading is set while the handler reads a line that is not an entry,
+	// such as the answer to \prompt or a row of a copy.
 	reading bool
+	// promptWidth is the number of columns of the last row of the last
+	// prompt1 that the handler drew. %w writes that many spaces.
+	promptWidth int
 	// user is the user.
 	user *user.User
 	// wd is the working directory.
@@ -191,10 +197,13 @@ func (h *Handler) setLanguage() error {
 }
 
 // prompt returns the prompt for the next entry, and sets the marker that the
-// line editor draws on the rows after the first.
+// line editor draws on the rows after the first. prompt1 is rendered first,
+// so that %w in prompt2 has its width.
 func (h *Handler) prompt() string {
-	h.l.SetPrompt("", h.render(env.Setting("prompt2"), true))
-	return h.render(env.Setting("prompt1"), false)
+	p := h.render(env.Setting("prompt1"), 1)
+	h.promptWidth = shownWidth(p)
+	h.l.SetPrompt("", h.render(env.Setting("prompt2"), 2))
+	return p
 }
 
 // Continue reports whether an entry typed at the terminal needs more input. It
@@ -431,6 +440,12 @@ func (h *Handler) send(stdout, stderr io.Writer, opt metacmd.Option) (bool, erro
 // that the handler goes on to the next item.
 func (h *Handler) apply(stdout, stderr io.Writer, it feed.Item) (metacmd.Option, bool, error) {
 	cmd := it.Name
+	// \\ ends the arguments of the meta command before it, so that a meta
+	// command or a statement can follow on the same line. It does nothing
+	// itself, as in psql, where it is not a command.
+	if cmd == `\` {
+		return metacmd.Option{}, true, nil
+	}
 	// pg_dump writes \restrict on the first line of a dump, so that a meta
 	// command in the data of the dump cannot run, as in psql
 	if h.restrictKey != "" && cmd != "unrestrict" {
@@ -698,89 +713,56 @@ func (h *Handler) unbind() []interface{} {
 	return v
 }
 
-// Prompt parses a prompt.
+// Prompt renders prompt as the handler renders prompt1. These escapes work:
 //
-// NOTE: the documentation below is INCORRECT, as it is just copied from
-// https://www.postgresql.org/docs/current/app-psql.html#APP-PSQL-PROMPTING
-//
-// TODO/FIXME: complete this functionality (from psql documentation):
-//
-//	%M - The full host name (with domain name) of the database server, or
-//	[local] if the connection is over a Unix domain socket, or
-//	[local:/dir/name], if the Unix domain socket is not at the compiled in
-//	default location.
-//
-//	%m - The host name of the database server, truncated at the first dot, or
-//	[local] if the connection is over a Unix domain socket.
-//
-//	%> - The port number at which the database server is listening.
-//
-//	%n - The database session user name. (The expansion of this value might
-//	change during a database session as the result of the command SET SESSION
-//	AUTHORIZATION.)
-//
-//	%/ - The name of the current database.
-//
-//	%~ - Like %/, but the output is ~ (tilde) if the database is your default
-//	database.
-//
-//	%# - If the session user is a database superuser, then a #, otherwise a >.
-//	(The expansion of this value might change during a database session as the
-//	result of the command SET SESSION AUTHORIZATION.)
-//
-//	%p - The process ID of the backend currently connected to.
-//
-//	%R - In prompt 1 normally =, but @ if the session is in an inactive branch
-//	of a conditional block, or ^ if in single-line mode, or ! if the session is
-//	disconnected from the database (which can happen if \connect fails). In
-//	prompt 2 %R is replaced by a character that depends on why psql expects
-//	more input: - if the command simply wasn't terminated yet, but * if there
-//	is an unfinished /* ... */ comment, a single quote if there is an
-//	unfinished quoted string, a double quote if there is an unfinished quoted
-//	identifier, a dollar sign if there is an unfinished dollar-quoted string,
-//	or ( if there is an unmatched left parenthesis. In prompt 3 %R doesn't
-//	produce anything.
-//
-//	%x - Transaction status: an empty string when not in a transaction block,
-//	or * when in a transaction block, or ! when in a failed transaction block,
-//	or ? when the transaction state is indeterminate (for example, because
-//	there is no connection).
-//
-//	%l - The line number inside the current statement, starting from 1.
-//
-//	%digits - The character with the indicated octal code is substituted.
-//
-//	%:name: - The value of the psql variable name. See Variables, above, for
-//	details.
-//
-//	%`command` - The output of command, similar to ordinary “back-tick”
-//	substitution.
-//
-//	%[ ... %] - Prompts can contain terminal control characters which, for
-//	example, change the color, background, or style of the prompt text, or
-//	change the title of the terminal window. In order for the line editing
-//	features of Readline to work properly, these non-printing control
-//	characters must be designated as invisible by surrounding them with %[ and
-//	%]. Multiple pairs of these can occur within the prompt. For example:
-//
-//	testdb=> \uset prompt1 '%[%033[1;33;40m%]%n@%/%R%[%033[0m%]%# '
-//
-//	results in a boldfaced (1;) yellow-on-black (33;40) prompt on
-//	VT100-compatible, color-capable terminals.
-//
-//	%w - Whitespace of the same width as the most recent output of prompt1.
-//	This can be used as a prompt2 setting, so that multi-line statements are
-//	aligned with the first line, but there is no visible secondary prompt.
-//
-// To insert a percent sign into your prompt, write %%. The default prompts are
-// '%/%R%x%# ' for prompts 1 and 2, and '>> ' for prompt 3.
+//	%%       A percent sign.
+//	%S       The short name of the driver and a colon, such as pg:, or
+//	         (not connected).
+//	%u       The short form of the URL, or (not connected).
+//	%M       The host name of the database server.
+//	%m       The host name of the database server, up to the first dot.
+//	%>       A colon and the port of the database server, when the URL has a
+//	         port.
+//	%N       The user name and an @, when the URL has a user.
+//	%n       The user name.
+//	%/       A / and the name of the database in use, or the opaque part of
+//	         the URL, such as the file of a SQLite database.
+//	%~       As %/, but ~ for the name of the default database. As in psql,
+//	         that is the database with the name of the user, or the database
+//	         that PGDATABASE names.
+//	%O       The opaque part of the URL.
+//	%o       The base name of the opaque part of the URL.
+//	%P       The path of the URL.
+//	%p       The base name of the path of the URL. psql shows the process ID
+//	         of the server here, and usql does not.
+//	%#       >, or ~ in a transaction of \begin. It does not show # for a
+//	         superuser, as psql does.
+//	%R       In prompt1, = for a new statement, @ in a branch of \if that
+//	         does not run, and - while the query buffer holds a statement.
+//	         In prompt2, -. In prompt3, nothing.
+//	%x       The state of the transaction: nothing outside a transaction, *
+//	         in a transaction, ! in a failed transaction, and ? when the
+//	         state is not known.
+//	%digits  The byte with the decimal code digits. A 0 before the digits
+//	         makes the code octal, as %033 for the escape character, and 0x
+//	         makes it hexadecimal.
+//	%:name:  The value of the variable name, or nothing when it is not set.
+//	%`cmd`   The output of the shell command cmd, without the line end at
+//	         its end.
+//	%[ %]    The text between them takes no columns on the terminal. Put
+//	         escape sequences, such as colors, between them, so that the
+//	         line editor knows how wide the prompt is. For example:
+//	         '%[%033[1;33m%]%/%R%[%033[0m%]%# '.
+//	%w       Spaces as wide as the last row of the last prompt1. The text
+//	         between %[ and %], and escape sequences, are not counted. Use it
+//	         in prompt2 or prompt3, so that the rows line up with the first.
 func (h *Handler) Prompt(prompt string) string {
-	return h.render(prompt, false)
+	return h.render(prompt, 1)
 }
 
-// render expands the escapes of prompt. cont is set for the prompt of the rows
-// after the first, where %R is always -.
-func (h *Handler) render(prompt string, cont bool) string {
+// render expands the escapes of prompt, which is prompt1, prompt2 or prompt3
+// as n is 1, 2 or 3. %R differs in each.
+func (h *Handler) render(prompt string, n int) string {
 	r, connected := []rune(prompt), h.db != nil
 	end := len(r)
 	var buf []byte
@@ -789,7 +771,7 @@ func (h *Handler) render(prompt string, cont bool) string {
 			buf = append(buf, string(r[i])...)
 			continue
 		}
-		switch grab(r, i+1, end) {
+		switch c := grab(r, i+1, end); c {
 		case '%': // literal
 			buf = append(buf, '%')
 		case 'S': // short driver name
@@ -842,19 +824,12 @@ func (h *Handler) render(prompt string, cont bool) string {
 			if connected && h.u.User != nil {
 				buf = append(buf, h.u.User.Username()...)
 			}
-		case '/': // database name
-			switch {
-			case connected && h.u.Opaque != "":
-				buf = append(buf, h.u.Opaque...)
-			case connected && h.database.Valid:
-				// the current database, which follows USE, after the / that
-				// the path of a URL has
-				if h.database.V != "" {
-					buf = append(buf, "/"+h.database.V...)
-				}
-			case connected && h.u.Path != "" && h.u.Path != "/":
-				buf = append(buf, h.u.Path...)
+		case '/', '~': // database name, and ~ for the default database
+			s, name := h.databaseText()
+			if c == '~' && name != "" && h.defaultDatabase(name) {
+				s = strings.TrimSuffix(s, name) + "~"
 			}
+			buf = append(buf, s...)
 		case 'O':
 			if connected {
 				buf = append(buf, h.u.Opaque...)
@@ -872,42 +847,40 @@ func (h *Handler) render(prompt string, cont bool) string {
 				buf = append(buf, path.Base(h.u.Path)...)
 			}
 		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-			j := i + 1
-			base := 10
-			if grab(r, j, end) == '0' {
-				j++
-				base = 8
+			// a byte by its code: decimal, octal after a 0, or hexadecimal
+			// after 0x
+			j, base := i+1, 10
+			switch {
+			case c == '0' && grab(r, j+1, end) == 'x':
+				j, base = j+2, 16
+			case c == '0':
+				j, base = j+1, 8
 			}
-			if grab(r, j, end) == 'x' {
-				j++
-				base = 16
+			k := j
+			for k < end && isDigit(r[k], base) {
+				k++
 			}
-			i = j
-			for unicode.IsDigit(grab(r, i+1, end)) {
-				i++
+			if b, err := strconv.ParseUint(string(r[j:k]), base, 8); err == nil {
+				buf = append(buf, byte(b))
 			}
-
-			n, err := strconv.ParseInt(string(r[j:i+1]), base, 16)
-			if err == nil {
-				buf = append(buf, byte(n))
-			}
-			i--
-		case '~': // like %/ but ~ when default database
-		case '#': // when superuser, a #, otherwise >
+			// the i++ below and the i++ of the loop move i to k
+			i = k - 2
+		case '#': // >, or ~ in a transaction of \begin, not # for a superuser
 			if h.tx != nil {
 				buf = append(buf, '~')
 			} else {
 				buf = append(buf, '>')
 			}
-		// case 'p': // the process id of the connected backend -- never going to be supported
 		case 'R': // statement state
 			// = for a new statement, @ for a new statement in a branch of
 			// \if that does not run, and - while the buffer holds a
 			// statement or the entry continues on another row. The line
 			// editor draws one prompt for the rows after the first, so the
-			// state inside a string or a comment is not shown.
+			// state inside a string or a comment is not shown. prompt3
+			// shows nothing, as in psql.
 			switch {
-			case cont || !h.buf.Empty():
+			case n == 3:
+			case n == 2 || !h.buf.Empty():
 				buf = append(buf, '-')
 			case !h.cond.active():
 				buf = append(buf, '@')
@@ -916,15 +889,145 @@ func (h *Handler) render(prompt string, cont bool) string {
 			}
 		case 'x': // empty when not in a transaction block, * in transaction block, ! in failed transaction block, or ? when indeterminate
 			buf = append(buf, h.txStatus().String()...)
-		case 'l': // line number
-		case ':': // variable value
-		case '`': // value of the evaluated command
-		case '[', ']':
+		case ':', '`':
+			// the value of a variable, or the output of a shell command,
+			// up to the next : or `, or to the end of the prompt
+			j := i + 2
+			k := j
+			for k < end && r[k] != c {
+				k++
+			}
+			s := string(r[j:k])
+			if c == ':' {
+				v, _ := h.Lookup(s)
+				buf = append(buf, v...)
+			} else if out, err := env.Exec(s); err == nil {
+				buf = append(buf, out...)
+			}
+			// the i++ below and the i++ of the loop move i past the : or `
+			i = k - 1
+		case '[':
+			// the line editor gives no columns to the text between the
+			// bytes 1 and 2, as readline does
+			buf = append(buf, '\x01')
+		case ']':
+			buf = append(buf, '\x02')
 		case 'w':
+			buf = append(buf, strings.Repeat(" ", h.promptWidth)...)
 		}
 		i++
 	}
 	return string(buf)
+}
+
+// databaseText returns what %/ shows, and the name of the database in it.
+func (h *Handler) databaseText() (string, string) {
+	switch {
+	case h.db == nil:
+	case h.u.Opaque != "":
+		return h.u.Opaque, h.u.Opaque
+	case h.database.Valid:
+		// the current database, which follows USE, after the / that the
+		// path of a URL has
+		if h.database.V != "" {
+			return "/" + h.database.V, h.database.V
+		}
+	case h.u.Path != "" && h.u.Path != "/":
+		return h.u.Path, strings.TrimPrefix(h.u.Path, "/")
+	}
+	return "", ""
+}
+
+// defaultDatabase reports whether name is the default database, which %~
+// shows as ~. As in psql, that is the database with the name of the user, or
+// the database that PGDATABASE names. The user is the user of the URL, or the
+// user of the system when the URL has none.
+func (h *Handler) defaultDatabase(name string) bool {
+	var user string
+	if h.u != nil && h.u.User != nil {
+		user = h.u.User.Username()
+	}
+	if user == "" && h.user != nil {
+		user = h.user.Username
+	}
+	if name == user {
+		return true
+	}
+	db, ok := os.LookupEnv("PGDATABASE")
+	return ok && db == name
+}
+
+// isDigit reports whether c is a digit of base, which is 8, 10 or 16.
+func isDigit(c rune, base int) bool {
+	switch base {
+	case 8:
+		return '0' <= c && c <= '7'
+	case 16:
+		return unicode.Is(unicode.ASCII_Hex_Digit, c)
+	}
+	return '0' <= c && c <= '9'
+}
+
+// shownWidth returns the number of columns that the last row of the prompt s
+// takes on the terminal, for %w. As in psql, the text between the bytes 1
+// and 2, which %[ and %] write, takes no columns. An escape sequence takes
+// none either, so that a color counts as nothing when it is not between %[
+// and %].
+func shownWidth(s string) int {
+	w, shown := 0, true
+	for i := 0; i < len(s); {
+		switch c := s[i]; {
+		case c == '\x01':
+			shown = false
+			i++
+		case c == '\x02':
+			shown = true
+			i++
+		case !shown:
+			i++
+		case c == '\n':
+			w = 0
+			i++
+		case c == '\x1b':
+			i += escapeLen(s[i:])
+		default:
+			r, n := utf8.DecodeRuneInString(s[i:])
+			w += runewidth.RuneWidth(r)
+			i += n
+		}
+	}
+	return w
+}
+
+// escapeLen returns the length of the escape sequence at the start of s. It
+// is a control sequence, such as a color, or an operating system command,
+// such as the title of the window, or else the escape and one byte.
+func escapeLen(s string) int {
+	if len(s) < 2 {
+		return len(s)
+	}
+	switch s[1] {
+	case '[':
+		// the final byte is in @ to ~
+		for i := 2; i < len(s); i++ {
+			if '@' <= s[i] && s[i] <= '~' {
+				return i + 1
+			}
+		}
+		return len(s)
+	case ']':
+		// the command ends with BEL, or with ESC and a backslash
+		for i := 2; i < len(s); i++ {
+			switch {
+			case s[i] == '\a':
+				return i + 1
+			case s[i] == '\x1b' && i+1 < len(s) && s[i+1] == '\\':
+				return i + 2
+			}
+		}
+		return len(s)
+	}
+	return 2
 }
 
 // txStatus returns the state of the transaction of the session, for the %x
@@ -1285,15 +1388,7 @@ func (h *Handler) ReadVar(typ, prompt string) (string, error) {
 		}
 		v, err = h.l.Password(prompt)
 	} else if h.iactive {
-		// the answer is not an entry, so it is always finished, and it stays
-		// out of the history
-		h.reading = true
-		v, err = h.l.ReadLine(prompt)
-		h.reading = false
-		if err == nil {
-			h.l.RemoveLastHistory()
-			_ = h.l.SaveHistory()
-		}
+		v, err = h.readUnrecorded(prompt)
 	} else {
 		v, err = h.src.ReadLine(prompt)
 	}
@@ -1665,20 +1760,32 @@ func (h *Handler) copyFromStdin(ctx context.Context, w io.Writer, prefix, sqlstr
 	return true, env.Vars().Set("ROW_COUNT", strconv.FormatInt(n, 10))
 }
 
-// readCopyRow reads a row of a COPY ... FROM STDIN typed at a terminal. The
-// row is not an entry, so it is always finished, and it stays out of the
-// history.
+// readCopyRow reads a row of a COPY ... FROM STDIN typed at a terminal, after
+// the prompt of the setting prompt3. The row stays out of the history.
 func (h *Handler) readCopyRow() (string, error) {
+	return h.readUnrecorded(h.render(env.Setting("prompt3"), 3))
+}
+
+// readUnrecorded reads a line from the line editor that is not an entry, such
+// as the answer to \prompt or a row of a copy. The line is always finished,
+// and the history after the read is the history before it. The line editor
+// adds no line of one character, and moves an earlier copy of a line to the
+// newest place. So removing the newest entry can remove an entry that the
+// user typed, and the history is put back from a copy instead.
+func (h *Handler) readUnrecorded(prompt string) (string, error) {
+	hist := h.l.History()
 	h.reading = true
 	defer func() { h.reading = false }()
-	row, err := h.l.ReadLine(text.CopyPrompt)
-	// the line editor keeps no line of one character, so the newest entry
-	// is the row only when it was kept
-	if hist := h.l.History(); err == nil && len(hist) != 0 && hist[0] == row {
-		h.l.RemoveLastHistory()
+	line, err := h.l.ReadLine(prompt)
+	if !slices.Equal(hist, h.l.History()) {
+		h.l.ClearHistory()
+		// the copy is newest first
+		for _, entry := range slices.Backward(hist) {
+			h.l.AddHistory(entry)
+		}
 		_ = h.l.SaveHistory()
 	}
-	return row, err
+	return line, err
 }
 
 // typedRows reads the rows of a COPY ... FROM STDIN typed at a terminal. At
