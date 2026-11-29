@@ -4059,10 +4059,12 @@ drops its rows. At a terminal it asks for each row with `>>`.
 
 What is left:
 
-1. `pgshared.CopyFromStdin` decides with transit's postgres grammar whether a
-   statement is a COPY ... FROM STDIN. That is a classification of a
-   statement, which belongs to dbmeta's `Dialect.Classify` (W72). It moves
-   there when dbmeta has it, and dbmeta was asked on 2026-11-29.
+1. Done on 2026-11-29. dbmeta v0.51.0 decides whether a statement is a
+   COPY ... FROM STDIN, with `Dialect.CopyFromStdin` (its D307). It is on for
+   PostgreSQL and CockroachDB. `drivers.CopyFromStdin` asks it, and the hooks
+   of pgx and lib/pq only send the rows. usql's own parse in
+   `drivers/pgwire/pgshared/copy.go` is gone. A dialect that copies with a
+   driver that has no hook fails, and does not wait for rows.
 2. `-c 'copy ... from stdin'` reads its rows from the text of `-c`. psql reads
    them from its standard input.
 3. `TestDump` still loads the dump with psql. It can now load it with usql.

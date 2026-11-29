@@ -22,29 +22,26 @@ import (
 // SQLite driver, with a CopyFromStdin that inserts each row.
 const copyScheme = "usqlcopytest"
 
-// fakeCopy is the CopyFromStdin of the driver of TestCopyFromStdin. It takes
-// a statement that starts with copy and ends with from stdin, and inserts
+// fakeCopy is the CopyFromStdin of the driver of TestCopyFromStdin. dbmeta's
+// postgres dialect decides that a statement is a copy, and fakeCopy inserts
 // each row of two values into the table of the statement. It fails a copy
 // into the table nope before it reads a row, as PostgreSQL fails a copy into
 // a table that does not exist.
-func fakeCopy(ctx context.Context, conn drivers.DB, sqlstr string, r io.Reader) (int64, bool, error) {
-	fields := strings.Fields(strings.TrimSuffix(sqlstr, ";"))
-	if len(fields) < 4 || fields[0] != "copy" || strings.Join(fields[len(fields)-2:], " ") != "from stdin" {
-		return 0, false, nil
-	}
-	if fields[1] == "nope" {
-		return 0, true, errors.New(`relation "nope" does not exist`)
+func fakeCopy(ctx context.Context, conn drivers.DB, sqlstr string, r io.Reader) (int64, error) {
+	table := strings.Fields(sqlstr)[1]
+	if table == "nope" {
+		return 0, errors.New(`relation "nope" does not exist`)
 	}
 	var n int64
 	rows := bufio.NewScanner(r)
 	for rows.Scan() {
 		a, b, _ := strings.Cut(rows.Text(), "\t")
-		if _, err := conn.ExecContext(ctx, "insert into "+fields[1]+" values (?, ?)", a, b); err != nil {
-			return n, true, err
+		if _, err := conn.ExecContext(ctx, "insert into "+table+" values (?, ?)", a, b); err != nil {
+			return n, err
 		}
 		n++
 	}
-	return n, true, rows.Err()
+	return n, rows.Err()
 }
 
 // registerCopy registers the driver of copyScheme, once.
@@ -83,9 +80,10 @@ func TestCopyFromStdin(t *testing.T) {
 	}
 	// Windows cannot remove the file of the database while it is open
 	defer h.Close()
-	// the statements run on SQLite, and the copy through fakeCopy
+	// the statements run on SQLite, and dbmeta's postgres dialect says which
+	// one is a copy, which goes through fakeCopy
 	u := *h.u
-	u.SchemeName = copyScheme
+	u.SchemeName, u.Dialect = copyScheme, "postgres"
 	h.u = &u
 	script := strings.Join([]string{
 		"create table t (a int, b text);",
@@ -137,8 +135,10 @@ func TestCopyFromStdinTyped(t *testing.T) {
 	}
 	// Windows cannot remove the file of the database while it is open
 	defer h.Close()
+	// the statements run on SQLite, and dbmeta's postgres dialect says which
+	// one is a copy, which goes through fakeCopy
 	u := *h.u
-	u.SchemeName = copyScheme
+	u.SchemeName, u.Dialect = copyScheme, "postgres"
 	h.u = &u
 	if err := h.RunCommand("create table t (a int, b text);"); err != nil {
 		t.Fatal(err)

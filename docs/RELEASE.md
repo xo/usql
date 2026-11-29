@@ -43,7 +43,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.50.2, dburl v0.59.0, ox v0.7.1,
+usql requires dbfwd v0.3.2, dbmeta v0.51.0, dburl v0.59.0, ox v0.7.1,
 tblfmt v0.24.0, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
 v0.11.1, all in `go.mod`.
 It builds with no `go.work`.
@@ -1000,7 +1000,8 @@ wrong. Each fix has a test.
   does. Before, usql did not finish such a script, and had to be stopped. The
   pgx driver and the lib/pq driver both copy this way. When the copy fails,
   usql drops its rows and does not run them as statements. At a terminal,
-  usql asks for the rows with the prompt `>>`.
+  usql asks for the rows with the prompt `>>`. dbmeta v0.51.0 decides which
+  statements are such a copy (its D307).
 - A `\o` in a file of `\i` stays on after the file ends, as in psql. A file
   of `\i` writes to the output that `\o` set before it, and a `\q` in the
   file ends only the file. Before, the output went back to standard output.

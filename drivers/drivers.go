@@ -78,13 +78,12 @@ type Driver struct {
 	ConvertDefault func(interface{}) (string, error)
 	// Copy rows into the database table
 	Copy func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error)
-	// CopyFromStdin runs sqlstr when it is a statement that reads its rows
-	// from the client, as COPY ... FROM STDIN does in PostgreSQL, and sends
-	// it the rows that r gives. It returns the number of rows that the
-	// statement copied, and reports whether sqlstr was such a statement.
-	// For any other statement it reports false, runs nothing and reads
-	// nothing from r. conn is the connection of the session.
-	CopyFromStdin func(ctx context.Context, conn DB, sqlstr string, r io.Reader) (int64, bool, error)
+	// CopyFromStdin runs sqlstr, a statement that reads its rows from the
+	// client, as COPY ... FROM STDIN does in PostgreSQL, and sends it the rows
+	// that r gives. It returns the number of rows that the statement copied.
+	// dbmeta's Dialect.CopyFromStdin decides which statements those are, so
+	// usql calls it only for one. conn is the connection of the session.
+	CopyFromStdin func(ctx context.Context, conn DB, sqlstr string, r io.Reader) (int64, error)
 	// TxStatus returns the state of the transaction of a connection of the
 	// driver, for the %x of the prompt. It returns TxUnknown when it cannot
 	// read it.

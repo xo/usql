@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/xo/dbmeta"
 	"github.com/xo/dburl"
 )
 
@@ -100,26 +101,29 @@ func (r *CopyRows) Err() error {
 	return r.rows.Err()
 }
 
-// ErrCopyFromStdinNotAlone is the error when a COPY ... FROM STDIN is sent
-// with other statements in one text, which \; joins, as in
-// "select 1\; copy t from stdin". The driver sends the rows only to a
-// statement that is sent alone.
-var ErrCopyFromStdinNotAlone = errors.New("COPY FROM STDIN must be sent alone, with no other statement before or after it")
-
-// ErrCopyFromStdinNotSupported is the error when the connection cannot send
-// the rows of a COPY ... FROM STDIN, as inside a transaction of \begin that
-// does not run on the connection of the session.
+// ErrCopyFromStdinNotSupported is the error when the driver or the connection
+// cannot send the rows of a COPY ... FROM STDIN, as inside a transaction of
+// \begin that does not run on the connection of the session.
 var ErrCopyFromStdinNotSupported = errors.New("COPY FROM STDIN is not supported on this connection")
 
-// CopyFromStdin runs sqlstr when the driver says that it reads its rows from
-// the client, as COPY ... FROM STDIN does in PostgreSQL, and sends it the rows
-// that r gives. It returns the number of rows copied, and reports whether
-// sqlstr was such a statement. A driver with no CopyFromStdin reports false
-// for every statement. conn is the connection of the session.
+// CopyFromStdin runs sqlstr when the dialect of u says that it reads its rows
+// from the client, as COPY ... FROM STDIN does in PostgreSQL, and sends it the
+// rows that r gives. It returns the number of rows copied, and reports whether
+// sqlstr was such a statement. dbmeta decides, so a COPY joined to another
+// statement fails with dbmeta.ErrCopyFromStdinNotAlone, and a driver with no
+// CopyFromStdin fails instead of waiting for rows that never come. conn is the
+// connection of the session.
 func CopyFromStdin(ctx context.Context, u *dburl.URL, conn DB, sqlstr string, r io.Reader) (int64, bool, error) {
+	switch ok, err := dbmeta.Dialect(u.Dialect).CopyFromStdin(sqlstr); {
+	case !ok:
+		return 0, false, nil
+	case err != nil:
+		return 0, true, err
+	}
 	d, ok := drivers[u.SchemeName]
 	if !ok || d.CopyFromStdin == nil {
-		return 0, false, nil
+		return 0, true, ErrCopyFromStdinNotSupported
 	}
-	return d.CopyFromStdin(ctx, conn, sqlstr, r)
+	n, err := d.CopyFromStdin(ctx, conn, sqlstr, r)
+	return n, true, err
 }
