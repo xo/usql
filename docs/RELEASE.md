@@ -255,6 +255,9 @@ package and the `stmt` package (W36).
 - `\? styles` lists the names of the syntax highlighting styles in columns,
   and names the style in use. Tab completes a style name after
   `\uset syntax_hl_style`.
+- The default style of syntax highlighting is `onedark`. It was `monokai`.
+  `\uset syntax_hl_style monokai`, or `syntax_hl_style: monokai` in the
+  section `usql` of `config.yaml`, brings it back.
 - A line with only `/` is statement text on every database, as in psql. It
   does not end a statement as SQL*Plus ends one (transit's D138). A script
   for Oracle ends each statement with `;`.
@@ -1447,7 +1450,8 @@ For each, check:
 ### Syntax highlighting
 
 Check the color of keywords, strings, comments, variables and meta commands
-for each set above, in two styles, at a light and a dark background. Check
+for each set above, in two styles, at a light and a dark background. One of
+them is the default, `onedark`. Check
 that `\uset syntax_hl off` removes every color, that `\uset syntax_hl_format
 terminal` draws 16 colors, and that `\uset syntax_hl_style nope` is an error.
 Check a long statement of many rows, where each key parses the text again, for

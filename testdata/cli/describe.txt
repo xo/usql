@@ -23,7 +23,7 @@ create table films (id int primary key, title text);\r
 
 recv:
 \r
-\e[14C\e[38;5;81mcreate\e[39m \e[38;5;81mtable\e[39m \e[38;5;81mfilms\e[39m \e[38;5;231m(id\e[39m \e[38;5;81mint\e[39m \e[38;5;81mprimary\e[39m \e[38;5;81mkey\e[38;5;231m,\e[39m \e[38;5;231mtitle\e[39m \e[38;5;81mtext\e[38;5;231m);\e[39m\e[K\r
+\e[14C\e[38;5;176mcreate\e[39m \e[38;5;176mtable\e[39m \e[38;5;180mfilms\e[39m \e[38;5;249m(\e[38;5;168mid\e[39m \e[38;5;180mint\e[39m \e[38;5;176mprimary\e[39m \e[38;5;176mkey\e[38;5;249m,\e[39m \e[38;5;168mtitle\e[39m \e[38;5;180mtext\e[38;5;249m);\e[39m\e[K\r
 \e[66C\r
 \e[66C\e[?2004l\r
 \r
@@ -39,7 +39,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\dt\e[39m\e[K\r
+\e[14C\e[38;5;180m\\dt\e[39m\e[K\r
 \e[17C\r
 \e[17C\e[?2004l\r
 \r
@@ -65,7 +65,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\d\e[39m \e[38;5;231mfilms\e[39m\e[K\r
+\e[14C\e[38;5;180m\\d\e[39m \e[38;5;168mfilms\e[39m\e[K\r
 \e[22C\r
 \e[22C\e[?2004l\r
 \r
@@ -95,7 +95,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;180m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

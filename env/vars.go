@@ -201,7 +201,7 @@ func newDefaultVars(m machine) *Variables {
 			// syntax highlighting variables
 			"syntax_hl":             m.syntaxHL,
 			"syntax_hl_format":      m.syntaxHLFormat,
-			"syntax_hl_style":       "monokai",
+			"syntax_hl_style":       "onedark",
 			"syntax_hl_override_bg": "true",
 			"sslmode":               m.sslmode,
 			"term_graphics":         m.termGraphics,

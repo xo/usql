@@ -23,7 +23,7 @@ create table t (a int);\r
 
 recv:
 \r
-\e[14C\e[38;5;81mcreate\e[39m \e[38;5;81mtable\e[39m \e[38;5;81mt\e[39m \e[38;5;231m(a\e[39m \e[38;5;81mint\e[38;5;231m);\e[39m\e[K\r
+\e[14C\e[38;5;176mcreate\e[39m \e[38;5;176mtable\e[39m \e[38;5;180mt\e[39m \e[38;5;249m(\e[38;5;168ma\e[39m \e[38;5;180mint\e[38;5;249m);\e[39m\e[K\r
 \e[37C\r
 \e[37C\e[?2004l\r
 \r
@@ -39,7 +39,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\set\e[39m \e[38;5;231mtbl\e[39m \e[38;5;231mt\e[39m\e[K\r
+\e[14C\e[38;5;180m\\set\e[39m \e[38;5;168mtbl\e[39m \e[38;5;168mt\e[39m\e[K\r
 \e[24C\r
 \e[24C\e[?2004l\r
 \r
@@ -53,7 +53,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\set\e[39m \e[38;5;231mword\e[39m \e[38;5;231mhello\e[39m\e[K\r
+\e[14C\e[38;5;180m\\set\e[39m \e[38;5;168mword\e[39m \e[38;5;168mhello\e[39m\e[K\r
 \e[29C\r
 \e[29C\e[?2004l\r
 \r
@@ -67,7 +67,7 @@ select :'word' as literal;\r
 
 recv:
 \r
-\e[14C\e[38;5;81mselect\e[39m \e[38;5;186m:'word'\e[39m \e[38;5;81mas\e[39m \e[38;5;231mliteral;\e[39m\e[K\r
+\e[14C\e[38;5;176mselect\e[39m \e[38;5;108m:'word'\e[39m \e[38;5;176mas\e[39m \e[38;5;168mliteral\e[38;5;249m;\e[39m\e[K\r
 \e[40C\r
 \e[40C\e[?2004l\r
 \r
@@ -91,7 +91,7 @@ select count(*) as n from :"tbl";\r
 
 recv:
 \r
-\e[14C\e[38;5;81mselect\e[39m \e[38;5;148mcount\e[38;5;231m(\e[39m*\e[38;5;231m)\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn\e[39m \e[38;5;81mfrom\e[39m \e[38;5;81m:"tbl"\e[38;5;231m;\e[39m\e[K\r
+\e[14C\e[38;5;176mselect\e[39m \e[38;5;75m\e[1mcount\e[38;5;249m\e[22m(\e[39m*\e[38;5;249m)\e[39m \e[38;5;176mas\e[39m \e[38;5;168mn\e[39m \e[38;5;176mfrom\e[39m \e[38;5;180m:"tbl"\e[38;5;249m;\e[39m\e[K\r
 \e[47C\r
 \e[47C\e[?2004l\r
 \r
@@ -115,7 +115,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;180m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

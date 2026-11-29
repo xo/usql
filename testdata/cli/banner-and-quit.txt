@@ -23,7 +23,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;180m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

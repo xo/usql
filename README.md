@@ -1432,7 +1432,7 @@ sslmode               retry
 syntax_hl             true
 syntax_hl_format      terminal256
 syntax_hl_override_bg true
-syntax_hl_style       monokai
+syntax_hl_style       onedark
 term_graphics
 (not connected)=>
 ```
@@ -1774,7 +1774,7 @@ highlighting are:
 | `syntax_hl`             | `true`                          | `true` or `false`                                | turns highlighting on and off                            |
 | `syntax_hl_format`      | _dependent on terminal support_ | `noop`, `terminal`, `terminal256`, `terminal16m` | the number of colors: none, 16, 256 or 24 bits           |
 | `syntax_hl_override_bg` | `true`                          | `true` or `false`                                | keeps the background of the terminal, and not the style's |
-| `syntax_hl_style`       | `monokai`                       | style name                                       | the [name of a style][styles]                            |
+| `syntax_hl_style`       | `onedark`                       | style name                                       | the [name of a style][styles]                            |
 
 They are set with `\uset`. `\? styles` lists the names of the styles, and
 names the style in use. A terminal with no color, or a `NO_COLOR` variable,
