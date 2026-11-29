@@ -1,8 +1,11 @@
 name: Release
-on: push
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# A release builds the binaries on seven runners, so it runs only for a pushed
+# version tag, and not for each push. The Test workflow tests each push, and
+# cross builds 32 bit arm, which nothing else builds before a tag (D7).
+on:
+  push:
+    tags:
+      - 'v*'
 env:
   APP: usql
   VER: ${{ github.ref_name }}
@@ -10,28 +13,38 @@ env:
 
 jobs:
   build_for_linux:
-    name: Build for Linux
-    runs-on: ubuntu-latest
+    name: Build for Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm, arm64]
+        # amd64 and arm64 build natively, each on a runner of its arch. 32 bit
+        # arm has no runner, so it cross builds on amd64, with the compilers
+        # that build.sh names
+        include:
+          - arch: amd64
+            os: ubuntu-latest
+            packages: ''
+          - arch: arm64
+            os: ubuntu-26.04-arm
+            packages: ''
+          - arch: arm
+            os: ubuntu-latest
+            # build.sh runs the binary under qemu to check its version
+            packages: >-
+              qemu-user
+              gcc-arm-linux-gnueabihf
+              g++-arm-linux-gnueabihf
+              libstdc++6-armhf-cross
+              libc6-dev-armhf-cross
     steps:
       - name: Install build dependencies
         run: |
           sudo apt-get -qq update
           sudo apt-get install -y \
             build-essential \
-            qemu-user \
-            gcc-arm-linux-gnueabihf \
-            g++-arm-linux-gnueabihf \
-            gcc-aarch64-linux-gnu \
-            g++-aarch64-linux-gnu \
-            libstdc++6-armhf-cross \
-            libstdc++6-arm64-cross \
-            libc6-dev-armhf-cross \
-            libc6-dev-arm64-cross \
-            file
+            file \
+            ${{ matrix.packages }}
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Go
@@ -53,15 +66,23 @@ jobs:
           if-no-files-found: error
 
   build_for_macos:
-    name: Build for macOS
-    runs-on: macos-latest
+    name: Build for macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        # each arch builds natively, with the C compiler of its runner
+        include:
+          - arch: amd64
+            os: macos-15-intel
+          - arch: arm64
+            os: macos-latest
     steps:
+      # build.sh packs with gtar and reports with sha256sum, neither of which
+      # macOS ships
       - name: Install build dependencies
         run: |
-          brew install coreutils
+          brew install --quiet coreutils gnu-tar
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Go
@@ -86,16 +107,12 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          brew install coreutils
+          brew install --quiet coreutils gnu-tar
       - name: Download artifacts
         uses: actions/download-artifact@v8
       - name: Build universal
         run: |
-          if [ "$VER" = "master" ]; then
-            VER=0.0.0-dev
-          fi
-
-          export WORKDIR=$PWD/build/darwin/universal/$VER
+          export WORKDIR=$PWD/build/darwin/universal/${VER#v}
           mkdir -p $WORKDIR
 
           gtar -jxvf dist-darwin-amd64/*/*/*.tar.bz2 -C $WORKDIR $APP
@@ -238,10 +255,6 @@ jobs:
           sha256sum ./scan/*
       - name: Submit to VirusTotal
         id: virustotal
-        # Only a release uses the analysis, in its notes. A push to main does
-        # not spend the daily limit of the VirusTotal API, and does not fail
-        # when VirusTotal is down.
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: crazy-max/ghaction-virustotal@v5
         with:
           vt_api_key: ${{ secrets.VIRUSTOTAL_API_KEY }}
@@ -249,7 +262,6 @@ jobs:
           files: |
             ./scan/*
       - name: Build Changelog
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           # Commit subjects in this repository are written as "area: what
           # changed", so grouping by the area gives a changelog that reads by
@@ -282,7 +294,6 @@ jobs:
       - name: Generate Release Notes
         id: generate_release_notes
         uses: softprops/action-gh-release@v3
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: ${{ env.APP }} ${{ env.VER }}
           draft: true
@@ -293,7 +304,6 @@ jobs:
             dist-*/*/*/*.tar.bz2
             dist-*/*/*/*.zip
       - name: Add VirusTotal Info to Release Notes
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           # github api url
           url=https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${{ steps.generate_release_notes.outputs.id }}

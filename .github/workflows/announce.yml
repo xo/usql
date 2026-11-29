@@ -1,43 +1,15 @@
 name: Announce Release
+# The Homebrew and AUR workflows bump the formula and the package on a
+# schedule (D7). This workflow only announces the release.
 on:
   release:
     types: [published]
 env:
+  APP: usql
   VER: ${{ github.ref_name }}
-  AUTHOR_NAME: Kenneth Shaw
-  AUTHOR_EMAIL: kenshaw@gmail.com
-  HOMEBREW_REPO: https://kenshaw:${{ secrets.HOMEBREW_TOKEN }}@github.com/xo/homebrew-xo.git
+  REPO: ${{ github.repository }}
 
-# cribbed from https://github.com/actions/runner/issues/691
 jobs:
-  bump-homebrew-formula:
-    name: Bump Homebrew Formula
-    runs-on: ubuntu-latest
-    steps:
-      - name: Bump Homebrew Formula
-        run: |
-          export WORKDIR=$(mktemp -d /tmp/homebrew-xo.XXXXXX)
-          export REPO_PATH=$WORKDIR/homebrew-xo
-          wget -O $WORKDIR/archive.tar.gz https://github.com/xo/usql/archive/${VER}.tar.gz
-          export SHA256SUM=$(sha256sum $WORKDIR/archive.tar.gz|awk '{print $1}')
-          export CHANGELOG=$(
-            curl \
-              -s \
-              -H 'Accept: application/vnd.github+json' \
-              https://api.github.com/repos/xo/usql/releases/tags/$VER \
-              |jq -r .body \
-              |sed -e 's/\\r//g' -e 's/\[VirusTotal.*//'
-          )
-          git clone $HOMEBREW_REPO $REPO_PATH
-          git -C $REPO_PATH config user.name "$AUTHOR_NAME"
-          git -C $REPO_PATH config user.email "$AUTHOR_EMAIL"
-          sed -i "s%url \".*$%url \"https://github.com/xo/usql/archive/${VER}.tar.gz\"%" $REPO_PATH/Formula/usql.rb
-          sed -i "s/sha256 \".*$/sha256 \"$SHA256SUM\"/" $REPO_PATH/Formula/usql.rb
-          git -C $REPO_PATH add Formula/usql.rb
-          git -C $REPO_PATH commit -m "$(printf %b "Update usql version to ${VER}\n\n${CHANGELOG}")"
-          git -C $REPO_PATH show -C
-          git -C $REPO_PATH push origin master
-
   announce-discord:
     name: Announce Discord
     runs-on: ubuntu-latest
@@ -46,5 +18,5 @@ jobs:
         run: |
           curl \
             -H 'Content-Type: application/json' \
-            -d '{"username": "usql", "content": "> *usql ${{ github.ref_name }}* has been released!\n\nGet it here: https://github.com/xo/usql/releases/${{ github.ref_name }}"}' \
+            -d '{"username": "'$APP'", "content": "> *'$APP' '$VER'* has been released!\n\nGet it here: https://github.com/'$REPO'/releases/'$VER'"}' \
             ${{ secrets.DISCORD_WEBHOOK_URL }}

@@ -6,6 +6,10 @@ name: Test usql
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  GO_VERSION: stable
 jobs:
   # Build and run the tests that need no database, on every platform usql
   # supports. These catch the platform problems, which is where usql breaks
@@ -27,7 +31,7 @@ jobs:
       - name: Install Go
         uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: ${{ env.GO_VERSION }}
       - name: Install packages
         if: runner.os == 'Linux'
         run: |
@@ -105,6 +109,33 @@ jobs:
         shell: bash
         run: go test ./metacmd/charts/...
 
+  # Cross build 32 bit arm, as a release does. The Release workflow runs only
+  # for a version tag (D7), and no runner is 32 bit, so this job is what finds
+  # a dependency that does not compile there before a tag does. dbmeta's dump
+  # package was one, from dbmeta v0.39.0 to v0.46.5.
+  build_arm:
+    name: Build for 32 bit arm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Install packages
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y \
+            build-essential \
+            gcc-arm-linux-gnueabihf \
+            g++-arm-linux-gnueabihf \
+            libstdc++6-armhf-cross \
+            libc6-dev-armhf-cross
+      # -b compiles and keeps nothing, so qemu does not run the binary
+      - name: Build
+        run: ./build.sh -a arm -b
+
   # Record terminal sessions against a real pseudo-terminal. usql turns off
   # its prompt, line editor and colour when it does not own a terminal, so
   # nothing else covers them. Windows has no pseudo-terminal device file, so
@@ -124,7 +155,7 @@ jobs:
       - name: Install Go
         uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: ${{ env.GO_VERSION }}
       - name: Record and compare
         run: go test -v -tags "sqlite3 no_drivers" -run TestCLI .
 
@@ -145,7 +176,7 @@ jobs:
       - name: Install Go
         uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: ${{ env.GO_VERSION }}
       - name: Install packages
         run: |
           sudo apt-get -qq update
