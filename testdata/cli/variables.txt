@@ -42,6 +42,26 @@ recv:
 \e[18C\e[?2004l\r
 \r
 \n
+DBNAME = ':memory:'\r
+\n
+HOST = ''\r
+\n
+LAST_ERROR_MESSAGE = ''\r
+\n
+LAST_ERROR_SQLSTATE = '00000'\r
+\n
+PORT = ''\r
+\n
+SERVER_VERSION_NAME = 'VERSION'\r
+\n
+USER = ''\r
+\n
+VERSION = 'usql VERSION'\r
+\n
+VERSION_NAME = '0.0.0-dev'\r
+\n
+VERSION_NUM = '0'\r
+\n
 n = '42'\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
@@ -96,7 +116,31 @@ recv:
 \e[18C\e[?2004l\r
 \r
 \n
+DBNAME = ':memory:'\r
+\n
+ERROR = 'false'\r
+\n
+HOST = ''\r
+\n
+LAST_ERROR_MESSAGE = ''\r
+\n
+LAST_ERROR_SQLSTATE = '00000'\r
+\n
+PORT = ''\r
+\n
 ROW_COUNT = '1'\r
+\n
+SERVER_VERSION_NAME = 'VERSION'\r
+\n
+SQLSTATE = '00000'\r
+\n
+USER = ''\r
+\n
+VERSION = 'usql VERSION'\r
+\n
+VERSION_NAME = '0.0.0-dev'\r
+\n
+VERSION_NUM = '0'\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 

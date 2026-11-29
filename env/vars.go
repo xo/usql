@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,7 +99,7 @@ func NewDefaultVars() *Variables {
 		locale = s
 	}
 	return &Variables{
-		vars: make(map[string]string),
+		vars: startVars(),
 		uset: map[string]string{
 			// usql related logic
 			"show_host_information": "true",
@@ -106,6 +107,7 @@ func NewDefaultVars() *Variables {
 			"editor":                editorCmd,
 			"quiet":                 "off",
 			"on_error_stop":         "off",
+			"echo":                  "none",
 			"echo_hidden":           "off",
 			"fetch_count":           "0",
 			// prompts
@@ -282,6 +284,12 @@ func (v *Variables) SetSetting(name, value string) error {
 				return err
 			}
 		}
+	case "echo":
+		// psql's ECHO, whose value psql reads in any case
+		value = strings.ToLower(value)
+		if !slices.Contains(echoValues, value) {
+			return fmt.Errorf(text.FormatFieldInvalidValue, value, name, strings.Join(echoValues, ", "))
+		}
 	case "echo_hidden":
 		if value == "" {
 			value = "on"
@@ -327,6 +335,41 @@ func (v *Variables) SetSetting(name, value string) error {
 	}
 	v.uset[name] = value
 	return nil
+}
+
+// echoValues are the values of the setting echo, as psql's ECHO takes them.
+var echoValues = []string{"none", "errors", "queries", "all"}
+
+// startVars returns the variables that usql sets when it starts, as psql
+// does: the version of usql, and the last error, which is none yet.
+func startVars() map[string]string {
+	return map[string]string{
+		"VERSION":             fmt.Sprintf("%s %s on %s/%s, compiled by %s", text.CommandName, text.CommandVersion, runtime.GOOS, runtime.GOARCH, runtime.Version()),
+		"VERSION_NAME":        text.CommandVersion,
+		"VERSION_NUM":         strconv.Itoa(versionNum(text.CommandVersion)),
+		"LAST_ERROR_MESSAGE":  "",
+		"LAST_ERROR_SQLSTATE": "00000",
+	}
+}
+
+// versionNum returns a version such as 0.21.3 as a number, as psql's
+// VERSION_NUM gives 9.6.2 as 90602: the major version times 10000, plus the
+// minor version times 100, plus the patch. Text after a '-' or a '+', as in
+// 0.0.0-dev, is left out, and a part that is not a number counts as 0.
+func versionNum(version string) int {
+	version = strings.TrimPrefix(version, "v")
+	if i := strings.IndexAny(version, "-+"); i != -1 {
+		version = version[:i]
+	}
+	n := 0
+	parts := strings.SplitN(version, ".", 3)
+	for i, mul := range []int{10000, 100, 1} {
+		if i < len(parts) {
+			v, _ := strconv.Atoi(parts[i])
+			n += v * mul
+		}
+	}
+	return n
 }
 
 // syntaxFormats are the values of syntax_hl_format. They are the names of the

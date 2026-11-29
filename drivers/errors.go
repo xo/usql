@@ -93,6 +93,50 @@ func ErrVerbose(err error, query string) string {
 	return err.Error()
 }
 
+// SQLState returns the SQLSTATE of err, the code of five characters that the
+// SQL standard gives an error, as psql's variable SQLSTATE holds it. The
+// SQLState hook of the driver wins, then an error in the chain that has a
+// SQLState method. It returns "" when the driver gives no SQLSTATE.
+func SQLState(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		if d, ok := drivers[e.Driver]; ok && d.SQLState != nil {
+			if s := d.SQLState(e.Err); s != "" {
+				return s
+			}
+		}
+	}
+	var s interface{ SQLState() string }
+	if errors.As(err, &s) {
+		return s.SQLState()
+	}
+	return ""
+}
+
+// Message returns the message of err without the name of the driver and
+// without the code of the error, as psql's variable LAST_ERROR_MESSAGE holds
+// it. The Err hook of the driver gives the message of an error of the
+// driver.
+func Message(err error) string {
+	var e *Error
+	if !errors.As(err, &e) {
+		return err.Error()
+	}
+	d, ok := drivers[e.Driver]
+	if !ok {
+		return chop(e.Err.Error(), e.Driver)
+	}
+	n := e.Driver
+	if d.Name != "" {
+		n = d.Name
+	}
+	msg := e.Err.Error()
+	if d.Err != nil {
+		_, msg = d.Err(e.Err)
+	}
+	return chop(msg, n)
+}
+
 // Verbose writes an error in psql's verbose layout, for \errverbose, so that
 // every database shows its errors the same way: "ERROR:  CODE: MESSAGE" on the
 // first line, then each field with a value as an upper case name, a colon, two

@@ -67,7 +67,11 @@ func runMain(m *testing.M) (int, error) {
 var scrubbers = []capture.Scrubber{
 	// The banner carries the version of usql itself.
 	{Match: regexp.MustCompile(`usql, the universal command-line interface for SQL databases, version [^\r\n]+`), With: `usql, the universal command-line interface for SQL databases, version VERSION`},
+	// The variable VERSION carries it too, with the version of Go.
+	{Match: regexp.MustCompile(`VERSION = 'usql \d+\.\d+\.\d+[^'\r\n]*'`), With: `VERSION = 'usql VERSION'`},
 	{Match: regexp.MustCompile(`usql \d+\.\d+\.\d+[^\r\n]*`), With: `usql VERSION`},
+	// The variable SERVER_VERSION_NAME carries the SQLite version.
+	{Match: regexp.MustCompile(`SERVER_VERSION_NAME = '[^'\r\n]*'`), With: `SERVER_VERSION_NAME = 'VERSION'`},
 	// The connection banner carries the SQLite version.
 	{Match: regexp.MustCompile(`\([^)\r\n]*\d+\.\d+\.\d+[^)\r\n]*\)`), With: `(VERSION)`},
 	// Query timings.

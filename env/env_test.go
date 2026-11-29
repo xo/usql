@@ -159,6 +159,39 @@ func TestGetshell(t *testing.T) {
 	}
 }
 
+// TestShellResult checks that \! and a backtick set SHELL_ERROR and
+// SHELL_EXIT_CODE, as psql sets them: the exit status of the command, or 128
+// plus the signal that ended it.
+func TestShellResult(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the commands are for sh")
+	}
+	t.Setenv("USQL_SHELL", "sh")
+	check := func(cmd, wantErr, wantCode string) {
+		t.Helper()
+		if got, _ := Vars().Get("SHELL_ERROR"); got != wantErr {
+			t.Errorf("%s: SHELL_ERROR = %q, want %q", cmd, got, wantErr)
+		}
+		if got, _ := Vars().Get("SHELL_EXIT_CODE"); got != wantCode {
+			t.Errorf("%s: SHELL_EXIT_CODE = %q, want %q", cmd, got, wantCode)
+		}
+	}
+	for _, test := range []struct {
+		cmd, wantErr, wantCode string
+	}{
+		{"exit 3", "true", "3"},
+		{"true", "false", "0"},
+		{"kill -KILL $$", "true", "137"},
+	} {
+		_, _ = Exec(test.cmd)
+		check("`"+test.cmd+"`", test.wantErr, test.wantCode)
+		if err := Shell(test.cmd); err != nil {
+			t.Fatal(err)
+		}
+		check(`\! `+test.cmd, test.wantErr, test.wantCode)
+	}
+}
+
 // unsetenv removes a variable of the environment for the rest of the test.
 func unsetenv(t *testing.T, name string) {
 	t.Helper()

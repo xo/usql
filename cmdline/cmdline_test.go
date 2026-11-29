@@ -52,6 +52,9 @@ func TestOptions(t *testing.T) {
 	}{
 		{"command", "c", "string", "COMMAND"},
 		{"no-align", "A", "bool", ""},
+		{"echo-all", "a", "bool", ""},
+		{"echo-errors", "b", "bool", ""},
+		{"echo-queries", "e", "bool", ""},
 		{"field-separator", "F", "string", "STRING"},
 		{"dump", "D", "bool", ""},
 		{"config", "", "string", "FILE"},
@@ -105,6 +108,9 @@ func TestFlagsSetSettings(t *testing.T) {
 		{"csv", "", []string{"print.format=csv"}},
 		{"pset", "border=2", []string{"print.border=2"}},
 		{"quiet", "", []string{"usql.quiet=on"}},
+		{"echo-all", "", []string{"usql.echo=all"}},
+		{"echo-errors", "", []string{"usql.echo=errors"}},
+		{"echo-queries", "", []string{"usql.echo=queries"}},
 		{"set", "A=1", []string{"vars.A=1"}},
 		{"option", "charts.path=x", []string{".charts.path=x"}},
 	} {

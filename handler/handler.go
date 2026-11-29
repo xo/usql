@@ -63,6 +63,15 @@ type Handler struct {
 	// src is the input of the handler: the line editor at a terminal, a
 	// script, a pipe, or an included file.
 	src *feed.Source
+	// input is the source that New made. src is another source while the
+	// text of -c or of an alias runs.
+	input *feed.Source
+	// stdin is set when input reads the line editor, which reads the
+	// standard input, and not a file or the text of -c.
+	stdin bool
+	// outer is the handler that runs the file of this handler, as \i, -f and
+	// init.sql run it, or nil. It reads the answers to \prompt.
+	outer *Handler
 	// hl draws the input in color, and is nil unless the handler is interactive
 	hl *highlight.Highlighter
 	// iactive is set when src is the line editor at a terminal.
@@ -152,6 +161,7 @@ type Handler struct {
 func New(l *rline.Prompt, r feed.LineReader, user *user.User, wd string, charts billy.Filesystem, nopw bool) (*Handler, error) {
 	h := &Handler{
 		l:       l,
+		stdin:   r == feed.LineReader(l),
 		iactive: l.Interactive() && r == feed.LineReader(l),
 		user:    user,
 		wd:      wd,
@@ -172,11 +182,23 @@ func New(l *rline.Prompt, r feed.LineReader, user *user.User, wd string, charts 
 	if h.src, err = feed.NewSource(r, drivers.Language(nil), prompt); err != nil {
 		return nil, err
 	}
+	h.input = h.src
 	// at a terminal, help, quit and exit typed alone need no ';'
 	if h.iactive {
 		h.src.SetAlone(isHelpQuitExit)
+	} else {
+		h.src.SetEcho(h.echoLine)
 	}
 	return h, nil
+}
+
+// echoLine writes a line of input that is not typed at a terminal, when the
+// setting echo is all, as psql's ECHO all does. It goes to the standard
+// output, and not to the output of \o.
+func (h *Handler) echoLine(line string) {
+	if env.Setting("echo") == "all" {
+		fmt.Fprintln(h.l, line)
+	}
 }
 
 // setLanguage sets the grammar of the dialect of the connection on the source of
@@ -423,6 +445,11 @@ func (h *Handler) send(stdout, stderr io.Writer, opt metacmd.Option) (bool, erro
 	// the error goes after the output, not into the middle of it
 	h.endPage()
 	fmt.Fprintln(stderr, "error:", err)
+	// the statement that failed follows its error, as psql's ECHO errors
+	// writes it
+	if env.Setting("echo") == "errors" {
+		fmt.Fprintln(stderr, "STATEMENT:  "+h.lastExec)
+	}
 	err = WrapErr(h.lastExec, err)
 	if env.Setting("on_error_stop") == "on" {
 		if h.iactive {
@@ -508,11 +535,48 @@ func (h *Handler) apply(stdout, stderr io.Writer, it feed.Item) (metacmd.Option,
 	return opt, false, nil
 }
 
-// Execute executes a query against the connected database.
+// Execute executes a query against the connected database. When the setting
+// echo is queries, it writes the query first, as psql's ECHO queries does.
+// After the query, it sets ERROR, SQLSTATE, and for an error
+// LAST_ERROR_MESSAGE and LAST_ERROR_SQLSTATE, as psql does.
 func (h *Handler) Execute(ctx context.Context, w io.Writer, opt metacmd.Option, sqlstr string, bind ...interface{}) error {
 	if h.db == nil {
 		return text.ErrNotConnected
 	}
+	if env.Setting("echo") == "queries" {
+		// \watch writes to the terminal and not to the pager, which would
+		// show the query only when \watch ends
+		out := h.Stdout()
+		if opt.Exec == metacmd.ExecWatch {
+			out = h.l
+		}
+		fmt.Fprintln(out, sqlstr)
+	}
+	err := h.execute(ctx, w, opt, sqlstr, bind...)
+	setResultVars(err)
+	return err
+}
+
+// setResultVars sets the variables of the result of a query, as psql sets
+// them after each query. A query that fails sets ERROR to true, SQLSTATE and
+// LAST_ERROR_SQLSTATE to the SQLSTATE of the error, or to nothing when the
+// driver gives none, and LAST_ERROR_MESSAGE to the message of the error.
+func setResultVars(err error) {
+	v := env.Vars()
+	if err == nil {
+		_ = v.Set("ERROR", "false")
+		_ = v.Set("SQLSTATE", "00000")
+		return
+	}
+	code := drivers.SQLState(err)
+	_ = v.Set("ERROR", "true")
+	_ = v.Set("SQLSTATE", code)
+	_ = v.Set("LAST_ERROR_SQLSTATE", code)
+	_ = v.Set("LAST_ERROR_MESSAGE", drivers.Message(err))
+}
+
+// execute executes a query against the connected database, for Execute.
+func (h *Handler) execute(ctx context.Context, w io.Writer, opt metacmd.Option, sqlstr string, bind ...interface{}) error {
 	// no statement reaches a database whose forward is lost
 	if err := h.forwardLost(); err != nil {
 		return err
@@ -661,7 +725,7 @@ func (h *Handler) RunCommand(text string) error {
 	single := h.singleLineMode
 	h.singleLineMode = true
 	defer func() { h.singleLineMode = single }()
-	return h.runText(text)
+	return h.runText(text, true)
 }
 
 // maxAliasDepth is the number of aliases that can run one inside the other.
@@ -684,18 +748,23 @@ func (h *Handler) runAlias(stderr io.Writer, body string, it feed.Item) error {
 	}
 	h.aliasDepth++
 	defer func() { h.aliasDepth-- }()
-	return h.runText(body)
+	return h.runText(body, false)
 }
 
 // runText runs s as its own input, which has \if blocks of its own, as a
-// file has. It returns the error of the last entry that failed.
-func (h *Handler) runText(s string) error {
+// file has. It returns the error of the last entry that failed. When echo is
+// set, the lines of s are echoed as the lines of a file are, as psql echoes
+// the text of -c.
+func (h *Handler) runText(s string, echo bool) error {
 	src, cond := h.src, h.cond
 	defer func() { h.src, h.cond = src, cond }()
 	h.cond = nil
 	var err error
 	if h.src, err = feed.NewSource(feed.NewLines(strings.NewReader(s)), drivers.Language(h.u), nil); err != nil {
 		return err
+	}
+	if echo {
+		h.src.SetEcho(h.echoLine)
 	}
 	_, err = h.loop()
 	return err
@@ -1197,6 +1266,7 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 				h.l.SetCompleter(c)
 			}
 			h.readDatabase(ctx)
+			h.setConnVars(ctx)
 			return h.Version(ctx)
 		}
 	}
@@ -1327,7 +1397,60 @@ func (h *Handler) drop() error {
 		_ = h.fwd.Close()
 	}
 	h.db, h.conn, h.fwd, h.meta, h.database = nil, nil, nil, nil, sql.Null[string]{}
+	for _, name := range connVars {
+		_ = env.Vars().Unset(name)
+	}
 	return err
+}
+
+// connVars are the variables of the connection, which psql sets when it
+// connects, and unsets when it disconnects.
+var connVars = []string{"DBNAME", "HOST", "PORT", "USER", "SERVER_VERSION_NAME"}
+
+// setConnVars sets the variables of the connection, as psql sets them after
+// it connects. DBNAME, HOST, PORT and USER come from the URL, as dburl reads
+// it, so a field that the URL does not give is empty. For a forward, HOST and
+// PORT come from the URL that the forward resolved, as the prompt shows them.
+// SERVER_VERSION_NAME is the version that dbmeta reads, and is not set for a
+// database that dbmeta has no model for, or whose version it cannot read.
+func (h *Handler) setConnVars(ctx context.Context) {
+	_, _, dbname, user := urlFields(h.u)
+	host, port, _, _ := urlFields(h.host())
+	v := env.Vars()
+	_ = v.Set("DBNAME", dbname)
+	_ = v.Set("HOST", host)
+	_ = v.Set("PORT", port)
+	_ = v.Set("USER", user)
+	if _, ok := dbmeta.Dialect(h.u.Dialect).Info(); !ok {
+		return
+	}
+	m, err := h.metadata(ctx)
+	if err != nil {
+		return
+	}
+	if ver := m.Version().Main(); !ver.Unknown && len(ver.Parts) != 0 {
+		_ = v.Set("SERVER_VERSION_NAME", ver.String())
+	}
+}
+
+// urlFields returns the host, the port, the database and the user of u, as
+// dburl reads them. The path of an opaque URL, such as sq:file.db, is the
+// database.
+func urlFields(u *dburl.URL) (string, string, string, string) {
+	var user string
+	if u.User != nil {
+		user = u.User.Username()
+	}
+	if u.Opaque != "" {
+		return "", "", u.Opaque, user
+	}
+	// Normalize joins the driver, the host, the port, the database and the
+	// user with the separator, and no field of a URL holds a NUL
+	f := strings.Split(u.Normalize("\x00", "", 0), "\x00")
+	if len(f) != 5 {
+		return "", "", "", user
+	}
+	return f[1], f[2], f[3], user
 }
 
 // forward starts the forward for u. At a terminal, kubectl and the other
@@ -1387,10 +1510,8 @@ func (h *Handler) ReadVar(typ, prompt string) (string, error) {
 			prompt = text.EnterPassword
 		}
 		v, err = h.l.Password(prompt)
-	} else if h.iactive {
-		v, err = h.readUnrecorded(prompt)
 	} else {
-		v, err = h.src.ReadLine(prompt)
+		v, err = h.readAnswer(prompt)
 	}
 	switch typ {
 	case "int":
@@ -1413,6 +1534,25 @@ func (h *Handler) ReadVar(typ, prompt string) (string, error) {
 		return "", fmt.Errorf(text.InvalidValue, typ, v, errstr)
 	}
 	return v, nil
+}
+
+// readAnswer reads the answer to \prompt. A file of \i, -f or init.sql does
+// not hold the answers to its \prompt. The handler that runs the file reads
+// them, as psql reads them from the terminal, or from the standard input with
+// -f. A pipe holds the answer on its next line. Otherwise, the line editor
+// reads the answer from the terminal or from the standard input.
+func (h *Handler) readAnswer(prompt string) (string, error) {
+	switch {
+	case h.outer != nil:
+		return h.outer.readAnswer(prompt)
+	case h.stdin && !h.iactive:
+		// the input that New was given, and not the text of -c or of an
+		// alias that runs now
+		return h.input.ReadLine(prompt)
+	}
+	// the answer is not an entry, so it is always finished, and it stays
+	// out of the history
+	return h.readUnrecorded(prompt)
 }
 
 // ChangePassword changes a password for the user.
@@ -2341,6 +2481,8 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	}
 	p.db, p.conn, p.tx, p.u, p.meta = h.db, h.conn, h.tx, h.u, h.meta
 	p.fwd, p.fwdURL, p.fwdDSN = h.fwd, h.fwdURL, h.fwdDSN
+	// h reads the answers to \prompt in the file
+	p.outer = h
 	p.restrictKey, p.timing = h.restrictKey, h.timing
 	// the file writes to the output of \o, and a \o in the file stays after
 	// it, as in psql

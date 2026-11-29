@@ -197,11 +197,68 @@ func buildConfigDir(configName string) (string, string) {
 	return filepath.Join(dir, configName), filepath.Join(configDir, "usql", configName)
 }
 
-// varNames are the variables that usql sets.
+// varNames are the variables that usql sets, as psql sets them. The user can
+// change or unset each of them, as in psql.
 var varNames = []Entry{
+	{
+		`DBNAME`,
+		`name of the database of the connection, set at each connection`,
+	},
+	{
+		`ERROR`,
+		`true if the last query failed, false if it succeeded`,
+	},
+	{
+		`HOST`,
+		`host of the database server of the connection, set at each connection`,
+	},
+	{
+		`LAST_ERROR_MESSAGE`,
+		`message of the error of the last query that failed, or empty if none failed`,
+	},
+	{
+		`LAST_ERROR_SQLSTATE`,
+		`SQLSTATE of the error of the last query that failed, empty if the driver gives none, or 00000 if none failed`,
+	},
+	{
+		`PORT`,
+		`port of the database server of the connection, set at each connection`,
+	},
 	{
 		`ROW_COUNT`,
 		`number of rows returned or affected by the last query, or 0 if it failed`,
+	},
+	{
+		`SERVER_VERSION_NAME`,
+		`version of the database server, such as 16.2, set at each connection`,
+	},
+	{
+		`SHELL_ERROR`,
+		"true if the last command of \\! or of a backtick failed, false if it succeeded",
+	},
+	{
+		`SHELL_EXIT_CODE`,
+		"exit status of the last command of \\! or of a backtick, 128 plus the signal that ended it, or -1 if it did not start",
+	},
+	{
+		`SQLSTATE`,
+		`SQLSTATE of the error of the last query, empty if the driver gives none, or 00000 if it succeeded`,
+	},
+	{
+		`USER`,
+		`user of the connection, set at each connection`,
+	},
+	{
+		`VERSION`,
+		`version of ` + text.CommandName + `, with the system and the version of Go that built it`,
+	},
+	{
+		`VERSION_NAME`,
+		`version of ` + text.CommandName + `, such as 0.21.3`,
+	},
+	{
+		`VERSION_NUM`,
+		`version of ` + text.CommandName + ` as a number, such as 2103 for 0.21.3`,
 	},
 }
 
@@ -215,6 +272,10 @@ var chartNames = []Entry{
 
 // settingNames are the settings of the application, which \uset sets.
 var settingNames = []Entry{
+	{
+		`echo`,
+		`what to echo, as psql's ECHO: none, errors (a query that fails, to standard error), queries (each query sent to the database) or all (each line of a script) (default none)`,
+	},
 	{
 		`echo_hidden`,
 		`if set, display internal queries executed by backslash commands; if set to "noexec", shows queries without execution`,

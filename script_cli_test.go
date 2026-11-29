@@ -256,6 +256,78 @@ func TestMissingFileCLI(t *testing.T) {
 	}
 }
 
+// TestEchoCLI runs a script with -a, -b and -e, which set psql's ECHO, and
+// checks what each prints, as psql 18 prints it. -a writes each line of the
+// script before it runs, -e writes each query before it runs, and -b writes
+// the query that failed to standard error, after its error.
+func TestEchoCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "echo.sql")
+	if err := os.WriteFile(script, []byte("select 1 as a;\n\\echo done\nselect nope;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		result = " a \n---\n 1\n(1 row)\n\n"
+		failed = "error: sqlite3: 1: no such column: nope\n"
+	)
+	for _, test := range []struct {
+		name           string
+		args           []string
+		stdout, stderr string
+	}{
+		{"none", []string{"-f", script}, result + "done\n", failed},
+		{"-a", []string{"-a", "-f", script}, "select 1 as a;\n" + result + "\\echo done\ndone\nselect nope;\n", failed},
+		{"-e", []string{"-e", "-f", script}, "select 1 as a;\n" + result + "done\nselect nope;\n", failed},
+		{"-b", []string{"-b", "-f", script}, result + "done\n", failed + "STATEMENT:  select nope;\n"},
+		{"-a with -c", []string{"-a", "-c", `select 1 as a; \echo done`}, "select 1 as a; \\echo done\n" + result + "done\n", ""},
+		{"-e with -c", []string{"-e", "-c", "select 1 as a"}, "select 1 as a\n" + result, ""},
+		{"\\uset echo", []string{"-c", `\uset echo queries`, "-c", "select 1 as a"}, "echo is queries\nselect 1 as a\n" + result, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stdout, stderr, _ := runUsql(t, dir, nil, append(append([]string{"-X"}, test.args...), "sq::memory:")...)
+			if stdout != test.stdout {
+				t.Errorf("stdout = %q, want %q", stdout, test.stdout)
+			}
+			if stderr != test.stderr {
+				t.Errorf("stderr = %q, want %q", stderr, test.stderr)
+			}
+		})
+	}
+}
+
+// TestPromptFileCLI runs \prompt in a file of -f, and in a file that the file
+// of -f includes with \i. The answer comes from the standard input, as psql
+// reads it with -f, and not from the next line of the file.
+func TestPromptFileCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	dir := t.TempDir()
+	inner := filepath.Join(dir, "inner.sql")
+	outer := filepath.Join(dir, "outer.sql")
+	for name, content := range map[string]string{
+		inner: "\\prompt b 'B: '\n\\echo b is :b\n",
+		outer: "\\prompt a 'A: '\n\\echo a is :a\n\\i " + inner + "\n",
+	} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(usqlPath, "-X", "-f", outer, "sq::memory:")
+	cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + filepath.Join(dir, "xdg")}
+	cmd.Dir, cmd.Stdin = dir, strings.NewReader("one\ntwo\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if want := "a is one\nb is two\n"; string(out) != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
 // TestPasswordAtEndOfInputCLI fails -W when the input ends before a
 // password, and does not exit with the status 0.
 func TestPasswordAtEndOfInputCLI(t *testing.T) {

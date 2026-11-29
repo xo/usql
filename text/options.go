@@ -50,9 +50,12 @@ commands) from within %s, or see https://github.com/xo/usql.`
 	OptionHelpVariables     = `list variables and settings, then exit`
 
 	// Input and output options.
-	OptionEchoHidden = `display queries that internal commands generate`
-	OptionOutput     = `send query results to file`
-	OptionQuiet      = `run quietly (no messages, only query output)`
+	OptionEchoAll     = `echo all input from script`
+	OptionEchoErrors  = `echo failed commands`
+	OptionEchoQueries = `echo commands sent to server`
+	OptionEchoHidden  = `display queries that internal commands generate`
+	OptionOutput      = `send query results to file`
+	OptionQuiet       = `run quietly (no messages, only query output)`
 
 	// Output format options.
 	OptionNoAlign             = `unaligned table output mode`

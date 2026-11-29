@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 
@@ -265,9 +266,12 @@ func Getshell() (string, string) {
 
 // Shell runs s as a shell. When s is empty the user's shell or COMSPEC is
 // used. See Getshell.
+//
+// It sets SHELL_ERROR and SHELL_EXIT_CODE, as psql sets them after \!.
 func Shell(s string) error {
 	shell, param := Getshell()
 	if shell == "" {
+		setShellResult(text.ErrNoShellAvailable)
 		return text.ErrNoShellAvailable
 	}
 	s = strings.TrimSpace(s)
@@ -278,8 +282,37 @@ func Shell(s string) error {
 	// drop to shell
 	cmd := exec.Command(shell, params...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = os.Stdin, os.Stdout, os.Stderr, vars.Environ()
-	_ = cmd.Run()
+	setShellResult(cmd.Run())
 	return nil
+}
+
+// setShellResult sets SHELL_ERROR and SHELL_EXIT_CODE from err, the error of
+// a shell command that ran, as psql sets them. SHELL_ERROR is true when the
+// command failed. SHELL_EXIT_CODE is the exit status of the command, 128 plus
+// the number of the signal that ended it, or -1 when it could not start.
+func setShellResult(err error) {
+	code := exitCode(err)
+	vars.vars["SHELL_ERROR"] = strconv.FormatBool(code != 0)
+	vars.vars["SHELL_EXIT_CODE"] = strconv.Itoa(code)
+}
+
+// exitCode returns the exit status of a command whose run returned err, as
+// psql reports it in SHELL_EXIT_CODE.
+func exitCode(err error) int {
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return 0
+	case !errors.As(err, &ee):
+		return -1
+	}
+	if ws, ok := ee.Sys().(interface {
+		Signaled() bool
+		Signal() syscall.Signal
+	}); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	return ee.ExitCode()
 }
 
 // Pipe starts a command and returns its input for writing.
@@ -302,6 +335,9 @@ func Pipe(stdout, stderr io.Writer, c string) (io.WriteCloser, *exec.Cmd, error)
 //
 // When USQL_SHELL, SHELL or COMSPEC is not defined, then "sh" / "cmd.exe" will be used
 // instead, assuming it is found on the system's PATH.
+//
+// It sets SHELL_ERROR and SHELL_EXIT_CODE, as psql sets them after a
+// backtick.
 func Exec(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -309,11 +345,13 @@ func Exec(s string) (string, error) {
 	}
 	shell, param := Getshell()
 	if shell == "" {
+		setShellResult(text.ErrNoShellAvailable)
 		return "", text.ErrNoShellAvailable
 	}
 	cmd := exec.Command(shell, param, s)
 	cmd.Env = vars.Environ()
 	buf, err := cmd.CombinedOutput()
+	setShellResult(err)
 	if err != nil {
 		return "", err
 	}

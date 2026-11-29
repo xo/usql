@@ -55,6 +55,16 @@ type Source struct {
 	// fed at once as a statement with no ';', as psql reads help, quit and
 	// exit typed alone. It is nil unless SetAlone set it.
 	alone func(line string) bool
+	// echo gets each line that Next reads, as psql's ECHO all writes each
+	// line of a script. It is nil unless SetEcho set it.
+	echo func(line string)
+}
+
+// SetEcho sets the function that gets each line that Next reads, before the
+// items of the line run. The rows of a COPY ... FROM STDIN and the lines that
+// ReadLine reads do not go to it.
+func (s *Source) SetEcho(echo func(line string)) {
+	s.echo = echo
 }
 
 // SetAlone sets the test for a line that is fed at once when nothing else
@@ -215,6 +225,9 @@ func (s *Source) read() (string, error) {
 	s.line += strings.Count(line, "\n") + 1
 	if !utf8.ValidString(line) {
 		return "", fmt.Errorf("line %d: %w", s.line, ErrInvalidUTF8)
+	}
+	if s.echo != nil {
+		s.echo(line)
 	}
 	s.more.WriteString(line)
 	s.more.WriteByte('\n')

@@ -60,6 +60,11 @@ type Driver struct {
 	// statement that failed, for the position of the error in it. It returns
 	// "" for an error that is not the driver's own.
 	ErrVerbose func(err error, query string) string
+	// SQLState returns the SQLSTATE of an error of the driver, the code of
+	// five characters that the SQL standard gives an error. It returns ""
+	// when the error has none. A driver whose error has a SQLState method,
+	// as the errors of pgx and lib/pq have, needs no hook.
+	SQLState func(error) string
 	// Describe returns the columns of the result of query without running
 	// it, by the numbers of their types, for \gdesc. conn is the connection
 	// of the session.

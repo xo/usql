@@ -28,6 +28,8 @@ recv:
 \e[19C\e[?2004l\r
 \r
 \n
+echo                  none\r
+\n
 echo_hidden           off\r
 \n
 editor                ""\r

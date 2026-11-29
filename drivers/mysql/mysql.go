@@ -42,6 +42,13 @@ func Driver() drivers.Driver {
 			}
 			return drivers.Verbose(code, e.Message, [2]string{"DETAIL", "error " + strconv.Itoa(int(e.Number))})
 		},
+		SQLState: func(err error) string {
+			var e *mysql.MySQLError
+			if !errors.As(err, &e) || e.SQLState == [5]byte{} {
+				return ""
+			}
+			return string(e.SQLState[:])
+		},
 		IsPasswordErr: func(err error) bool {
 			if e, ok := err.(*mysql.MySQLError); ok {
 				return e.Number == 1045

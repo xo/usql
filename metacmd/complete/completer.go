@@ -496,6 +496,9 @@ func (c completer) complete(previousWords []string, text []rune) [][]rune {
 	if TailMatches(MATCH_CASE, previousWords, `\uset`, `syntax_hl_style`) {
 		return CompleteFromList(text, styles.Names()...)
 	}
+	if TailMatches(MATCH_CASE, previousWords, `\uset`, `echo`) {
+		return CompleteFromList(text, "none", "errors", "queries", "all")
+	}
 	if TailMatches(MATCH_CASE, previousWords, `\uset`, `echo_hidden`) {
 		return CompleteFromList(text, "on", "off", "noexec")
 	}

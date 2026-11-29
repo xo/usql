@@ -106,7 +106,14 @@ func Flags(a Actions) *ox.FlagSet {
 			ox.Valid("", text.OptionValueHelp, "commands", "variables"),
 			ox.HelpValue("commands", text.OptionHelpCommands, a.HelpCommands),
 			ox.HelpValue("variables", text.OptionHelpVariables, a.HelpVariables)).
-		// input and output options
+		// input and output options. -a, -b and -e set psql's ECHO, which is
+		// the setting echo of usql.
+		Var("echo-all", text.OptionEchoAll,
+			ox.HookT, ox.NoArg(true, ""), ox.Default(fixed(a, env.SectionUsql, "echo=all")), ox.Short("a"), ox.Section(SectionInputOutput)).
+		Var("echo-errors", text.OptionEchoErrors,
+			ox.HookT, ox.NoArg(true, ""), ox.Default(fixed(a, env.SectionUsql, "echo=errors")), ox.Short("b"), ox.Section(SectionInputOutput)).
+		Var("echo-queries", text.OptionEchoQueries,
+			ox.HookT, ox.NoArg(true, ""), ox.Default(fixed(a, env.SectionUsql, "echo=queries")), ox.Short("e"), ox.Section(SectionInputOutput)).
 		Var("echo-hidden", text.OptionEchoHidden,
 			ox.HookT, ox.NoArg(true, ""), ox.Default(fixed(a, env.SectionUsql, "echo_hidden=on")), ox.Short("E"), ox.Section(SectionInputOutput)).
 		String("output", text.OptionOutput,
