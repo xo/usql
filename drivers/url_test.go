@@ -80,3 +80,26 @@ func TestURLPathMustExist(t *testing.T) {
 		}
 	}
 }
+
+// TestURLDriverParamsString checks that the URL of the parameters of a file
+// scheme names the file, so that \conninfo shows it, and that the URL of the
+// parameters of any other scheme holds none of them, as they can hold a
+// password.
+func TestURLDriverParamsString(t *testing.T) {
+	for _, test := range []struct {
+		params []string
+		want   string
+	}{
+		{[]string{"sqlite3", "books.db"}, "sqlite3:books.db"},
+		{[]string{"sq", "books.db"}, "sq:books.db"},
+		{[]string{"postgres", "host=localhost", "password=secret"}, ""},
+	} {
+		u, err := URL(test.params...)
+		if err != nil {
+			t.Fatalf("URL(%q): %v", test.params, err)
+		}
+		if s := u.URL.String(); s != test.want {
+			t.Errorf("URL(%q).URL = %q, want %q", test.params, s, test.want)
+		}
+	}
+}

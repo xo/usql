@@ -175,7 +175,7 @@ func Run(ctx context.Context, args *Args) error {
 			// runs, and usql goes on. The file fails only when on_error_stop
 			// stops it, or when it cannot be read.
 			switch err = h.Include(name, false); {
-			case err == nil, err == text.ErrNoSuchFileOrDirectory:
+			case err == nil, errors.Is(err, text.ErrNoSuchFileOrDirectory):
 			default:
 				return err
 			}
@@ -189,15 +189,20 @@ func Run(ctx context.Context, args *Args) error {
 	if len(args.CommandOrFiles) != 0 {
 		f = runCommandOrFiles(h, args.CommandOrFiles)
 	}
-	// run
-	if err = f(); err != nil {
+	// run. With -1, a statement that fails without on_error_stop does not
+	// stop the commit, as psql sends COMMIT after the last -c or -f in any
+	// case. The status of usql is still that of the last -c or -f.
+	err = f()
+	switch {
+	case !args.SingleTransaction:
+		return err
+	case err != nil && env.Setting("on_error_stop") == "on":
 		return err
 	}
-	// commit
-	if args.SingleTransaction {
-		return h.Commit()
+	if cerr := h.Commit(); cerr != nil {
+		return cerr
 	}
-	return nil
+	return err
 }
 
 // decodedStdin is standard input as UTF-8. It is decoded on its first read,

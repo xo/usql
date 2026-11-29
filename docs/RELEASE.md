@@ -346,8 +346,8 @@ by their full names.
   `print`, `usql`, `vars`, `connections` and `env`, as before. With no
   arguments, `\pset`, `\uset`, `\set` and `\cset` show their section as
   before, by the names without the section, such as `border`. Only `\config`
-  shows the full names. `\cset` shows a table of names and values, as `\pset`
-  and `\uset` do, where it wrote `NAME = 'URL'`. It writes the password of a
+  shows the full names. `\cset` shows the names and the values in two
+  columns, as `\pset` and `\uset` do, where it wrote `NAME = 'URL'`. It writes the password of a
   URL as `xxxxx`, and `\config -password connections` shows it.
 - `--option NAME=VALUE`, or `-O NAME=VALUE`, sets a setting on the command
   line. `-v`, `-U`, `-N`, `-P` and the options that imply a setting, such as
@@ -1024,6 +1024,17 @@ wrong. Each fix has a test.
   `file:/abs/dir/new.sqlite3`, opens the driver of the extension. Before, it
   opened the directory above the file as the socket of PostgreSQL. The fix is
   in dburl v0.59.0, its D75.
+- `-1` without `on_error_stop` commits after the last `-c` or `-f`, as psql
+  does, and usql exits with the status of the last one. Before, a last `-c`
+  that failed rolled the transaction back, and the other cases committed.
+- `-W` fails with `no password entered` when the input ends before a
+  password. Before, usql printed nothing and exited with the status 0.
+- A file of `-f` or `\i` that does not exist is named in the error, as in
+  `error: missing.sql: no such file or directory`. Before, `-f` did not name
+  it.
+- `\conninfo` after `\c sqlite3 FILE`, or any other scheme of a file, shows
+  the file as the database and in the URL. Before, the URL was `sqlite3:` and
+  there was no database.
 
 ## What to check by hand
 

@@ -99,6 +99,9 @@ var (
 	ErrNotRestricted = errors.New(`not currently in restricted mode`)
 	// ErrWrongRestrictKey is the error for \unrestrict with another key.
 	ErrWrongRestrictKey = errors.New(`wrong key`)
+	// ErrNoPasswordEntered is the error when the input ends before a
+	// password is entered.
+	ErrNoPasswordEntered = errors.New(`no password entered`)
 	// ErrPasswordForward is the error when a password is asked for a URL that
 	// dbfwd opens, which reads the password where the database runs.
 	ErrPasswordForward = errors.New(`a forwarded connection reads its password where the database runs, so -W does not apply`)

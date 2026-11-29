@@ -1021,10 +1021,8 @@ func Include(p *Params) error {
 		return err
 	}
 	relative := p.Name == "ir" || p.Name == "include_relative"
-	if err := p.Handler.Include(path, relative); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	return nil
+	// an error that opens the file names it
+	return p.Handler.Include(path, relative)
 }
 
 // Conditional is a Control/Conditional meta command (\if, \elif, \else,

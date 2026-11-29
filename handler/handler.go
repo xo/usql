@@ -1162,12 +1162,23 @@ func (h *Handler) Password(dsn string) (string, error) {
 	}
 	// the output so far goes out before the question
 	h.endPage()
-	pass, err := h.l.Password(text.EnterPassword)
+	pass, err := h.readPassword(text.EnterPassword)
 	if err != nil {
 		return "", err
 	}
 	u.User = url.UserPassword(user, pass)
 	return u.String(), nil
+}
+
+// readPassword asks for a password with the prompt. The end of the input
+// before an answer is an error, and not the end of the session, so that -W
+// with no input fails and does not exit with the status 0.
+func (h *Handler) readPassword(prompt string) (string, error) {
+	pass, err := h.l.Password(prompt)
+	if errors.Is(err, io.EOF) {
+		return "", text.ErrNoPasswordEntered
+	}
+	return pass, err
 }
 
 // passwordDSN returns the URL that a password is asked for: dsn, or the URL
@@ -1326,17 +1337,17 @@ func (h *Handler) ChangePassword(user string) (string, error) {
 	var newpw, newpw2, oldpw string
 	// ask for previous password
 	if user == "" && drivers.RequirePreviousPassword(h.u) {
-		oldpw, err = h.l.Password(text.EnterPreviousPassword)
+		oldpw, err = h.readPassword(text.EnterPreviousPassword)
 		if err != nil {
 			return "", err
 		}
 	}
 	// attempt to get passwords
 	for i := 0; i < 3; i++ {
-		if newpw, err = h.l.Password(text.NewPassword); err != nil {
+		if newpw, err = h.readPassword(text.NewPassword); err != nil {
 			return "", err
 		}
-		if newpw2, err = h.l.Password(text.ConfirmPassword); err != nil {
+		if newpw2, err = h.readPassword(text.ConfirmPassword); err != nil {
 			return "", err
 		}
 		if newpw == newpw2 {

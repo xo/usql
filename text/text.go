@@ -211,8 +211,8 @@ var (
 	NotificationReceived      = `Asynchronous notification %q %sreceived from server process with PID %d.`
 	NotificationPayload       = `with payload %q `
 	UnknownShortAlias         = `(unk)`
-	ChartsPathDoesNotExist    = `warning: charts_path %q does not exist`
-	ChartsPathIsNotADirectory = `warning: charts_path %q is not a directory`
+	ChartsPathDoesNotExist    = `warning: charts.path %q does not exist`
+	ChartsPathIsNotADirectory = `warning: charts.path %q is not a directory`
 	ChartUsage                = `\chart: create and display charts from SQL data
 usage: \chart [opts]
 

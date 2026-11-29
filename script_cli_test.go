@@ -199,3 +199,74 @@ func TestBeginReadOnlyCLI(t *testing.T) {
 		t.Errorf("the INSERT ran:\n%s", stdout)
 	}
 }
+
+// TestSingleTransactionCLI runs -1 as psql runs it. Without on_error_stop,
+// usql commits after the last -c, even when it failed, and exits with the
+// status of that -c. With on_error_stop, the failed -c stops usql, and the
+// transaction is rolled back.
+func TestSingleTransactionCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"without on_error_stop", nil, "0"},
+		{"with on_error_stop", []string{"--uset=on_error_stop=on"}, "5"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			db := "sq:" + filepath.Join(dir, "t.db")
+			if _, stderr, err := runUsql(t, dir, nil, "-X", "-c", "create table p (price int)", "-c", "insert into p values (5)", db); err != nil {
+				t.Fatalf("%v\n%s", err, stderr)
+			}
+			args := append(append([]string{"-X", "-1"}, test.args...), "-c", "update p set price = 0", "-c", "select nope", db)
+			_, stderr, err := runUsql(t, dir, nil, args...)
+			if code := exitCode(t, err); code != 1 {
+				t.Errorf("exit status %d, want 1\n%s", code, stderr)
+			}
+			stdout, stderr, err := runUsql(t, dir, nil, "-X", "-A", "-t", "-c", "select price from p", db)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, stderr)
+			}
+			if got := strings.TrimSpace(stdout); got != test.want {
+				t.Errorf("price = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// TestMissingFileCLI names a file of -f or \i that does not exist, as psql
+// does, and names it once.
+func TestMissingFileCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"-f", "missing.sql"},
+		{"-c", `\i missing.sql`},
+	} {
+		_, stderr, _ := runUsql(t, dir, nil, append(append([]string{"-X"}, args...), "sq::memory:")...)
+		if want := "error: missing.sql: no such file or directory\n"; stderr != want {
+			t.Errorf("%v: stderr = %q, want %q", args, stderr, want)
+		}
+	}
+}
+
+// TestPasswordAtEndOfInputCLI fails -W when the input ends before a
+// password, and does not exit with the status 0.
+func TestPasswordAtEndOfInputCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	_, stderr, err := runUsql(t, t.TempDir(), nil, "-X", "-W", "-c", "select 1", "pg://app@localhost:1/app")
+	if code := exitCode(t, err); code != 1 {
+		t.Errorf("exit status %d, want 1\n%s", code, stderr)
+	}
+	if want := "error: no password entered\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}

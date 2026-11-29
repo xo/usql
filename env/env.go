@@ -71,21 +71,23 @@ func Chdir(u *user.User, path string) error {
 // OpenFile opens a file for read (os.O_RDONLY), returning the full, expanded
 // path of the file. Callers are responsible for closing the returned file.
 func OpenFile(u *user.User, path string) (string, *os.File, error) {
+	// the errors name the path as it was given, as psql names it
+	name := path
 	path, err := filepath.EvalSymlinks(passfile.Expand(u.HomeDir, path))
 	switch {
 	case err != nil && os.IsNotExist(err):
-		return "", nil, text.ErrNoSuchFileOrDirectory
+		return "", nil, fmt.Errorf("%s: %w", name, text.ErrNoSuchFileOrDirectory)
 	case err != nil:
 		return "", nil, err
 	}
 	fi, err := os.Stat(path)
 	switch {
 	case err != nil && os.IsNotExist(err):
-		return "", nil, text.ErrNoSuchFileOrDirectory
+		return "", nil, fmt.Errorf("%s: %w", name, text.ErrNoSuchFileOrDirectory)
 	case err != nil:
 		return "", nil, err
 	case fi.IsDir():
-		return "", nil, text.ErrCannotIncludeDirectories
+		return "", nil, fmt.Errorf("%s: %w", name, text.ErrCannotIncludeDirectories)
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {

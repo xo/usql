@@ -63,8 +63,17 @@ func driverURL(name, dsn string) *dburl.URL {
 	}
 	u.SchemeName, u.Driver, u.Dialect = scheme, scheme, scheme
 	for _, s := range dburl.BaseSchemes() {
-		if s.Name == scheme && s.Dialect != "" {
+		if s.Name != scheme {
+			continue
+		}
+		if s.Dialect != "" {
 			u.Dialect = s.Dialect
+		}
+		// the parameters of a scheme of a file, such as sqlite3, are the
+		// path of the file, which the URL holds as sqlite3:PATH. So
+		// \conninfo shows the file as the database, and the URL names it.
+		if s.Opaque {
+			u.URL.Scheme, u.URL.Opaque = name, dsn
 		}
 	}
 	// dburl names the driver of database/sql only when it parses a URL. Each
