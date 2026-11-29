@@ -50,7 +50,27 @@ W1, bringing CI and CD up to date, is finished.
 The last sections hold the GitHub working list, drivers that could be added,
 and items that have been raised but have no priority yet.
 
-## W2. Fix the unit tests
+## W2. Fix the unit tests: Done
+
+Status: done, closed on 2026-11-29. Each part below is finished or gone:
+
+- The tests that started their own containers are gone. W37 removed them in
+  4a285a9 and put `drivers/dbrun_test.go` in their place. Those tests read
+  `USQL_TEST_URL` and start no database.
+- `drivers/drivers_test.go` went in the same commit, with its
+  `log.SetOutput(os.Stderr)`. No Go file of usql calls `log.SetOutput`.
+- The golden files below went with the old tests. W37 keeps its recordings in
+  `drivers/testdata/dbrun`.
+- clickhouse-go is out of `go.mod` (W42), and `drivers/clickhouse` with its
+  skipped case is gone.
+- CI runs the tests on Linux for amd64 and arm64, on macOS and on Windows. It
+  runs the database tests against `postgres-18`, `sqlserver-2025`,
+  `mysql-26.7`, `sqlite3` and `duckdb` (W38, `.github/workflows/test.yml`).
+
+Oracle is not in CI. It is tested locally with dbrun, as every other database
+that CI does not start is (W38).
+
+The text below is from before the item closed.
 
 Make the unit tests work on every system, and against the databases that can
 run in GitHub workflows. PostgreSQL, SQLite3 and MySQL are the minimum.
@@ -168,7 +188,17 @@ Operating System and Variables sections, except these:
 11. psql's form of `\c` with a database, a user, a host and a port, and `-` for
     a field to keep. That is W69.
 
-## W4. Work through GitHub
+## W4. Work through GitHub: Done
+
+Status: done, closed on 2026-11-29. The repository takes no issues since
+2026-11-04, and issues are switched off on `xo/usql`, so no tracker is left to
+work through. W4k records the last sweep. Two parts were still open:
+
+- W4b, which stops the scanner reports, moves to W87.
+- 546, the busy loop, is dropped. It most likely involved `gohxs/readline`,
+  which W8 removed from `go.mod`, and no reproduction of it exists.
+
+The text below is from before the item closed.
 
 93 issues and 24 pull requests are open, reviewed on 2026-09-23. Gemini and
 DeepSeek were consulted on which are real. Where they disagreed, this file says
@@ -509,7 +539,13 @@ usql regression: `key.CtrlV` exists as a code with nothing implementing
 literal-next, and bracketed paste is absent from the port and was absent from
 isocline before it.
 
-## W9. Clean up the documentation
+## W9. Clean up the documentation: Done
+
+Status: done on 2026-11-29. The documentation site is https://usql.app. It is
+built in the `xo/usql-site` repository, and GitHub Pages published it first on
+2026-11-29. W33 holds the work to make the README shorter.
+
+The text below is from before the item closed.
 
 Create a friendly website and documentation site at usql.app.
 
@@ -545,6 +581,13 @@ Measured on 2026-09-22 on linux/amd64, stripped with `-trimpath -ldflags "-s
 reported.
 
 ### go-ora declares its character set tables as `int`
+
+Update, 2026-11-29: this part is obsolete. go-ora is out of `go.mod` since
+819ce83, on 2026-11-02, and the Oracle driver is `github.com/xo/oracle`. Its
+module has no Go file larger than 1 MB, so nothing here is left to report. The
+same commit removed `Build: !(linux && arm)` from the Oracle driver, and
+4c8a5a4 later deleted `drivers/oracle/oracle.go`. Only `drivers/duckdb` keeps
+that constraint now. The text below is from before the change.
 
 `github.com/sijms/go-ora/v3/converters/string_conversion_new.go` is 11 MB of
 generated Go in 78,264 lines. It holds one `NewStringConverter` with 236 case
@@ -596,6 +639,9 @@ anything in usql's own history, so someone searching usql's changelog for it
 would find nothing. All three forms are affected: `dameng://`, `dm://` and
 `dm8://`. usql is clean either way, with no reference to `GenDameng` or to the
 schemes outside this file.
+
+`docs/RELEASE.md` says this since 2026-11-29, under "Removed drivers". On
+dburl v0.59.0 all three forms print `error: unknown database scheme`.
 
 ### The duckdb promotion depends on dburl v0.25.4
 
@@ -669,7 +715,13 @@ Move the check past the point where `cfg` is known, and apply it only when
 by it.
 
 
-## W13. Shrink the charts stack
+## W13. Shrink the charts stack: Done
+
+Status: done, closed on 2026-11-29. ECharts, goja, echartsgoja and xo/resvg
+are gone, and `go.mod` requires none of them. zuzu draws a chart and okage
+draws its image, both in pure Go. The updates below give the sizes. Nothing
+in the text below them applies any more, because each part names a library
+that usql no longer links.
 
 Update, 2026-11-11: zuzu draws a chart, in place of ECharts in goja, so
 echartsgoja, goja and the embedded `echarts.min.js` below are gone. `\chart`
@@ -754,7 +806,17 @@ either way, because it is the same archive. It does not resolve issue 494
 either. See the resvg item under Lowest priority for what 494 actually needs.
 
 
-## W14. NULL scan failures that remain
+## W14. NULL scan failures that remain: Done
+
+Status: done, closed on 2026-11-29. Both places are fixed or gone:
+
+- `\copy` takes a NULL since 690aca9, on 2026-10-11. `drivers/drivers.go`
+  scans each source column into `destForScanType`, from `drivers/columns.go`,
+  which takes a NULL.
+- The pull requests for the metadata readers are moot. W21 deleted
+  `drivers/metadata` in 7fd3d1f, and dbmeta reads all metadata.
+
+The text below is from before the item closed.
 
 The reported crash is fixed and released into main, and issues 307, 476 and 539
 are closed. `drivers.NullSafeColumnType` chooses a destination that tolerates a
@@ -772,7 +834,15 @@ destination there is handed to `ExecContext` rather than printed, so the
 mapping is not identical to `NullSafeColumnType`.
 
 
-## W15. Output changes that came in with tblfmt v0.19.0
+## W15. Output changes that came in with tblfmt v0.19.0: Done
+
+Status: done on 2026-11-29. `docs/RELEASE.md` lists both changes under
+"Drivers", next to the other changes of the output. tblfmt v0.24.0 still makes them: `floatString` and the decimal case
+in `fmt.go` write `NaN`, `Infinity` and `-Infinity`, and `unsignedInt64`
+makes a `uint` or a `uint64` a JSON string. JSON output is compact again
+since then, and `docs/RELEASE.md` says so under `json_indent`.
+
+The text below is from before the item closed.
 
 Landed, recorded because they change what users see and may draw reports.
 
@@ -813,7 +883,9 @@ Four were closed because the work is described elsewhere in this file, not
 because it was dropped.
 
 137, a wrapper for the C readline library, wanted a standalone package with the
-same interface as `rline`, selectable by build tag. W8 supersedes it.
+same interface as `rline`, selectable by build tag. W8 supersedes it. Done on
+2026-10-02 with W8: usql reads its input through `github.com/xo/rline`, and
+the old `rline` package is gone.
 
 165, the special `\\` separator. psql accepts an escaped backslash as a
 statement separator, and only the first one: `\x \\ select 1; \\ select * from
@@ -834,17 +906,20 @@ builds on top of it.
 ### psql compatibility, still wanted
 
 141 and 142, LaTeX and troff table output, both for psql parity. These belong
-to tblfmt rather than usql.
+to tblfmt rather than usql. Done with tblfmt v0.21.0, which usql took on
+2026-10-31 (11703d8). `\pset format` takes `latex`, `latex-longtable` and
+`troff-ms`.
 
 147, `\if`, `\elif`, `\else` and `\endif`. Done on 2026-11-05 as part of W36.
 psql reads the expression as a boolean, and any other value is an error. An
 earlier note here said that psql reads any string that is not empty as true.
 That was wrong.
 
-158, `\ef` and `\ev`, which need introspection in place first.
+158, `\ef` and `\ev`, which need introspection in place first. Done on
+2026-11-04 (2786cc2).
 
 160, `\errverbose`, to show the detailed error information a driver can give
-beyond the message.
+beyond the message. Done on 2026-11-08 (41e1991).
 
 161, the `--echo-*` command line flags.
 
@@ -873,9 +948,9 @@ package to admit non-SQL backends. Tier 3 holds the drivers that do have a
 
 162, `\j*` metacommands for processing fields with JavaScript in flight, with
 `\jset` to define a function and `\j` to apply it to the current or last
-statement buffer, composing with `\copy` for ETL. Note that usql already links
-a JavaScript engine through the charts renderer, though only under the `charts`
-build tag, so the cost of this is lower than it was in 2021.
+statement buffer, composing with `\copy` for ETL. usql links no JavaScript
+engine. The chart renderer used goja until zuzu replaced it (W13), so this
+needs an engine of its own.
 
 216, a `\values` command producing an ephemeral result set from expressions,
 for testing, variable manipulation and named queries. Depends on 217's
@@ -1250,7 +1325,17 @@ the database, PL/SQL, CORE, TNS and NLSRTL. It became a single row in 18c.
 dbmeta's query carries `WHERE ROWNUM = 1` and has since it was written. Pull
 request 524 has no predicate and is nondeterministic on any server before 18c.
 
-## W23. Variables need a scrub, and `\copy` does not resolve them
+## W23. Variables need a scrub, and `\copy` does not resolve them: Done
+
+Status: done, closed on 2026-11-29. `connURL` in `metacmd/cmds.go` resolves
+each database of `\copy`: a named connection of `\cset` or of the
+configuration file, a URL, or a path. It passes the result to `drivers.URL`,
+so one code path handles every case (2cda776, on 2026-11-27). The cases
+"copy cset", "copy config" and "copy url" in `connect_cli_test.go` test it.
+The scrub of the variables happened in W61, which moved the settings to
+`\uset`, and in W80, which made one configuration model.
+
+The text below is from before the item closed.
 
 Source: issue 495 and pull request 542, triaged 2026-09-26.
 
@@ -1359,7 +1444,9 @@ prompt2 done on 2026-10-30. It is the setting `prompt2` of `\uset` (W61), and
 rline draws it on the rows after the first in an entry. Its default is the
 same as prompt1's, and `%R` shows `-` in it. A row inside a string or a
 comment still shows `-`, because rline draws one prompt for all the rows after
-the first. prompt3 and `%w` are open.
+the first. prompt3 and `%w` are open. A prompt for each row, so that `%R`
+shows the state of that row, waits on rline's backlog item 33. This point
+moved here from W36 on 2026-11-29.
 
 ## W27. Retire, replace and regroup drivers: Done
 
@@ -1447,6 +1534,12 @@ v0.56.0 drops both schemes. Everything else above was already done.
 
 Source: requested on 2026-09-30, while dbmeta took over the grammar of each
 database as its D143.
+
+Update, 2026-11-29: Athena and Cosmos are done. dbmeta sets
+`TerminatorStripped` in its `athena` and `cosmos` models, and
+`drivers.Process` in `drivers/drivers.go` removes the trailing semicolon for
+it, with no code for either database. ODBC's `usql_trim` and csvq's `SHOW`
+are still open.
 
 Four drivers changed a statement before usql ran it, through the `Process` field
 of `drivers.Driver`. The maintainer removed those hooks. What a database does
@@ -1559,7 +1652,16 @@ Questions for the research:
 This bears on W28, which asks whether ODBC stays in usql at all. A driver
 without cgo could join the `most` group, and it could be tested.
 
-## W31. The rest of psql's describe commands
+## W31. The rest of psql's describe commands: Done
+
+Status: done, closed on 2026-11-29. Two of the three differences at the end
+of this item are fixed:
+
+- A result with columns and no rows prints its header since tblfmt v0.21.0,
+  which usql took on 2026-10-31 (11703d8).
+- `\dP` takes the letters `i`, `t` and `n` since c74c6db, on 2026-10-09.
+
+The third, the second pattern of `\dAc` and `\dAf`, moved to W46.
 
 Source: requested on 2026-09-30, once W21 put all of usql's metadata on dbmeta.
 
@@ -1757,9 +1859,9 @@ The pages:
 
 How they are made:
 
-- gen.go fills templates from the data that the code already holds: the cobra
-  flags in run.go, the descriptions in metacmd/descs.go, and env's
-  variables. A person writes the prose of each page in the template.
+- gen.go fills templates from the data that the code already holds: the ox
+  definitions of the flags in cmdline/cmdline.go (W83), the descriptions in
+  metacmd/descs.go, and env's variables. A person writes the prose of each page in the template.
 - Both reviewers said that go-md2man cannot write the definition lists that
   120 commands need. That is wrong. go-md2man v2 turns a Markdown definition
   list into roff `.TP`, which is the list a man page uses. So the prose can be
@@ -1809,7 +1911,22 @@ placeholders of the same length. Each meta command is one node, with a name
 and typed arguments that usql maps to the kinds it completes. `\if` and its
 branches are flat commands, as in psql.
 
-## W36. Read input through rline and the usql grammar
+## W36. Read input through rline and the usql grammar: Done
+
+Status: done, closed on 2026-11-29. Items 1 to 5 of "What is left" in
+[PROGRESS.md](PROGRESS.md) are done. The `stmt` package and usql's own
+`rline` package are deleted, and `gohxs/readline` and chroma are out of
+`go.mod`. Of the three points that waited for rline:
+
+- A prompt for each row, for `%R`, still waits on rline's backlog item 33.
+  It moved to W26.
+- Items 34 and 35 are no longer in rline's backlog at v0.14.0, and rline has
+  `Session.ReadLineWith`. usql does not use it. `\e` puts the edited text in
+  front of the input, so that it runs, and `Handler.Continue` knows when usql
+  reads for `\prompt`. W85 holds a fault of how `\prompt` keeps its answer out
+  of the history.
+
+The text below is from before the item closed.
 
 Source: requested on 2026-10-01. The usql grammar of transit replaces the stmt
 package, and rline replaces gohxs/readline and usql's rline package. usql has
@@ -2182,6 +2299,15 @@ usql is on xo/odbc v0.4.1 now.
 
 The Homebrew formula in `xo/homebrew-xo` and the README paragraph about
 `--with-odbc` need a look at the same time, because ODBC is no longer an extra.
+
+Update, 2026-11-29: the README no longer names `--with-odbc`. It says that
+usql includes the ODBC driver, and that the driver needs the ODBC driver
+manager of the system. The formula `Formula/usql.rb` in `xo/homebrew-xo`
+still declares `option "with-odbc"`, and with it adds the tag `odbc` and
+depends on `unixodbc`. It also builds with the tags `most` and `no_adodb`,
+which name a build group and a driver that are gone. `homebrew.yml` changes
+only the URL and the checksum of the formula. So the formula must be fixed in
+`xo/homebrew-xo` before the next release, not here.
 
 ## W41. Follow dburl's removal of TLS by scheme: Done
 
@@ -2737,6 +2863,12 @@ as psql does. Left: psql sets `application_name` to `psql`, which
 `\dconfig` lists. And usql writes an error as `error:` where psql writes
 `ERROR:`, with the same text.
 
+Moved here from W31 on 2026-11-29: the second pattern of `\dAc` and `\dAf`
+matches the name of the class or family, where psql matches the input type.
+It needs a field of `dbmeta.Args` that dbmeta binds to the `type` parameter of
+the query, and `byAccessMethod` in `metacmd/describe/lists.go` then passes
+the pattern in that field.
+
 
 ## W47. Remove the godror driver: Done
 
@@ -3261,17 +3393,35 @@ What the mode changes, from the comparison with psql 18.6:
   stays in the zone of the session, so the two drivers differ today. For an old
   date, the zone has an offset with seconds, such as `+07:07:12`, and RFC 3339
   drops the seconds of the offset.
-- The aligned table: the encodings that wait on a maintainer in W63, such as the
-  case of the hexadecimal digits of an escape, if the maintainer takes them for
-  the mode and not for the default. The mode changes how a value is encoded and
-  never the alignment. psql counts each code point alone, so its columns break
-  on an emoji, and usql keeps its own alignment in the mode.
+
+The mode never changes the alignment. psql counts each code point alone, so
+its columns break on an emoji, and usql keeps its own alignment in the mode.
 
 CSV does not change in the mode. usql quotes every field that holds a space,
 and psql quotes a field only when it must. Both are valid CSV, and CSV is read by
 a program and not by a person, so the maintainer keeps the quoting of Go.
 
-## W63. Print every PostgreSQL type as psql prints it
+## W63. Print every PostgreSQL type as psql prints it: Done
+
+Status: done, closed on 2026-11-29. Every open point below is fixed, except
+xid8 through lib/pq:
+
+- numeric and money align to the right, because dbmeta v0.18.0 says how each
+  type aligns (its D245).
+- tblfmt v0.21.0 to v0.24.0 and rline v0.14.0 fix the rest. A control
+  character prints as an escape and is not dropped. bytea prints as `\x` and
+  hex. The last column has no padding, a tab becomes spaces, and a character
+  of zero width prints as it is. BEL and DEL print as `\x07` and `\x7F`, with
+  the hexadecimal digits in upper case. rline's item 42 is no longer in its
+  backlog, and rline writes the output as it is when it does not go to a
+  terminal.
+
+On 2026-11-29 a build of usql printed U+0001, BEL, DEL, a tab, U+200D and the
+last column from SQLite to a pipe as psql does. lib/pq still gives an xid8 column no database type name, so libpq
+aligns it to the left. That point moved to "Known gaps" in
+[RELEASE.md](RELEASE.md).
+
+The text below is from before the item closed.
 
 Source: requested on 2026-10-22. `internal/cmd/pgcompare` runs values of every
 built-in type of PostgreSQL through psql and through usql with pgx and libpq,
@@ -3615,9 +3765,10 @@ rule 2). Discussion: https://github.com/xo/usql/discussions/598
 
 Source: pull request 521, and the maintainer on 2026-11-04. usql will ship a man
 page, but not now. The page in the pull request was written by hand and already
-lacks `-U` and `-M`. Generate it from the cobra definitions of the flags, as
-`gen.go` generates the README tables, and do not commit a file under `man/`
-(hard rule 11).
+lacks `-U` and `-M`. Generate it from the ox definitions of the flags in
+`cmdline/cmdline.go` (W83), as `gen.go` generates the README tables. ox
+v0.7.1, which usql requires, has `metadoc.ManPage` to write the page. Do not
+commit a file under `man/` (hard rule 11).
 
 ## W71. Copy a large CSV file
 
@@ -4892,3 +5043,30 @@ Cloudsmith hosts apt repositories and is free for open source projects. It
 removes the bucket and the signing from this work, and adds an outside
 account. A Launchpad PPA serves Ubuntu only. It builds from source with no
 network, so it needs the Go modules vendored.
+
+## W87. Answer scanner reports with govulncheck, OpenVEX and a security policy
+
+Source: W4b, carried over when W4 closed on 2026-11-29.
+
+A scanner reads `go.mod` from the build information of the binary and does
+not check whether usql calls the code it flags. So a compliance gate can block
+usql for a module that it never calls. `govulncheck` checks the calls. On
+2026-09-23 it found nothing that usql reaches. Three parts are left:
+
+1. Run `govulncheck` in CI, and publish its output with each release. Then the
+   answer is a file that anyone can read.
+2. Publish an OpenVEX document with each release. It marks each finding that
+   usql does not reach as `not_affected`, and a scanner that reads VEX then
+   drops the finding.
+3. Write a security policy. It says that usql checks vulnerabilities with
+   `govulncheck`, and that a finding in a module that usql does not call is
+   ordinary maintenance of the dependencies. It also says where a report goes,
+   because the repository takes no issues. GitHub reads the policy from
+   `docs/SECURITY.md`. Hard rule 11 keeps it out of the root, and the policy
+   needs a row in the table of `AGENTS.md`.
+
+W4b also asked for an issue template for vulnerability reports. That part is
+dropped, because issues are switched off on `xo/usql`.
+
+Keep taking the updates of the dependencies. They clear most scanners with no
+further work.

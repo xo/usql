@@ -3,6 +3,7 @@
 </div>
 
 <div align="center">
+  <a href="https://usql.app" title="Documentation">Documentation</a> |
   <a href="#installing" title="Installing">Installing</a> |
   <a href="#building" title="Building">Building</a> |
   <a href="#database-support" title="Database Support">Database Support</a> |
@@ -31,6 +32,9 @@ like `psql` with non-PostgreSQL databases, will find `usql` intuitive,
 easy-to-use, and a great replacement for the command-line clients/tools
 for other databases.
 
+The documentation of `usql`, with guides and a reference, is at
+[usql.app][usql-app].
+
 [![Unit Tests][usql-ci-status]][usql-ci]
 [![Go Reference][goref-usql-status]][goref-usql]
 [![Releases][release-status]][Releases]
@@ -46,6 +50,7 @@ for other databases.
 [installing]: #installing "Installing"
 [databases]: #database-support "Database Support"
 [releases]: https://github.com/xo/usql/releases "Releases"
+[usql-app]: https://usql.app "usql.app"
 
 ## Installing
 
@@ -75,16 +80,9 @@ command][homebrew]:
 $ brew install xo/xo/usql
 ```
 
-Support for [ODBC databases][databases] is available through the `--with-odbc`
-install flag:
-
-```sh
-# add xo tap
-$ brew tap xo/xo
-
-# install usql with odbc support
-$ brew install --with-odbc usql
-```
+`usql` includes the driver for [ODBC databases][databases], and the formula
+needs no option for it. To connect through ODBC, install an ODBC driver
+manager, such as `unixodbc`, and the ODBC driver of your database.
 
 ### Installing via AUR (Arch Linux)
 

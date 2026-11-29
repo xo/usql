@@ -15,10 +15,11 @@ Read these first. Some of them can stop the release.
 
 - `%R` in a prompt shows only `=`, `@` or `-`, because rline draws one prompt
   for an entry. rline's backlog item 33 holds a prompt for each row.
-- rline writes an escape code to a pipe when color is on. usql turns color off
-  unless both input and output are a terminal.
-- ODBC no longer reads `usql_trim`, csvq's `SHOW` prints nothing, and Athena
-  and Cosmos no longer strip a trailing semicolon. W28 holds them.
+- ODBC no longer reads `usql_trim`, and csvq's `SHOW` prints nothing. W28
+  holds them.
+- With libpq, an xid8 column is aligned to the left, where psql aligns it to
+  the right. lib/pq gives the column no database type name, so usql cannot
+  find its type (W63).
 - `\copy` still writes its own SQL: the INSERT, and the query for the columns of
   the target. The placeholder of each database comes from dbmeta. W29 moves the
   rest, and is due before the release.
@@ -511,6 +512,12 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   before. `\pset json_indent N` indents it by N spaces, `on` is two spaces,
   `off` and 0 are compact, and `\pset json_indent` alone switches between
   compact and two spaces. `-P json_indent=2` sets it on the command line.
+- A float that is not a number prints as PostgreSQL spells it (tblfmt
+  v0.19.0): `NaN`, `+Inf` and `-Inf` print as `NaN`, `Infinity` and
+  `-Infinity`. JSON output writes them as strings.
+- A `uint` or a `uint64`, such as a MySQL `BIGINT UNSIGNED`, is a string in
+  JSON output (tblfmt v0.19.0). The type decides it and not the value, so a
+  column has one JSON type in every row.
 - A column is aligned by its database type, as psql aligns it (dbmeta
   v0.18.0, its D245). Numbers, money and numeric identifiers such as oid go
   to the right, and every other type goes to the left. A money column now
@@ -540,7 +547,10 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
     `godynamo` goes and the URL needs a key and a secret (W43)
 - Removed drivers:
   - mymysql, adodb, sapase and ignite
-  - ql, Netezza, RamSQL and Dameng
+  - ql, Netezza, RamSQL and Dameng. A `dameng://`, `dm://` or `dm8://` URL
+    now gives the error `unknown database scheme`, because dburl removed the
+    schemes (W11). The error changed through dburl, not through a change in
+    usql.
   - godror, which needed cgo and Oracle's client library. Use the oracle
     driver, which is pure Go.
   - Db2's ODBC setup in `contrib`
