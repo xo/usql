@@ -59,8 +59,9 @@ It builds with no `go.work`.
 ### One build, with every driver
 
 usql has one build. A `go build` or `go install` with no build tags includes
-every driver and the chart renderer. A release build is that build, with the
-features of SQLite that `build.sh` adds.
+every driver and the chart renderer, apart from the five opt-in drivers
+below. A release build is that build, with the features of SQLite that
+`build.sh` adds.
 
 - `no_<tag>` leaves one driver out, as before. `no_charts` leaves out the chart
   renderer.
@@ -96,6 +97,14 @@ features of SQLite that `build.sh` adds.
   `go install github.com/xo/usql@<version>`, with no tags. It printed
   `-tags 'most <driver>'`, and the name of the branch was `master`, where it is
   `main`. A scheme that usql has no driver for prints no hint.
+- chai, flightsql, saphana, voltdb and ydb are opt-in (W89). A build links
+  one only when it names its tag, as in `-tags voltdb`, or
+  `-tags 'no_drivers voltdb'` for voltdb alone. The default build and the
+  release builds link none of them. Each one writes global process state
+  when it loads, which AGENTS.md forbids. The README marks their rows with ‡,
+  and a URL of one of them, such as `usql voltdb://...`, prints
+  `go install -tags voltdb`. A driver whose upstream project does not fix
+  this by 2027-02-28 leaves usql, and its scheme leaves dburl.
 
 ### Input: rline and transit's usql grammar
 
@@ -355,8 +364,10 @@ usql's own settings left `\set` for the new `\uset`, which works as `\pset` does
   work as in psql (W26). `%w` gives spaces as wide as the last row of the
   last prompt1, so that prompt2 and prompt3 line up with it. A prompt escape
   `%0xNN` gives the byte with the hexadecimal code NN. Before, a code with a
-  letter, such as `%0x1b`, did not work. `%#` does not yet show `#` for a
-  superuser (W3).
+  letter, such as `%0x1b`, did not work.
+- `%#` shows `>`, also in a transaction. It showed `~` in a transaction that
+  `\begin` started. It does not yet show `#` for a superuser, because dbmeta
+  has no fact for it yet (W3).
 - `\uset` shows every setting as a table, `\uset NAME` shows one, and `\uset NAME
   VALUE` sets it and says so. A value is read as an argument of any meta command.
 - `\set pager less` and `\unset quiet` are errors that say to use `\uset`, so a
@@ -414,9 +425,26 @@ by their full names.
   to an empty string. `\getenv` reads the same environment as the commands.
 - The `aliases` section holds meta commands of the user. With `tables: '\dt+'`,
   `\tables` runs `\dt+`. An alias runs as the text of `-c` runs, but leaves
-  a statement in the query buffer. It takes no arguments, cannot take the name
-  of a meta command, and cannot run more than 16 aliases inside each other.
-  Only `config.yaml` sets one. `\? commands` lists them.
+  a statement in the query buffer. The words after `\NAME` are the variables
+  `arg1`, `arg2` and on while the alias runs, and the variables get their
+  old values back after it. A word that is not given leaves its variable
+  unset. An alias cannot take the name of a meta command, and cannot run more
+  than 16 aliases inside each other. Only `config.yaml` sets one.
+  `\? commands` lists them.
+- A password command gives the password of a connection whose URL has none,
+  such as a command of a password manager (W17). Put `password_command` in
+  the map of a named connection, or set `usql.password_command` for every
+  connection. The command of the connection wins. `password_command` at the
+  top of `config.yaml` is an error that says to move it to
+  `usql.password_command`. usql runs the command through its shell, for
+  `\c`, at start, for `\copy` and for `-W`. The command reads the protocol,
+  the host, the port, the database and the username as `KEY=VALUE` lines on
+  its standard input, and the first line of its output is the password. A
+  status other than 0, or no output, gives no password, and `-W` then asks
+  for one. usql stops a command that runs longer than the limit that the
+  README states, with an error that names the command. usql runs no command for
+  a URL with a password, a database file, a named connection of a driver and
+  its parameters, or a dbfwd URL.
 - `\? variables` names the section of each group of settings, and lists the
   settings by their names, as psql lists its variables.
 - `USQL_SHELL` names the shell, before `SHELL`, as `USQL_PAGER` names the
@@ -737,6 +765,14 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `--dump`, written as `-NAME`, from the same table, so the two write the
   same script with the same options (W77). Inside a transaction that
   `\begin` started, it reads in that transaction.
+- `\dump -format sql|json|yaml`, and `--format` after `--dump`, choose what
+  a dump writes (W77). `sql` is the script, and the default. `json` is
+  dbmeta's snapshot of the schema, which dbmeta can read back, and `yaml` is
+  the same snapshot as YAML, with the same keys in the same order. A
+  snapshot holds no rows. It takes the patterns and `-schema-only`, and
+  refuses `-data-only`, `-target`, `-allow-lossy`, `-allow-text` and
+  `-restrict-key`. It needs no target, so a database that dbmeta reads but
+  does not write, such as Trino, gives a snapshot without `--target`.
 - `\gset` with a query that returns no row gives psql's error, `no rows
   returned for \gset`. usql stopped with a panic before.
 - `USQL_DSN` names the DSN to open when the command line names none. A
@@ -940,12 +976,12 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `drivers/dbrun_test.go` read the URL of the database from `USQL_TEST_URL`,
   and skip when it is not set. `TestDescribe` records what the describe
   commands print on dbrun's fixture `examples`, in `drivers/testdata/dbrun`,
-  for PostgreSQL 18, SQL Server 2025, MySQL 26.7, SQLite, moderncsqlite and
-  DuckDB. `TestCopy` runs `\copy` between the database and SQLite, both ways.
+  for PostgreSQL 18, SQL Server 2025, MySQL 26.7, Oracle 26ai, SQLite,
+  moderncsqlite and DuckDB. `TestCopy` runs `\copy` between the database and SQLite, both ways.
   CONTRIBUTING.md says how to run them.
 - CI runs these tests through `dbrun` (W38) on each push, for PostgreSQL 18,
-  SQL Server 2025, MySQL 26.7, SQLite and DuckDB. Every other database is
-  tested locally.
+  SQL Server 2025, MySQL 26.7, Oracle 26ai, SQLite and DuckDB. Every other
+  database is tested locally (W2).
 - usql parses its command line with `github.com/xo/ox`, in place of cobra,
   pflag and viper (W83). `usql --help` follows the layout of `psql --help`:
   the usage line `usql [OPTION]... [DSN]`, then the sections "General
@@ -1019,6 +1055,20 @@ the XDG Base Directory specification on Linux and other Unix systems.
   code that usql does not call (W87).
 - A new workflow, `.github/workflows/apt.yml`, publishes packages for Debian
   and Ubuntu to apt.usql.app, once a maintainer enables it (W86).
+- `docs/SECURITY.md` is the security policy (W87). A vulnerability is
+  reported through the private vulnerability reporting of GitHub, and only
+  the latest release gets a fix. The policy says how usql checks its modules
+  with govulncheck and the VEX file. The maintainer must still turn on
+  private vulnerability reporting in the settings of the repository.
+- Each release archive holds the man page `usql.1`, the static archives too
+  (W34). `usql __docs man` writes it, from the options of the command line.
+  Its date comes from `SOURCE_DATE_EPOCH`, or from the commit of the version
+  tag, so each build of a version writes the same page.
+- A new workflow, `.github/workflows/winget.yml`, adds each release to the
+  winget package `usql.usql`, with the zip of windows-amd64 (W10). It does
+  nothing until the maintainer forks `microsoft/winget-pkgs`, stores a token,
+  submits the first version by hand, and sets `WINGET_ENABLED` to `true`.
+  The README says that winget does not have usql yet.
 
 ### Fixes found while writing usql.app
 
@@ -1252,6 +1302,10 @@ tables with keys, indexes, views and rows of several types:
       `\dump -` offers the options.
 - [ ] `\begin`, an INSERT, then `\dump`, includes the new row, and
       `\rollback` leaves the database as it was.
+- [ ] Two dumps with `--format json` of the same database are the same file.
+      After `ALTER TABLE ... ADD COLUMN`, a `diff` of a third json file
+      against the first shows only the new column. `--format yaml` gives the
+      same keys in the same order.
 
 On Trino, and on InfluxDB through an `influxql://` URL, which dbmeta reads for
 a dump but does not write:
@@ -1262,6 +1316,8 @@ a dump but does not write:
       `usql NEWURL -f dump.sql` into an empty PostgreSQL database, gives the
       same rows. On InfluxDB, no row holds the name of the series as an extra
       value.
+- [ ] On Trino, `usql URL --dump --format json` writes the snapshot and needs
+      no `--target`.
 
 ### The line editor
 
@@ -1352,6 +1408,21 @@ usql with a key of the file misspelled, and read the error. Run
 `usql -O print.border=2 -c 'select 1'` on SQLite. On Windows, check that
 `\!` and the pager get the settings of `env`.
 
+Add the alias `rows: 'select count(*) from :"arg1";'` to `config.yaml`.
+`\rows TABLE` prints the count of the rows of TABLE. `\echo :arg1` after it
+prints `:arg1`.
+
+Give a named connection a `password_command`, and connect with no password
+in its URL:
+
+- `op read ...`, or the command of another password manager, gives the
+  password, and usql connects.
+- A command that fails, such as `false`, gives no password, and `-W` then
+  asks for one.
+- `sleep 20` stops at the limit that the README states, with an error that
+  names the command.
+- On Windows, a command runs under `cmd.exe`.
+
 ### The meta commands
 
 Run each meta command in `\?` once, with its options. Check the commands
@@ -1374,7 +1445,14 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
 
 - `go build` with no tags, `-tags no_drivers`, `-tags 'no_drivers sqlite3'`
   and `-tags no_sqlite3`, and `\drivers` of each: every driver of the README
-  table, none, only sqlite3, and moderncsqlite in place of sqlite3
+  table that has no ‡, none, only sqlite3, and moderncsqlite in place of
+  sqlite3
+- `go build -tags 'no_drivers voltdb'`, where `\drivers` lists only voltdb.
+  A build with no tags lists none of chai, flightsql, saphana, voltdb and
+  ydb, and `usql voltdb://localhost` prints the hint to build with
+  `-tags voltdb` (W89)
+- `man ./usql.1` from a release archive shows the page, and `usql pg` still
+  reads `pg` as its DSN and connects (W34)
 - `\chart` in a build with no tags, and the error of `\chart` in a build with
   `-tags no_charts`
 - `\chart` in a build with `CGO_ENABLED=0`, on macOS, Windows and Linux, with
@@ -1383,7 +1461,8 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
 - on Linux, an ODBC query through the SQLite ODBC driver in a build with
   `-tags libsqlite3`, and through the PostgreSQL Unicode driver in a build with
   no tags
-- the 32 bit arm build of `build.sh`, which leaves out ChaiSQL and DuckDB
+- the 32 bit arm build of `build.sh`, which leaves out DuckDB, and ChaiSQL
+  even when the build names its tag
 - the static builds of `build.sh`, for amd64 and arm64
 - macOS, Windows and Linux
 - the release archives, the Homebrew formula, the AUR packages and the

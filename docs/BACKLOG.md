@@ -65,13 +65,21 @@ Status: done, closed on 2026-11-29. Each part below is finished or gone:
   skipped case is gone.
 - CI runs the tests on Linux for amd64 and arm64, on macOS and on Windows. It
   runs the database tests against `postgres-18`, `sqlserver-2025`,
-  `mysql-26.7`, `sqlite3` and `duckdb` (W38, `.github/workflows/test.yml`).
-
-Oracle is not in CI. It is tested locally with dbrun, as every other database
-that CI does not start is (W38).
+  `mysql-26.7`, `oracle-26ai`, `sqlite3` and `duckdb` (W38,
+  `.github/workflows/test.yml`).
 
 Decided on 2026-11-29: Oracle joins the database matrix of CI. The
-maintainer decided it after this item closed, and the work is in progress.
+maintainer decided it after this item closed.
+
+Done on 2026-11-29. The database matrix of `.github/workflows/test.yml`
+names `oracle-26ai`, which dbrun starts from the image
+`gvenzl/oracle-free:23.26.4-slim`. `drivers/testdata/dbrun/oracle-26ai.txt`
+is its recording. Oracle gives a constraint that a statement does not name
+a name such as `SYS_C008924`. The number grows each time the fixture loads,
+so `scrub` in `drivers/dbrun_test.go` replaces it. In dbmeta's CI, the setup
+of this image fails now and then with ORA-65048 or ORA-04021 on
+`ALTER USER SYSTEM`, and passes when it runs again. dbmeta's backlog holds
+that fault.
 
 The text below is from before the item closed.
 
@@ -161,6 +169,11 @@ base name of the path of the URL, and not the process ID of the server.
 Decided on 2026-11-29: the prompt escape `%#` takes psql's meaning. It shows
 `#` for a superuser and `>` otherwise. A fact of dbmeta says whether the user
 is a superuser, and `%#` shows `>` until dbmeta has it.
+
+Built on 2026-11-29: `%#` shows `>` always, also in a transaction. Before, it
+showed `~` in a transaction that `\begin` started. It will show `#` for a
+superuser when dbmeta has that fact. The one place that answers the question
+is `superuser` in `handler/handler.go`.
 
 Decided on 2026-11-29: psql's extended query protocol and its pipeline
 commands, in point 9 below, are declined. They work only on PostgreSQL, as
@@ -608,6 +621,24 @@ Decided on 2026-11-29: the identifier of the winget package is `usql.usql`. A
 workflow submits each release to `microsoft/winget-pkgs`. It runs after the
 maintainer forks `microsoft/winget-pkgs` and adds a token for it.
 
+Built on 2026-11-29. `.github/workflows/winget.yml` runs komac 2.17.2 every 12
+hours, at minute 13, and when it is run by hand. The workflow pins komac and
+checks its SHA256. It adds each release to `usql.usql` with the zip of
+windows-amd64. The workflow does nothing until the maintainer does these
+steps:
+
+1. Fork `microsoft/winget-pkgs`.
+2. Store a classic token with the scope `public_repo` as the secret
+   `WINGET_TOKEN`. A fine-grained token cannot open the pull request.
+3. Submit the first version by hand, with `komac new usql.usql`: the
+   InstallerType `zip`, the NestedInstallerType `portable`, and the
+   NestedInstallerFiles `usql.exe` with the PortableCommandAlias `usql`. komac
+   in the workflow changes the manifest of the last version, so it cannot add
+   the first one.
+4. Set the repository variable `WINGET_ENABLED` to `true`.
+
+The README says that winget does not have usql yet.
+
 
 ## W11. Report the three size defects upstream
 
@@ -1006,15 +1037,52 @@ evaluation syntax.
 267, an `\import` proposal.
 
 
-## W17. A password command hook
+## W17. A password command hook: Done
 
-Issue 422, accepted by the maintainer in the thread and moved here. Not started.
+Status: done on 2026-11-29. What was built:
+
+- A named connection takes `password_command` in its map. The setting
+  `usql.password_command` gives the command for every connection, and the
+  command of the connection wins. The maintainer asked for a key at the top
+  of `config.yaml`, but D6 gives every setting a section. So a
+  `password_command` at the top of the file is an error that says to move it
+  to `usql.password_command`. `\config`, `\uset` and `-O` set the setting.
+- `handler.CommandPassword` runs the command when a URL has no password. It
+  runs in `Open`, which `\c` and the start of usql use, for both
+  connections of `\copy`, and for `-W`. `-W` asks for a password only when
+  the command gives none.
+- No command runs for a URL that has a password, for an opaque URL such as
+  `sqlite3:file.db`, for a named connection of a driver and its parameters,
+  or for a URL that dbfwd opens.
+- `env.ReadPassword` runs the command through the shell of `env.Getshell`,
+  with the environment of the section `env`. The standard input of the
+  command is the protocol, the host, the port, the database and the username,
+  as `KEY=VALUE` lines from `dburl.URL.Normalize`. When the URL names no
+  user, the username is the user of the system.
+- The first line of the standard output of the command is the password. Its
+  standard error goes to the standard error of usql. A status other than 0,
+  or no output, gives no password and no error.
+- usql stops the command after a limit, with an error that names the
+  command. `handler.passwordSeconds` holds the limit, and TestDocNumbers
+  checks the README against it.
+- usql does not print the password, log it, or put it in a variable.
+
+The old text below says that usql resolves passwords through
+`github.com/xo/dburl/passfile`, called from `env/env.go`. `env/env.go` only
+ever called `passfile.Expand`, which expands a path. `handler/handler.go`
+called `passfile.Match` to read a password from `.usqlpass`, until 8d944fe
+removed that file on 2026-11-05. No code of usql reads a password through
+`passfile` now.
 
 Decided on 2026-11-29: the hook is a key `password_command` on a named
 connection, with a global key as the fallback. usql gives the command the
 protocol, host, port, database and username as `key=value` lines on standard
 input. The first line of the output of the command is the
 password.
+
+The text below is from before the item closed.
+
+Issue 422, accepted by the maintainer in the thread and moved here. Not started.
 
 Let a user point usql at a command that returns a password, so a password
 manager can be the source instead of a plaintext `.usqlpass`. The reporter has
@@ -1691,6 +1759,20 @@ Decided on 2026-11-29: `\copy` builds its INSERT with the `Loader` of
 dbmeta's package `dump`, from the target table. `\copy` refuses a database
 that dbmeta does not model.
 
+Held back on 2026-11-29. A change was built that day on dbmeta v0.51.1, and it
+is not merged. `NewLoader` applies the session clock and the uuid byte order
+of the target to values that another driver gives. With it, a MySQL
+`TIMESTAMP` moves by the local offset, and a uuid copied into SQL Server gets
+its bytes swapped. On 2026-11-29 usql asked dbmeta for these:
+
+- `NewTargetLoader`, which takes the dialect of the source and its
+  `SourceSession`.
+- `Loader.WithColumns`.
+- `Capability.Load`.
+- A SQLite date bound as the text that the dump writes.
+- `ReadTable`.
+- `ResolveTable`, which usql can do without.
+
 Source: requested on 2026-09-30. After the metadata readers went to dbmeta (D4),
 the `Copy` hook of `drivers.Driver` holds the last SQL that usql writes for one
 database or another. It needs a careful design, like W28. The maintainer set it
@@ -1970,6 +2052,23 @@ man page with the package `metadoc` of ox, and ships it in the archives.
 Nothing is committed under `man/`. So the points below that commit the pages
 under `man/`, test them against the generator, and set the date of a
 committed page no longer apply.
+
+Progress, 2026-11-29: usql(1) is done.
+
+- `usql __docs man` writes it. `__docs` is the hidden metadoc command of ox,
+  set in the options of `cmdline.go`.
+- `build.sh` packs the page as `usql.1` in each release archive, the static
+  ones too. The macOS universal job of `release.yml` packs it again.
+- The date of the page is `SOURCE_DATE_EPOCH`, or else the time of the
+  commit of the version tag. So each build of a version writes the same page.
+- ox keeps `__docs` out of its suggestions, so usql reads a DSN on the
+  command line as before. `TestManPageKeepsTheDSN` checks it.
+- `TestManPage` checks the `.TH` line and every option that the help shows.
+
+Still open: usql-commands(1) and usqlrc(5), and the page in the Homebrew
+formula, the AUR packages and the apt package. `usql-bin` can install
+`usql.1` from the tarball. A package that builds from source can run
+`usql __docs man`.
 
 Source: requested on 2026-10-01, after a review with Gemini and DeepSeek. The
 man pages are generated from code, a person can edit their prose, and every
@@ -2257,6 +2356,7 @@ Update, 2026-11-05, at the maintainer's request: the first nightly run passed on
 need to test every database. The workflow has no nightly run now, and its matrix
 names the main databases: `postgres-18`, `sqlserver-2025`, `mysql-26.7`,
 `sqlite3` and `duckdb`. Every other database is tested locally with dbrun.
+On 2026-11-29 `oracle-26ai` joined the matrix (W2).
 
 Not done: the manual checks of `docs/RELEASE.md` for changing passwords are
 still manual, and the describe commands are automated only on the two tables
@@ -3968,6 +4068,17 @@ a CSV file read through the csvq driver is held in memory, 623 MB for a file of
 way to read a large file is open. Discussion, with the batches of W29:
 https://github.com/xo/usql/discussions/597
 
+This item waits for the maintainer to choose the syntax of the new `\copy`,
+as phase 2 of W77 does. The proposal takes psql's form for a file on the
+current connection:
+
+    \copy TABLE [(cols)] FROM 'file'|STDIN|PROGRAM 'cmd' [WITH] (FORMAT csv, HEADER, DELIMITER 'c', NULL 's')
+
+usql reads one record of the file at a time with `encoding/csv`, so a large
+file is not held in memory. It binds one batch at a time through the Loader,
+and each batch commits alone, as the maintainer decided. W77 holds the rest
+of the proposal.
+
 ## W72. Move the statement classification to dbmeta: Done
 
 Source: GitHub 540, and the maintainer on 2026-11-04. `drivers/qtype.go` decides
@@ -4365,6 +4476,35 @@ new `\copy`, and are decided with it.
    - None of the new databases has run through a usql dump yet. RELEASE.md
      holds the check for Trino and InfluxQL.
 
+10. Built on 2026-11-29: `\dump -format sql|json|yaml`, and `--format` after
+    `--dump`. The option is an entry of `dump.Flags`.
+    - `sql` is the default, and writes the script.
+    - `json` is dbmeta's `Snapshot.JSON()`, which dbmeta's `ParseSnapshot()`
+      reads back. `yaml` is that JSON converted with `JSONToYAML` of
+      goccy/go-yaml, so it has the same keys in the same order. Neither
+      holds rows.
+    - `json` and `yaml` refuse `data-only`, `target`, `allow-lossy`,
+      `allow-text` and `restrict-key`. They take the patterns and
+      `schema-only`.
+    - `json` and `yaml` make no plan and need no target. So a database that
+      dbmeta reads but does not write, such as Trino, gives a snapshot
+      without `--target`.
+    - The tests are `TestSnapshotOptions`, `TestDumpFormat` and
+      `TestDumpCLI`.
+
+Phase 2, the new `\copy`, is still open. It waits for the maintainer to
+choose the syntax, as W71 does. The proposal keeps two forms. psql's form
+copies a file on the current connection:
+
+    \copy TABLE [(cols)] FROM 'file'|STDIN|PROGRAM 'cmd' [WITH] (FORMAT csv, HEADER, DELIMITER 'c', NULL 's')
+
+The same form takes `TO` in place of `FROM`. usql reads one record at a time
+with `encoding/csv`, and binds one batch at a time through the Loader. usql's
+own form copies between two connections, as `\copy SRC DST QUERY TABLE`. A
+new form with three arguments, `\copy SRC DST TABLE[(cols)]`, copies a table
+into the table of the same name on the destination. Each batch commits
+alone, as the maintainer decided.
+
 ## W78. SQL*Plus's slash line on Oracle: Dropped
 
 Dropped on 2026-11-29. The maintainer decided that a line with only `/` stays
@@ -4465,6 +4605,17 @@ question of PLAN.md, which no longer holds it.
   together, in their order, and not `-O` first as step 3 below said.
 - `ROW_COUNT` was set only after a statement that returns no rows. It is now
   set after every query and after `\gset`, as psql sets it.
+- On 2026-11-29 an alias took arguments. `metacmd.Words` reads the words
+  after the name of the alias, as `\set` reads its arguments. `runAlias`
+  saves and unsets each variable whose name is `arg` and a number, sets
+  `arg1` and on to the words, and runs the text. Then it sets the saved
+  values back, also after `\q` or an error. A word that is not given leaves
+  its variable unset, so `:arg2` stays as it is written, as in psql. An alias
+  with no words runs as before. `text.ErrAliasArguments` is gone.
+- One limit is left. A statement that an alias leaves in the query buffer
+  with no `;` is expanded when it is sent, after the words have their old
+  values again. The README says to end such a statement with `;` in the
+  text of the alias.
 
 ### What the maintainer asked for
 
@@ -5298,7 +5449,18 @@ removes the bucket and the signing from this work, and adds an outside
 account. A Launchpad PPA serves Ubuntu only. It builds from source with no
 network, so it needs the Go modules vendored.
 
-## W87. Answer scanner reports with govulncheck, OpenVEX and a security policy
+## W87. Answer scanner reports with govulncheck, OpenVEX and a security policy: Done
+
+Status: done on 2026-11-29. Parts 1, 2 and 3 below are done. The maintainer
+must still turn on the private vulnerability reporting of GitHub in the
+settings of `xo/usql`.
+
+- `docs/SECURITY.md` is the policy of part 3. A report goes through the
+  private vulnerability reporting of GitHub, at
+  <https://github.com/xo/usql/security/advisories/new>. Only the latest
+  release gets a fix. The policy says how usql checks its modules with
+  `govulncheck` and the VEX file of each release. `AGENTS.md` has a row for
+  it.
 
 Progress, 2026-11-29: parts 1 and 2 below are done.
 
@@ -5377,3 +5539,54 @@ What the maintainer decided:
 
 Until a driver leaves the default build, `processStateExemptions` in
 `globalstate_test.go` holds its findings.
+
+Built on 2026-11-29:
+
+- `optInDrivers` in `gen.go` lists chai, flightsql, saphana, voltdb and ydb.
+  saphana registers as `hdb`. Each entry gives its reason, and the removal
+  date 2027-02-28.
+- `gen.go` writes the build constraint `<tag> && !no_<tag>` for each of
+  them. So a build links one only when it names its tag, and
+  `-tags 'no_drivers voltdb'` links voltdb alone.
+- The default build and every release build of `build.sh` link none of the
+  five.
+- The README marks their rows with ‡. `usql voltdb://...` prints a hint to
+  run `go install -tags voltdb`.
+- Hard rule 10 of `AGENTS.md` names the opt-in drivers as its second
+  exception.
+
+The faults, in the versions that usql requires:
+
+- voltdb-client-go v1.0.18 calls `log.SetFlags(log.Lshortfile)` in
+  `node_conn.go`.
+- SAP/go-hdb v1.23.1 defines `-hdb.protTrace` and `-hdb.sqlTrace` in
+  `driver/trace.go`. Its issue 85 reported this in 2021.
+- grpc v1.85.0 imports `golang.org/x/net/trace` v0.63.0, for ydb and
+  flightsql. The build tag `grpcnotrace` of grpc removes the import. A build
+  of usql with `-tags 'ydb grpcnotrace'` is clean, but the test then reports
+  two exemptions that are not needed.
+- chai v0.18.0 imports cockroachdb/pebble/v2 v2.1.7, which imports
+  prometheus/client_golang v1.25.0. Its package `prometheus` imports
+  `expvar` only for the deprecated `NewExpvarCollector`, and `expvar` adds
+  `/debug/vars`.
+
+The reports go to voltdb-client-go, go-hdb and client_golang. None goes to
+grpc.
+
+What is left:
+
+1. When an upstream release fixes a fault, move `go.mod` to that release.
+   Then remove the entry of the driver in `optInDrivers` and its exemption in
+   `globalstate_test.go`.
+2. On 2027-02-28, remove each driver that is still opt-in, and remove its
+   scheme from dburl.
+
+Check by hand, because no CI job runs it:
+
+    go test -tags 'chai flightsql saphana voltdb ydb' -run TestNoDriverWritesProcessState .
+
+A known limit, which was there before this item: in a build of one driver
+that dbmeta has no model for, `TestEveryDriverReadsThroughDbmeta` fails with
+"no driver reads through dbmeta, so this guards nothing". A build with
+`-tags 'no_drivers voltdb'` shows it, and so does one with
+`-tags 'no_drivers csvq'`.

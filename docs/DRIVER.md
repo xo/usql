@@ -239,8 +239,9 @@ usql. dbmeta holds it, keyed by the dialect: the comment and quoting forms
 the lexer allows, what happens to a trailing semicolon, the statements that
 open and close a batch, whether a password change needs the old password, and
 how the database folds the case of a name. D5 records this. A database with
-no dbmeta model gets only block comments. W28 holds the 4 drivers whose
-statement handling waits for dbmeta.
+no dbmeta model gets only block comments. For example, dbmeta's models of
+Athena and Cosmos say that the database takes no trailing semicolon, and
+`drivers.Process` removes it with no code for either database (W28).
 
 A driver that cannot compile everywhere gives a constraint in the `Build`
 field, and `gen.go` adds it to the generated file under `internal`. This

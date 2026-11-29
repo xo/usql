@@ -951,11 +951,12 @@ Input/Output
                                     destination database
   \copy SRC DST QUERY TABLE(A,...)  copy results of query from source database into table's
                                     columns on destination database
-  \dump [OPTIONS] [FILE]            write the database as a usql script to the output, a file
-                                    or |pipe (OPTIONS: -target DRIVER, -schema-only,
-                                    -data-only, -schema PATTERN, -exclude-schema PATTERN,
-                                    -table PATTERN, -exclude-table PATTERN, -allow-lossy,
-                                    -allow-text, -restrict-key KEY)
+  \dump [OPTIONS] [FILE]            write the database as a usql script, or its schema as json
+                                    or yaml, to the output, a file or |pipe (OPTIONS: -format
+                                    FORMAT, -target DRIVER, -schema-only, -data-only, -schema
+                                    PATTERN, -exclude-schema PATTERN, -table PATTERN,
+                                    -exclude-table PATTERN, -allow-lossy, -allow-text,
+                                    -restrict-key KEY)
 
 Control/Conditional
   \set [NAME [VALUE]]               set script variable, or show all script variables if no
@@ -1411,6 +1412,7 @@ encoding              utf-8
 fetch_count           0
 on_error_stop         on
 pager                 "less -R"
+password_command      ""
 prompt1               "%S%N%m%/%R%# "
 prompt2               "%S%N%m%/%R%# "
 prompt3               ">> "

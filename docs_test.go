@@ -86,18 +86,6 @@ func TestDocNumbers(t *testing.T) {
 			t.Errorf("docs/DRIVER.md says RegisterFileType takes %d arguments. It takes %d", n, count)
 		}
 	})
-	t.Run("drivers of W28", func(t *testing.T) {
-		n := docNumber(t, filepath.Join("docs", "DRIVER.md"),
-			`W28 holds the (\d+) drivers whose statement handling waits for dbmeta\.`)
-		m := regexp.MustCompile(`(?m)^## W28\. Statement handling for (.+)$`).
-			FindStringSubmatch(readFile(t, filepath.Join("docs", "BACKLOG.md")))
-		if m == nil {
-			t.Fatal("docs/BACKLOG.md has no heading for W28 that names its drivers")
-		}
-		if names := splitList(m[1]); n != len(names) {
-			t.Errorf("docs/DRIVER.md says W28 holds %d drivers. Its heading names %d: %v", n, len(names), names)
-		}
-	})
 	t.Run("lines of the package comment", func(t *testing.T) {
 		n := docNumber(t, filepath.Join("docs", "DRIVER.md"), "`gen.go` reads (\\d+) other lines of the package comment\\.")
 		// the See: line is the one that the other lines are other than
