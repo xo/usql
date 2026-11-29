@@ -1,12 +1,14 @@
 package metacmd
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/xo/usql/env"
 	"github.com/xo/usql/feed"
 	"github.com/xo/usql/metacmd/describe"
+	"github.com/xo/usql/text"
 )
 
 func TestNames(t *testing.T) {
@@ -125,19 +127,30 @@ func TestCompletions(t *testing.T) {
 // TestExpandShell checks that a variable in the text of a command between
 // backticks is replaced as psql replaces it: :name by its value, :'name' by
 // its value quoted for the shell, and a variable that is not set not at all.
+// The shell cannot take a line end in a quoted word, so :'name' with such a
+// value stays as it is written, with psql's error. :name with such a value is
+// replaced.
 func TestExpandShell(t *testing.T) {
 	_ = env.Vars().Set("shellx", "it's")
+	_ = env.Vars().Set("shelln", "a\r\nb")
 	tests := []struct {
 		s, exp string
+		err    bool
 	}{
-		{"echo :shellx", "echo it's"},
-		{"echo :'shellx'", `echo 'it'\''s'`},
-		{"echo :nope :'nope'", "echo :nope :'nope'"},
-		{"echo a:b", "echo a:b"},
+		{"echo :shellx", "echo it's", false},
+		{"echo :'shellx'", `echo 'it'\''s'`, false},
+		{"echo :nope :'nope'", "echo :nope :'nope'", false},
+		{"echo a:b", "echo a:b", false},
+		{"echo :'shelln' :'shellx'", `echo :'shelln' 'it'\''s'`, true},
+		{"echo :shelln", "echo a\r\nb", false},
 	}
 	for _, test := range tests {
-		if got := expandShell(test.s); got != test.exp {
+		got, err := expandShell(test.s)
+		if got != test.exp {
 			t.Errorf("expandShell(%q): expected %q, got %q", test.s, test.exp, got)
+		}
+		if test.err != errors.Is(err, text.ErrShellArgLineEnd) {
+			t.Errorf("expandShell(%q): expected an error %t, got: %v", test.s, test.err, err)
 		}
 	}
 }

@@ -233,6 +233,10 @@ var varNames = []Entry{
 		`version of the database server, such as 16.2, set at each connection`,
 	},
 	{
+		`SERVER_VERSION_NUM`,
+		`version of the database server as a number, such as 180006 for 18.6, set at each connection to a database that has one`,
+	},
+	{
 		`SHELL_ERROR`,
 		"true if the last command of \\! or of a backtick failed, false if it succeeded",
 	},
@@ -439,7 +443,7 @@ var pvarNames = []Entry{
 	},
 	{
 		`time`,
-		`format used to display time/date column values (default RFC3339Nano)`,
+		`the Go time layout, or the name of a Go time constant, for every time/date column value (default "": each type as psql prints it)`,
 	},
 	{
 		`timezone`,

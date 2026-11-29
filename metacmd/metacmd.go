@@ -5,6 +5,7 @@ package metacmd
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -59,6 +60,10 @@ type Handler interface {
 	Buffer() *feed.Buffer
 	// Lookup returns the value of a variable, for expanding the buffer.
 	Lookup(string) (string, bool)
+	// Quote returns a value as a string literal, for :'name', or as a quoted
+	// name, for :"name" when the bool is set, as the database of the
+	// connection reads it.
+	Quote(string, bool) (string, error)
 	// Reset empties the query buffer and forgets the last query.
 	Reset()
 	// Push puts text in front of the input, as \e does with the edited query.
@@ -182,9 +187,11 @@ func Decode(it feed.Item) (func(Handler) (Option, []string, error), error) {
 // command such as \set reads them. Quotes are removed, a variable is replaced
 // by its value, and a shell command between backticks runs. An option list,
 // such as (format=csv), is a word as it is written. The handler gives these
-// words to an alias of the configuration file.
-func Words(it feed.Item) ([]string, error) {
-	p := &Params{Name: it.Name, item: it}
+// words to an alias of the configuration file. quote writes :'name' and
+// :"name". An error after which psql goes on, such as a value that the shell
+// cannot take, goes to stderr.
+func Words(it feed.Item, quote feed.Quote, stderr io.Writer) ([]string, error) {
+	p := &Params{Name: it.Name, item: it, quote: quote, stderr: stderr}
 	v := make([]string, 0, len(it.Args))
 	for _, a := range it.Args {
 		s, err := p.value(a, true, false)
@@ -275,6 +282,40 @@ type Params struct {
 	next int
 	// options is set once the option list of \g has been read.
 	options bool
+	// stderr is where warn writes, when the command has no Handler.
+	stderr io.Writer
+	// quote writes :'name' and :"name", when the command has no Handler.
+	quote feed.Quote
+}
+
+// warn writes an error that does not stop the command, as psql writes it and
+// goes on. Each error of a joined error is on a line of its own.
+func (p *Params) warn(err error) {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, e := range j.Unwrap() {
+			p.warn(e)
+		}
+		return
+	}
+	w := p.stderr
+	if w == nil && p.Handler != nil {
+		w = p.Handler.IO().Stderr()
+	}
+	if w != nil {
+		fmt.Fprintln(w, "error:", err)
+	}
+}
+
+// quoter returns what writes :'name' and :"name": the handler, the quote of
+// Words, or usql's own quoting when it is not connected.
+func (p *Params) quoter() feed.Quote {
+	switch {
+	case p.Handler != nil:
+		return p.Handler.Quote
+	case p.quote != nil:
+		return p.quote
+	}
+	return feed.Double
 }
 
 // Base returns the name of the command without its modifiers, such as dt for
@@ -305,8 +346,10 @@ func (p *Params) arg() (feed.Arg, bool) {
 // value returns the value of an argument.
 //
 // A string and a quoted name lose their quotes, and a variable is replaced by
-// its value: :'name' as a quoted string and :"name" as a quoted name, as in
-// psql. A shell command between backticks runs when exec is set. A quoted
+// its value: :'name' as a string literal and :"name" as a quoted name, which
+// the handler writes as the database of the connection reads them, as psql
+// does. When the value cannot be quoted, the error goes to stderr and the
+// variable stays as it is written, as in psql. A shell command between backticks runs when exec is set. A quoted
 // name keeps its quotes when pattern is set, so that a psql pattern can tell
 // it from a name that the database folds.
 func (p *Params) value(a feed.Arg, exec, pattern bool) (string, error) {
@@ -340,8 +383,12 @@ func (p *Params) value(a feed.Arg, exec, pattern bool) (string, error) {
 			case !ok:
 				b.WriteString(raw)
 			case part.Quote == '\'' || part.Quote == '"':
-				q := string(part.Quote)
-				b.WriteString(q + strings.ReplaceAll(v, q, q+q) + q)
+				s, err := p.quoter()(v, part.Quote == '"')
+				if err != nil {
+					p.warn(fmt.Errorf("variable %s: %w", raw, err))
+					s = raw
+				}
+				b.WriteString(s)
 			default:
 				b.WriteString(v)
 			}
@@ -350,7 +397,11 @@ func (p *Params) value(a feed.Arg, exec, pattern bool) (string, error) {
 				b.WriteString(raw)
 				continue
 			}
-			out, err := env.Exec(expandShell(part.Value))
+			cmd, err := expandShell(part.Value)
+			if err != nil {
+				p.warn(err)
+			}
+			out, err := env.Exec(cmd)
 			if err != nil {
 				return "", err
 			}
@@ -714,8 +765,14 @@ var shellVarRE = regexp.MustCompile(`:'([\pL_][\pL\pN_]*)'|:([\pL_][\pL\pN_]*)`)
 // expandShell replaces the variables in the text of a command between
 // backticks, as psql does: :name by its value, and :'name' by its value quoted
 // for the shell. A variable that is not set stays as it is written.
-func expandShell(s string) string {
-	return shellVarRE.ReplaceAllStringFunc(s, func(m string) string {
+//
+// The shell cannot take a line feed or a carriage return in a quoted word, so
+// :'name' with such a value stays as it is written too, and expandShell
+// returns an error for it with the text. psql reports the error and runs the
+// command, and so does usql.
+func expandShell(s string) (string, error) {
+	var errs []error
+	out := shellVarRE.ReplaceAllStringFunc(s, func(m string) string {
 		sub := shellVarRE.FindStringSubmatch(m)
 		name, quoted := sub[2], false
 		if sub[1] != "" {
@@ -725,9 +782,13 @@ func expandShell(s string) string {
 		switch {
 		case !ok:
 			return m
+		case quoted && strings.ContainsAny(v, "\r\n"):
+			errs = append(errs, fmt.Errorf("%w: \"%s\"", text.ErrShellArgLineEnd, v))
+			return m
 		case quoted:
 			return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
 		}
 		return v
 	})
+	return out, errors.Join(errs...)
 }

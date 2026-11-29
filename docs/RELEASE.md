@@ -13,23 +13,35 @@ file, not here. When a check finds a fault, record it in
 
 Read these first. Some of them can stop the release.
 
-- `%R` in a prompt shows only `=`, `@` or `-`, because rline draws one prompt
-  for an entry. rline's backlog item 33 holds a prompt for each row. The
-  prompt escape `%l` is not written (W26).
 - ODBC no longer reads `usql_trim`, and the key is dropped for good. csvq's
   `SHOW` prints nothing, because csvq prints its answer and returns no rows.
   The maintainer decided both on 2026-11-29 (W28).
-- A binary value on SQLite and DuckDB, through the drivers sqlite3,
-  moderncsqlite and duckdb, prints as `\x00\xffA` and not as `\x00ff41`.
-  dbmeta says which columns are binary only for cassandra, hana, mysql,
-  oracle, postgres, presto, sqlserver, trino and vertica. usql asked dbmeta
-  for the others.
+- When `\pset timezone` is not set, a timestamp with a time zone prints in
+  the zone that the driver gives it (W60). The DuckDB driver gives UTC.
+  Both PostgreSQL drivers print in the `TimeZone` of the session, as psql
+  does. `\pset timezone Local` prints in the zone of the machine on every
+  driver.
+- With pgx, a `TimeZone` that usql cannot read leaves a timestamp with a time
+  zone in the zone of the machine, with no error (W60). usql reads a name of
+  the IANA database, such as `Asia/Kolkata`, and a POSIX zone with no
+  daylight saving time, such as `<+07>-07` from `SET TIME ZONE 7` or
+  `UTC+3`. It does not read a POSIX zone with a rule for daylight saving
+  time, such as `EST+5EDT,M3.2.0,M11.1.0`.
 - With libpq, an xid8 column is aligned to the left, where psql aligns it to
   the right. lib/pq gives the column no database type name, so usql cannot
   find its type (W63).
-- `\copy` still writes its own SQL: the INSERT, and the query for the columns of
-  the target. The placeholder of each database comes from dbmeta. W29 moves the
-  rest, and is due before the release.
+- `\copy` refuses a destination that dbmeta cannot read and fill: csvq,
+  Redshift, BigQuery, Couchbase, Neo4j and Pinot. Before, it inserted each row
+  into each of them but Pinot. dbmeta has models of Redshift and BigQuery with
+  no type functions, and its models of Couchbase and Neo4j read no columns.
+- On MySQL and MariaDB, usql reads `sql_mode` once, when it connects. After a
+  `SET sql_mode` that adds or removes `NO_BACKSLASH_ESCAPES`, `:'name'` with
+  a backslash in its value writes a literal that the server reads as another
+  value, until `\c` connects again (W3).
+- On Vertica, `:'name'` with a backslash in its value is written as if
+  `standard_conforming_strings` is on. dbmeta v0.54.0 does not read the
+  setting yet, so a session with it off reads another value (W3). Not run
+  on a server.
 - `--dump` has gaps in dbmeta, which W77 and W82 list. The ones that change
   data: a MySQL `TIMESTAMP` moves when the client is not in UTC, a JSON column
   of MariaDB loses its check of `json_valid`, and the values of an Oracle REF
@@ -51,9 +63,9 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.51.1, dburl v0.59.1, ox v0.7.1,
-tblfmt v0.24.1, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
-v0.11.1, all in `go.mod`.
+usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
+tblfmt v0.24.1, transit v0.7.11, rline v0.15.2, rasterm v0.3.1 and zuzu
+v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -203,6 +215,11 @@ package and the `stmt` package (W36).
 - rline v0.14.0 does not draw a line again when Enter accepts it, as readline
   does (its D89). The recordings of `TestCLI` lost the second drawing of
   each line.
+- rline v0.15.0 writes the prompt once. When it draws the line again, it
+  moves the cursor past the prompt, as readline does (its D90). So a program
+  that waits for the prompt does not read it twice. In the recordings of
+  `TestCLI`, each draw after the first starts with a move of the cursor in
+  place of the prompt.
 - The text of `\echo -n` and `\warn -n` stays on the row, and the next
   prompt starts after it, as in psql. The line editor drew the prompt over
   it. rline v0.6.0 starts the line in the column that the output left the
@@ -261,6 +278,36 @@ package and the `stmt` package (W36).
 - `\\` separates a meta command from a meta command or a statement after it
   on the same line, as in psql, so `\echo a \\ \echo b` prints two lines
   (W35). Before, usql printed `Invalid command \`.
+- Any other `\\`, at the start of a line, after a statement or after another
+  `\\`, is an invalid command, as in psql. After a meta command that fails,
+  usql drops the rest of the line, as psql does. So `\x \\ select 1; \\
+  select * from foo;` runs `\x` and `select 1` and then reports `\\`, and
+  `\foo \echo a` does not print `a` (W3, issue 165). Before, usql ran the
+  rest of the line.
+- In an argument of a meta command, `::name` is a `:` and the variable
+  `:name`, as in psql, so `\echo x::foo` prints `x:bar` when `foo` is `bar`
+  (W3, transit v0.7.11). In a statement, `::` is still a cast.
+- The highlighter and the input read every meta command of usql with its
+  modifiers, such as `\list+`, `\k+` and `\dtx+` (W35, transit v0.7.10).
+  Before, transit's grammar lacked 16 commands of usql, and read the
+  modifiers of `\list`, `\k` and `\kube` as part of the name.
+  `TestGrammarCommands` fails when usql adds a command that the grammar does
+  not know.
+- `:'name'` and `:"name"` write the value as the database of the connection
+  reads a string literal and a quoted name, with dbmeta's `dump.QuoteLiteral`
+  and `dump.QuoteIdentifier` (W3). On PostgreSQL, a value with a backslash is
+  ` E'...'`, with the space that psql writes. On SQL Server, a literal is
+  `N'...'` and a name is `[...]`. On MySQL and MariaDB, a name is between
+  backticks, and a backslash in a literal is written by the `sql_mode` of the
+  session, which usql reads once when it connects. When dbmeta cannot write a
+  value, such as a value with a NUL, usql reports the error and leaves the
+  variable as it is written, as psql does. Before, usql doubled the quote and
+  nothing else, on every database. When it is not connected, usql still does
+  that, where psql refuses.
+- In a command between backticks, `:'name'` with a value that holds a line
+  feed or a carriage return stays as it is written, and usql reports `shell
+  command argument contains a newline or carriage return`, as psql does (W3,
+  issue 166). Before, usql quoted the value for the shell.
 - `\prompt` in a file of `\i`, `-f` or `init.sql` reads its answer from the
   terminal, or from standard input with `-f`, as in psql (W3). Before, it
   read the next line of the file as its answer.
@@ -314,6 +361,10 @@ It has no metadata query of its own (D3, D4).
     and names a table outside the search path with its schema.
   - `\dAp` prints the name of a function alone, `\dC+` prints `no` for a
     cast with no function, and `\dRs+` has psql's columns with Conninfo.
+  - The second pattern of `\dAc` and `\dAf` matches a type, as psql's
+    TYPEPTRN does (dbmeta v0.52.0, its D309, and W46). It matches the input
+    type of an operator class, and the types of the classes of an operator
+    family. It matched the name of the class or the family before.
   - A list with no rows keeps psql's columns.
   - `\dA` writes the type of an access method with a capital, as `Index`,
     and `\da` writes `*` for an aggregate with no arguments, as `count(*)`.
@@ -365,9 +416,28 @@ usql's own settings left `\set` for the new `\uset`, which works as `\pset` does
   last prompt1, so that prompt2 and prompt3 line up with it. A prompt escape
   `%0xNN` gives the byte with the hexadecimal code NN. Before, a code with a
   letter, such as `%0x1b`, did not work.
-- `%#` shows `>`, also in a transaction. It showed `~` in a transaction that
-  `\begin` started. It does not yet show `#` for a superuser, because dbmeta
-  has no fact for it yet (W3).
+- The prompt escape `%l` is new, and shows the number of the line in the
+  current statement, from 1, as in psql (W26). In prompt1 it is the number
+  of the first row of the entry, which is 1 for a new statement. In prompt2
+  it is the number of the row. In prompt3 it is the number of the last line
+  of the COPY statement.
+- Each row of an entry after a line end has its own prompt2, so `%R` and
+  `%l` show the state and the number of that row, as in psql (W26). `%R`
+  shows `'` in a string, `"` in a quoted name, `$` in a dollar quote, `*` in
+  a block comment, `(` in parentheses that are not closed, and `-`
+  otherwise. The usql grammar of transit decides each state for the dialect,
+  so a MySQL name between backticks and a SQL Server name between `[` and
+  `]` show `"`. A block comment does not nest in the grammar, so after `/*
+  /* */` a row shows `-` where psql shows `*`. rline v0.15.2 calls usql for
+  the prompt of each row (its D96). A row that only wraps shows prompt2 with
+  `-` for `%R` and the number of the second row for `%l`, as before. When a
+  wider prompt appears, as when `%l` reaches 10, rline moves the rows above
+  it to the right, so that all the rows line up. psql does not.
+- `%#` shows `#` for a superuser and `>` otherwise, as psql does, also in a
+  transaction (W3). It showed `~` in a transaction that `\begin` started.
+  usql asks the database once for each connection, with the statement that
+  dbmeta has for it (v0.52.0, its D309). A database with no statement, such
+  as SQLite, shows `>`, and so does a statement that fails.
 - `\uset` shows every setting as a table, `\uset NAME` shows one, and `\uset NAME
   VALUE` sets it and says so. A value is read as an argument of any meta command.
 - `\set pager less` and `\unset quiet` are errors that say to use `\uset`, so a
@@ -498,7 +568,7 @@ What describes a database moved from `drivers.Driver` to dbmeta (D5):
   is not finished when `\g` is typed goes to the server as it is, and fails there.
 - what happens to a trailing semicolon
 - the case of column names
-- the placeholder of the INSERT of `\copy`, whether a write needs autocommit,
+- the INSERT of `\copy`, with its placeholders and its batches (W29),
   whether every statement is a query, and the name of a product with no
   statement for its version
 - scanning a column into the type that the driver reports (the MySQL family and
@@ -540,6 +610,47 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 - PostgreSQL prints more as psql does, with both drivers (W63). float4 has
   the digits of a float4, oid, xid, cid and xid8 are aligned to the right,
   and libpq prints time and timetz as psql does and not as a timestamp.
+- A date, a time and a timestamp print as psql prints them, on each
+  database where dbmeta v0.52.0 gives the kind of a column from its type
+  (W60, dbmeta's D309). These are PostgreSQL, CockroachDB, CrateDB, the MySQL
+  family, SQL Server, Oracle, SQLite and DuckDB:
+
+  | Type                     | Before                          | Now                        |
+  | ------------------------ | ------------------------------- | -------------------------- |
+  | date                     | `2026-10-10T00:00:00Z`          | `2026-10-10`               |
+  | timestamp                | `2026-10-10T12:34:56.5Z`        | `2026-10-10 12:34:56.5`    |
+  | timestamp with time zone | `2026-10-10T12:34:56+07:00`     | `2026-10-10 12:34:56+07`   |
+
+  An offset has its minutes and its seconds only when they are not zero, as
+  in `+05:30`. A fraction of a second has no zeros at its end, and keeps each
+  digit that the value holds, so a `datetime2` of SQL Server keeps 7 digits.
+  A year before 1 AD ends with `BC`, as in `4713-01-01 BC`. An Oracle DATE
+  holds a time of day, so it prints as a timestamp. A value that the driver
+  gives as text, such as `infinity` or a time of pgx, prints as that text.
+  `\gset` and `\gexec` get the same text as the table. A timestamp with a
+  time zone prints in the zone of `\pset timezone`. When that is not set, a
+  timestamp of PostgreSQL prints in the `TimeZone` of the session with both
+  drivers, as psql prints it, and follows `SET TIME ZONE`. The pgx driver
+  reads the zone with a new driver hook, `SessionZone`, because pgx gives
+  the value in the zone of the machine. Another driver gives the zone ("Known
+  gaps" says which).
+  `\pset time` is now unset by default. A Go layout in `\pset time` prints
+  every date and time with that layout, as before, and `\pset time
+  RFC3339Nano` gives the output of the old default. A column of a type that
+  dbmeta gives no kind, and the data of `\chart`, still print in RFC 3339.
+  On PostgreSQL 18, pgcompare finds the aligned and unaligned output of
+  date, time, timetz, timestamp and timestamptz the same as psql's with both
+  drivers. Only the quotes of csv differ.
+- `\pset timezone` moves no value of SQLite, because dbmeta gives no SQLite
+  type a time zone (W60). It moved a TIMESTAMP column before.
+- Both SQLite drivers read a date and a timestamp as SQLite stores them, as
+  the `sqlite3` command line prints them (dburl v0.59.2, its D79). Before,
+  dburl set `_loc=auto` for go-sqlite3, which moved a value with no offset
+  from UTC to the zone of the machine, so that west of UTC a DATE printed
+  the day before. It set `_timezone=Local` for moderncsqlite, which moved a
+  value with an offset to the zone of the machine. go-sqlite3 now also
+  returns a timestamp stored as a Unix integer in UTC. A URL that names
+  `_loc=auto` or `_timezone=Local` still gets the old reading.
 - An aligned table measures a cell by grapheme cluster (tblfmt v0.19.2), so
   an emoji with a skin tone, a flag, a keycap or U+FE0F keeps its column
   aligned (W63).
@@ -552,8 +663,12 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   dbmeta says which column types are binary: `\x` and lower case hex, and
   `\x` alone for an empty value. dbmeta says it since v0.27.0 (its D258),
   and v0.51.1 says it for Cassandra, SAP HANA, MySQL, Oracle, PostgreSQL,
-  Presto, SQL Server, Trino and Vertica. tblfmt v0.21.1 writes the text in
-  every format. "Known gaps" says what SQLite and DuckDB print. usql printed
+  Presto, SQL Server, Trino and Vertica. v0.52.0 (its D309) adds a BLOB
+  column of SQLite and DuckDB, through the drivers sqlite3, moderncsqlite
+  and duckdb, which printed `\x00\xffA` where they now print `\x00ff41`. A
+  SQLite expression with no declared type, such as `select x'00ff41'`, has
+  no type name, so it still prints as `\x00\xffA`. tblfmt v0.21.1 writes the
+  text in every format. usql printed
   a binary value with Go escapes before, as in `"\x15\x1C/\x00"`. An Oracle
   `RAW(16)` whose column name holds `id`, in any case, such as `staff_id`
   or `GUID`, is how Oracle stores a GUID, and prints as a lower case UUID,
@@ -778,6 +893,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
   refuses `-data-only`, `-target`, `-allow-lossy`, `-allow-text` and
   `-restrict-key`. It needs no target, so a database that dbmeta reads but
   does not write, such as Trino, gives a snapshot without `--target`.
+- A dump with `-schema-only` keeps the settings at the start of the script,
+  as pg_dump does. Before, it left out `SET check_function_bodies = false`,
+  so on PostgreSQL a function of LANGUAGE sql failed to load before its
+  tables existed. A dump with `-data-only` keeps them too.
 - `\gset` with a query that returns no row gives psql's error, `no rows
   returned for \gset`. usql stopped with a panic before.
 - `USQL_DSN` names the DSN to open when the command line names none. A
@@ -1041,11 +1160,13 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - usql sets psql's automatic variables (W3). After each query it sets
   `ERROR`, `SQLSTATE`, `LAST_ERROR_MESSAGE` and `LAST_ERROR_SQLSTATE`. After
   `\!` and a backtick it sets `SHELL_ERROR` and `SHELL_EXIT_CODE`. On
-  connect it sets `DBNAME`, `HOST`, `PORT`, `USER` and
-  `SERVER_VERSION_NAME`, and it unsets them on disconnect. At start it sets
-  `VERSION`, `VERSION_NAME` and `VERSION_NUM`. `SQLSTATE` is empty for a
-  driver that gives none, such as SQLite and SQL Server. usql does not set
-  `SERVER_VERSION_NUM` yet.
+  connect it sets `DBNAME`, `HOST`, `PORT`, `USER`, `SERVER_VERSION_NAME`
+  and `SERVER_VERSION_NUM`, and it unsets them on disconnect. At start it
+  sets `VERSION`, `VERSION_NAME` and `VERSION_NUM`. `SQLSTATE` is empty for
+  a driver that gives none, such as SQLite and SQL Server.
+  `SERVER_VERSION_NUM` is the version as one number, such as 180006 for
+  PostgreSQL 18.6, from dbmeta (v0.52.0, its D309). It is not set for a
+  database that has no such number, such as SQLite.
 - `TestNoDriverWritesProcessState` in `globalstate_test.go` fails when the
   init function of a driver changes global process state, such as the
   default logger, `flag.CommandLine` or `http.DefaultServeMux` (W20). It
@@ -1069,11 +1190,49 @@ the XDG Base Directory specification on Linux and other Unix systems.
   (W34). `usql __docs man` writes it, from the options of the command line.
   Its date comes from `SOURCE_DATE_EPOCH`, or from the commit of the version
   tag, so each build of a version writes the same page.
+- Each release archive also holds `usql-commands.1` and `usqlrc.5` (W34).
+  `usql __docs usql-commands` writes usql-commands(1), the meta commands in
+  the sections of `\?`, and the variables and the settings in the sections of
+  `\? variables`. `usql __docs usqlrc` writes usqlrc(5), the formats of
+  `config.yaml` and `init.sql`, with the default of each setting. It also
+  says that usql no longer reads `.usqlpass`, and what replaces it. The names,
+  the descriptions and the defaults come from the code, and the prose is
+  written in `manpage.go`. The dates are those of `usql.1`.
 - A new workflow, `.github/workflows/winget.yml`, adds each release to the
   winget package `usql.usql`, with the zip of windows-amd64 (W10). It does
   nothing until the maintainer forks `microsoft/winget-pkgs`, stores a token,
   submits the first version by hand, and sets `WINGET_ENABLED` to `true`.
   The README says that winget does not have usql yet.
+
+### `\copy` and dbmeta's loader
+
+`\copy` builds its INSERT with the loader of dbmeta's package `dump` (W29,
+dbmeta's D310). The maintainer decided it on 2026-11-29.
+
+- dbmeta finds the destination table as the database finds it: the search
+  path on PostgreSQL and DuckDB, the schema of the session on MySQL, dbo on
+  SQL Server, temp and then main on SQLite, and a synonym on Oracle. dbmeta's
+  `Dialect.SplitIdentifier` splits the name of the table and of each column
+  as the database reads it, so a name between brackets, such as `[dbo].[t]`,
+  works on SQL Server and SQLite. A name that is not quoted is folded as the
+  database folds it. A name with more than a schema and a table, or with an
+  empty part, such as `db..t`, is refused.
+- dbmeta reads the columns of the table from the catalog. A column that the
+  database computes is left out. A copy that names one fails, and so does a
+  copy that names a column twice.
+- Each value is converted to the type of its column. A value is read by the
+  rules of the driver of the source, so a MySQL `TIMESTAMP` keeps its instant
+  when the client is not in UTC, and a SQL Server `UNIQUEIDENTIFIER` keeps the
+  order of its bytes. Before, the TIMESTAMP moved by the offset of the client.
+- The rows go in batches of one INSERT each, and each batch commits alone.
+  Before, all the rows went in one transaction, one INSERT for each row. pgx
+  and lib/pq keep the COPY of PostgreSQL, with the converted values.
+- A destination that dbmeta cannot read and fill is refused with an error
+  that names the driver.
+- The `Copy` hook of `drivers.Driver` takes a `drivers.CopyTable` and a
+  `*drivers.CopyRows`. `drivers.CopyWithInsert`,
+  `drivers.FlexibleCopyWithInsert`, `drivers.CopyWithInsertNoTransaction` and
+  `drivers.CopyTarget` are gone.
 
 ### Fixes found while writing usql.app
 
@@ -1153,6 +1312,13 @@ wrong. Each fix has a test.
   usql asks for the rows with the prompt of the setting prompt3, `>> ` by
   default. dbmeta v0.51.0 decides which
   statements are such a copy (its D307).
+- A `COPY ... FROM STDIN` in the text of `-c` reads its rows from the
+  standard input of usql, up to a line that holds only `\.` or the end of the
+  input, as psql does. So `printf '1\tone\n' | usql -c 'copy t from stdin'`
+  loads one row. The text of `-c` holds only statements and meta commands,
+  and the lines after the COPY in it run after the copy. At a terminal, usql
+  asks for the rows as it does for a COPY typed there. Before, usql read the
+  rows from the text of `-c` (W79).
 - A `\o` in a file of `\i` stays on after the file ends, as in psql. A file
   of `\i` writes to the output that `\o` set before it, and a `\q` in the
   file ends only the file. Before, the output went back to standard output.
@@ -1187,7 +1353,12 @@ more than a few at a time.
 For every driver in the build, check that it connects, and that the banner
 names the database and its release. On PostgreSQL, check that
 `select application_name from pg_stat_activity where pid = pg_backend_pid()`
-prints `usql`. Check that `usql URL -c 'select 1' >
+prints `usql`. Check that the prompt ends in `#` for a superuser and in `>`
+for another user, on PostgreSQL, CockroachDB, CrateDB, MySQL, MariaDB, SQL
+Server and Oracle, and that `\c` to the other user changes it. PostgreSQL 18
+was checked on 2026-11-30. Check that `\echo :SERVER_VERSION_NUM` prints a
+number on PostgreSQL, CockroachDB, CrateDB, Redshift, MySQL and MariaDB.
+Check that `usql URL -c 'select 1' >
 out.txt` and `usql URL -D > dump.sql`, run at a terminal, write no banner
 into the file. For the new drivers, check one query and
 one error, and a wrong password:
@@ -1256,10 +1427,16 @@ For each, check:
 - a `;` inside a string, a quoted name, a comment, and, where the dialect
   has them, a dollar quote and a backtick
 - a statement over several rows, at a terminal and in a script
+- with `\uset prompt2 '%l%R> '`, a statement over several rows at a
+  terminal, with a row that starts inside a string, a quoted name, a block
+  comment and parentheses, and, where the dialect has them, a dollar quote,
+  a backtick and a `[`. `%R` shows the state of the text before each row
 - `select 1 \g`, `\g` on an empty buffer, `\gx`, `\gset`, `\gexec`, and
   `\g (format=csv) FILE`
 - variables: `:x`, `:'x'`, `:"x"`, `:{?x}`, a value that holds a `;` or a
-  quote, and a `::` cast
+  quote, and a `::` cast. On PostgreSQL, MySQL and SQL Server, run `\set v
+  'a\\b'` and then `select :'v';`, which must print `a\b`. On MySQL, run it
+  again on a URL that ends with `?sql_mode=%27NO_BACKSLASH_ESCAPES%27`.
 - `\c` to a database with other forms, then a statement that the new forms
   read differently
 - CQL: `BEGIN BATCH` … `APPLY BATCH`
@@ -1297,7 +1474,11 @@ tables with keys, indexes, views and rows of several types:
       empty database, gives the same rows. A second dump of the copy is the
       same text, apart from the name of a MySQL database.
 - [ ] `--schema-only`, then `--data-only`, into an empty database, gives the
-      same as the whole dump.
+      same as the whole dump. On 2026-11-30, on PostgreSQL 18 with dbmeta's fixture
+      `dump`, the schema loaded and the rows did not. The tables
+      `parent_a` and `parent_b` have foreign keys to each other, and a dump
+      of the rows alone runs with those keys in place. pg_dump has the same
+      limit, and warns that such a restore needs `--disable-triggers`.
 - [ ] `--target duckdb` from PostgreSQL and `--target sqlite` from MySQL
       warn for each column that is not exact and each view that is not
       translated, and the script loads.
@@ -1354,6 +1535,16 @@ At a terminal:
   Windows Terminal and on one terminal of Linux or macOS. Typing after it
   inserts the keys, no completion menu opens, and the bell rings at most once
   for each change of focus.
+- [ ] With `\uset prompt1 '%l=> '` and `\uset prompt2 '%l-> '`, type
+      `select` and Enter. The first row shows `1=> ` and the second row
+      shows `2-> `. Type `\e`, write a statement of two rows with no `;`
+      in the editor, and save it. The prompt of the next entry shows `3=> `.
+- [ ] With `\uset prompt2 '%l%R> '`, type `select 'a`, Enter, `b'`, Enter,
+      `|| (1`, Enter, `+ 2) /* x`, Enter, `*/;` and Enter. The rows after
+      the first show `2'> `, `3-> `, `4(> ` and `5*> `. Paste the five rows
+      at once, and check the same prompts. Recall the entry with Up, close
+      the string on the first row, and check that the prompts of the rows
+      below it change.
 - [ ] Enter a statement over two rows, then another statement. Ctrl-R, a few
       letters, and Ctrl-R again find the newer statement, then the one over
       two rows, whose second row lines up under the prompt, as with Up.
@@ -1385,6 +1576,8 @@ At a terminal, with PAGER unset, with `PAGER=less`, and with
 ### Scripts, pipes and the command line
 
 - `-c` with a statement, with a meta command, and with several of each
+- `-c 'copy t from stdin'` on PostgreSQL, with the rows from a pipe and typed
+  at a terminal, against psql
 - `-f FILE`, `\i`, `\ir`, a file that ends without a `;`, and Windows line
   endings
 - `\if`, `\elif`, `\else` and `\endif` in a file of `-f`, in a file of `\i`
@@ -1403,7 +1596,9 @@ At a terminal, with PAGER unset, with `PAGER=less`, and with
   completion scripts of `--completion-script-bash`, `-zsh`, `-fish` and
   `-powershell` in each shell
 - `\copy` between two databases, and into a database with no transactions,
-  such as rqlite
+  such as rqlite. A copy into a name that is not quoted, into a schema that
+  the copy does not name, and into a list of columns. A copy into csvq is
+  refused with an error that names csvq.
 
 ### The configuration
 
@@ -1439,6 +1634,15 @@ that read their arguments in a new way most: `\set`, `\echo`, `\o`, `\g`,
 Run `\chart spec=NAME` with a spec in the directory of `charts.path`, in a
 terminal with graphics and with `file=`.
 
+### Dates and times
+
+On each base database, select a date, a time, a timestamp and a timestamp
+with a time zone, with `\pset time` unset. Make sure that each prints as
+psql prints its type, and that `\pset timezone America/New_York` moves only
+the timestamp with a time zone. This was checked on PostgreSQL 18 with pgx
+and libpq, MySQL 26.7, SQL Server 2025, SQLite and DuckDB on 2026-11-30. It
+was not checked on Oracle.
+
 ### Column alignment
 
 On each base database, select a column of each numeric type and a column of
@@ -1458,8 +1662,9 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
   A build with no tags lists none of chai, flightsql, saphana, voltdb and
   ydb, and `usql voltdb://localhost` prints the hint to build with
   `-tags voltdb` (W89)
-- `man ./usql.1` from a release archive shows the page, and `usql pg` still
-  reads `pg` as its DSN and connects (W34)
+- `man ./usql.1`, `man ./usql-commands.1` and `man ./usqlrc.5` from a
+  release archive show the pages, the darwin universal archive too, and
+  `usql pg` still reads `pg` as its DSN and connects (W34)
 - `\chart` in a build with no tags, and the error of `\chart` in a build with
   `-tags no_charts`
 - `\chart` in a build with `CGO_ENABLED=0`, on macOS, Windows and Linux, with

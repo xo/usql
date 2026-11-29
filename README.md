@@ -70,8 +70,12 @@ Go][] or [via Docker][]:
 3. Move the extracted executable to somewhere on your `$PATH` (Linux/macOS) or
    `%PATH%` (Windows)
 
-Each archive also holds the man page `usql.1`. On Linux and macOS, copy it to
-`/usr/local/share/man/man1`, and then `man usql` shows it.
+Each archive also holds three man pages. `usql.1` is the command line,
+`usql-commands.1` is the meta commands and the variables, and `usqlrc.5` is
+the configuration files. On Linux and macOS, copy `usql.1` and
+`usql-commands.1` to `/usr/local/share/man/man1`, and `usqlrc.5` to
+`/usr/local/share/man/man5`. Then `man usql`, `man usql-commands` and
+`man usqlrc` show them.
 
 The Windows Package Manager (`winget`) does not have `usql` yet. When the
 package `usql.usql` is published there, this command installs `usql`:
@@ -239,7 +243,7 @@ $ go build -tags 'no_drivers cassandra moderncsqlite mysql'
 $ ./usql -c '\drivers'
 Available Drivers:
   cassandra [ca, cql, scy, cass, scylla, datastax]
-  moderncsqlite [sq, mq, sqlite, sqlite3, modernsqlite]
+  moderncsqlite [mq, sq, sqlite, sqlite3, modernsqlite]
   mysql [my, maria, aurora, mariadb, percona]
 ```
 
@@ -751,26 +755,26 @@ $ usql sqlserver://sa:pass@localhost
 Connected with driver sqlserver (Microsoft SQL Server 2025 17.0.5005.3, RTM-CU9, Enterprise Developer Edition (64-bit))
 Type "help" for help.
 
-ms:sa@localhost/master=> select * from authors;
+ms:sa@localhost/master=# select * from authors;
  author_id |     name
 -----------+--------------
          1 | Isaac Asimov
          2 | Stephen King
 (2 rows)
 
-ms:sa@localhost/master=> select title from books
-ms:sa@localhost/master-> where author_id = 2
-ms:sa@localhost/master-> \p
+ms:sa@localhost/master=# select title from books
+ms:sa@localhost/master-# where author_id = 2
+ms:sa@localhost/master-# \p
 select title from books
 where author_id = 2
-ms:sa@localhost/master-> \g
+ms:sa@localhost/master-# \g
  title
 --------
  Carrie
  Cujo
 (2 rows)
 
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
 A command takes one or more parameters. A parameter can be quoted with either
@@ -879,8 +883,8 @@ Informational
                                     sequence, or index
   \da[Sx+] [PATTERN]                list aggregates
   \dA[x+] [PATTERN]                 list access methods
-  \dAc[x+] [AMPTRN [PATTERN]]       list operator classes
-  \dAf[x+] [AMPTRN [PATTERN]]       list operator families
+  \dAc[x+] [AMPTRN [TYPEPTRN]]      list operator classes
+  \dAf[x+] [AMPTRN [TYPEPTRN]]      list operator families
   \dAo[x+] [AMPTRN [PATTERN]]       list operators of operator families
   \dAp[x+] [AMPTRN [PATTERN]]       list support functions of operator families
   \db[x+] [PATTERN]                 list tablespaces
@@ -1258,26 +1262,32 @@ When a script variable `NAME` has been `\set`, then `:NAME`, `:'NAME'`, and
 
 <!-- EXAMPLE interpolate -->
 ```sh
-ms:sa@localhost/master=> \set FOO 'Stephen King'
-ms:sa@localhost/master=> select * from authors where name = :'FOO';
+ms:sa@localhost/master=# \set FOO 'Stephen King'
+ms:sa@localhost/master=# select * from authors where name = :'FOO';
  author_id |     name
 -----------+--------------
          2 | Stephen King
 (1 row)
 
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
-Where a runtime variable is used as `:'NAME'` or `:"NAME"` the interpolated
-value will be quoted using `'` or `"` respectively:
+Where a runtime variable is used as `:'NAME'` or `:"NAME"`, the interpolated
+value is quoted as a string literal or as a quoted name, as the database of
+the connection reads it. On SQL Server, `:'NAME'` gives `N'...'` and
+`:"NAME"` gives `[...]`. On MySQL, `:"NAME"` gives a name between backticks.
+On PostgreSQL, a value with a backslash gives ` E'...'`, as in `psql`. When
+`usql` is not connected, the value is quoted with `'` or `"`, and each `'` or
+`"` in it is doubled. When a value cannot be quoted for the database, `usql`
+reports an error and leaves the variable as it is written:
 
 <!-- EXAMPLE interpolate-quoted -->
 ```sh
-ms:sa@localhost/master=> \set TBLNAME authors
-ms:sa@localhost/master=> \set COLNAME name
-ms:sa@localhost/master=> \set FOO 'Isaac Asimov'
-ms:sa@localhost/master=> select * from :TBLNAME where :"COLNAME" = :'FOO'
-ms:sa@localhost/master->
+ms:sa@localhost/master=# \set TBLNAME authors
+ms:sa@localhost/master=# \set COLNAME name
+ms:sa@localhost/master=# \set FOO 'Isaac Asimov'
+ms:sa@localhost/master=# select * from :TBLNAME where :"COLNAME" = :'FOO'
+ms:sa@localhost/master-#
 ```
 
 The query buffer and interpolated values can be displayed with `\p` and
@@ -1285,12 +1295,12 @@ The query buffer and interpolated values can be displayed with `\p` and
 
 <!-- EXAMPLE interpolate-print -->
 ```sh
-ms:sa@localhost/master=> select * from :TBLNAME where :"COLNAME" = :'FOO'
-ms:sa@localhost/master-> \p
-select * from authors where "name" = 'Isaac Asimov'
-ms:sa@localhost/master-> \raw
+ms:sa@localhost/master=# select * from :TBLNAME where :"COLNAME" = :'FOO'
+ms:sa@localhost/master-# \p
+select * from authors where [name] = N'Isaac Asimov'
+ms:sa@localhost/master-# \raw
 select * from :TBLNAME where :"COLNAME" = :'FOO'
-ms:sa@localhost/master->
+ms:sa@localhost/master-#
 ```
 
 <hr/>
@@ -1301,15 +1311,15 @@ ms:sa@localhost/master->
 
 <!-- EXAMPLE not-interpolated -->
 ```sh
-ms:sa@localhost/master=> select ':FOO' as foo;
+ms:sa@localhost/master=# select ':FOO' as foo;
  foo
 ------
  :FOO
 (1 row)
 
-ms:sa@localhost/master=> \p
+ms:sa@localhost/master=# \p
 select ':FOO' as foo;
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
 <hr/>
@@ -1325,7 +1335,7 @@ or [other commands][commands]:
 (not connected)=> \cset my_conn sqlserver://sa:pass@localhost
 (not connected)=> \c my_conn
 Connected with driver sqlserver (Microsoft SQL Server 2025 17.0.5005.3, RTM-CU9, Enterprise Developer Edition (64-bit))
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
 Connection variables are not interpolated into queries. See the [configuration
@@ -1509,6 +1519,12 @@ Any valid URL or DSN name can be used for the source and destination database:
 (not connected)=> \copy postgres://user:pass@localhost MYDSN 'select book_id, author_id from books' 'books(id, author_id)'
 ```
 
+`usql` writes the rows to the destination in batches, and each batch commits
+alone. If a copy fails, the rows of the batches before the error stay in the
+table. The destination must be a database whose tables
+[dbmeta](https://github.com/xo/dbmeta) can read and fill, and `\copy` refuses
+any other database with an error that names it.
+
 <hr/>
 
 > **Note**
@@ -1562,20 +1578,24 @@ the `TABLE` expression:
 ```sh
 $ usql
 (not connected)=> \copy csvq:. sq:test.db 'select * from authors' authors
-error: failed to prepare insert query: 2 values for 1 columns
+error: the query gives 2 columns, and the copy into authors fills 1: name
 (not connected)=> \copy csvq:. sq:test.db 'select name from authors' authors(name)
 COPY 2
 ```
 
 ###### Datatype Compatibility and Casting
 
-The `\copy` command does not attempt to perform any kind of datatype
-conversion.
+`usql` finds `TABLE` as the destination database finds it, and reads its
+columns from the catalog of the destination. It converts each value to the
+type of its column, such as the text `1` to an integer. It reads each value by
+the rules of the driver of the source, so a MySQL `TIMESTAMP` keeps its
+instant in any time zone of the client, and a SQL Server `UNIQUEIDENTIFIER`
+keeps the order of its bytes. A value that the column cannot hold stops the
+copy with an error that names the column and the row.
 
-If a `QUERY` returns columns with different datatypes than expected by the
-`TABLE`'s column, the `QUERY` can use the source database's conversion/casting
-functionality to cast columns to a datatype that will work for `TABLE`'s
-columns:
+If a `QUERY` returns a value that `usql` cannot convert, the `QUERY` can use
+the conversion functions of the source database to cast the column to a type
+that `TABLE`'s column takes:
 
 ```sh
 $ usql
@@ -1784,7 +1804,7 @@ $ usql sqlserver://sa:pass@localhost
 Connected with driver sqlserver (Microsoft SQL Server 2025 17.0.5005.3, RTM-CU9, Enterprise Developer Edition (64-bit))
 Type "help" for help.
 
-ms:sa@localhost/master=> select * f
+ms:sa@localhost/master=# select * f
  1 from
  2 fetch
  3 full outer join
@@ -1799,7 +1819,7 @@ $ usql sqlserver://sa:pass@localhost
 Connected with driver sqlserver (Microsoft SQL Server 2025 17.0.5005.3, RTM-CU9, Enterprise Developer Edition (64-bit))
 Type "help" for help.
 
-ms:sa@localhost/master=> \g
+ms:sa@localhost/master=# \g
  1 \g        4 \gset     7 \getenv
  2 \go       5 \gdesc
  3 \gx       6 \gexec
@@ -1812,9 +1832,27 @@ Command completion can be canceled with `<Control-C>`.
 
 #### Time Formatting
 
-Some databases support time/date columns that [support formatting][go-time]. By
-default, `usql` formats time/date columns as [RFC3339Nano][go-time], and can be
-set using `\pset time FORMAT`:
+By default, `usql` prints a date, a time and a timestamp as `psql` prints them,
+on every database that it knows the time types of:
+
+| Type                     | Display                     |
+| ------------------------ | --------------------------- |
+| date                     | `2026-10-10`                |
+| time                     | `12:34:56.5`                |
+| time with time zone      | `12:34:56+05:30`            |
+| timestamp                | `2026-10-10 12:34:56.5`     |
+| timestamp with time zone | `2026-10-10 12:34:56+07`    |
+
+A fraction of a second has no zeros at its end. An offset has its minutes only
+when they are not zero. A timestamp with a time zone prints in the zone that
+`\pset timezone` sets. When it is not set, a timestamp of PostgreSQL prints in
+the time zone of the session, as psql prints it, and `SET TIME ZONE` changes
+that zone. On another database, it prints in the zone that the driver gives
+it. A value of a column whose type `usql` does not know
+prints in [RFC3339Nano][go-time].
+
+`\pset time FORMAT` prints every time/date column with one [Go time
+format][go-time] instead. `\pset time ''` goes back to the default:
 
 <!-- EXAMPLE time -->
 ```sh
@@ -1822,23 +1860,23 @@ $ usql sqlserver://sa:pass@localhost
 Connected with driver sqlserver (Microsoft SQL Server 2025 17.0.5005.3, RTM-CU9, Enterprise Developer Edition (64-bit))
 Type "help" for help.
 
-ms:sa@localhost/master=> \pset time
-Time display is "RFC3339Nano" ("2006-01-02T15:04:05.999999999Z07:00").
-ms:sa@localhost/master=> select cast('2026-10-31 09:41:27.123456' as datetime2) as stamp;
-            stamp
------------------------------
- 2026-10-31T09:41:27.123456Z
+ms:sa@localhost/master=# \pset time
+Time display is unset. Each date and time prints as psql prints its type.
+ms:sa@localhost/master=# select cast('2026-10-31 09:41:27.123456' as datetime2) as stamp;
+           stamp
+----------------------------
+ 2026-10-31 09:41:27.123456
 (1 row)
 
-ms:sa@localhost/master=> \pset time Kitchen
+ms:sa@localhost/master=# \pset time Kitchen
 Time display is "Kitchen" ("3:04PM").
-ms:sa@localhost/master=> select cast('2026-10-31 09:41:27.123456' as datetime2) as stamp;
+ms:sa@localhost/master=# select cast('2026-10-31 09:41:27.123456' as datetime2) as stamp;
  stamp
 --------
  9:41AM
 (1 row)
 
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
 `usql`'s time format supports any [Go supported time format][go-time], or can
@@ -1888,7 +1926,7 @@ $ export USQL_SHOW_HOST_INFORMATION=false
 $ usql sqlserver://sa:pass@localhost
 Type "help" for help.
 
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
 `show_host_information` is a [setting][settings] of `usql`, and is set with
@@ -1899,11 +1937,11 @@ ms:sa@localhost/master=>
 $ usql --uset show_host_information=false sqlserver://sa:pass@localhost
 Type "help" for help.
 
-ms:sa@localhost/master=> \uset show_host_information true
+ms:sa@localhost/master=# \uset show_host_information true
 show_host_information is true
-ms:sa@localhost/master=> \connect sqlserver://sa:pass@localhost
+ms:sa@localhost/master=# \connect sqlserver://sa:pass@localhost
 Connected with driver sqlserver (Microsoft SQL Server 2025 17.0.5005.3, RTM-CU9, Enterprise Developer Edition (64-bit))
-ms:sa@localhost/master=>
+ms:sa@localhost/master=#
 ```
 
 #### Terminal Graphics

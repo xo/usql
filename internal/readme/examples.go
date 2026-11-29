@@ -1,5 +1,7 @@
 package readme
 
+import "slices"
+
 // Examples are the examples of the README, in the order they appear.
 var Examples = []Example{
 	{
@@ -68,8 +70,8 @@ var Examples = []Example{
 		Name:  "interpolate-print",
 		DB:    true,
 		Args:  []string{"{url}"},
-		Setup: interpolateQuoted,
-		Input: []string{`\p`, `\raw`},
+		Setup: interpolateQuoted[:len(interpolateQuoted)-1],
+		Input: append(slices.Clone(interpolateQuoted[len(interpolateQuoted)-1:]), `\p`, `\raw`),
 	},
 	{
 		Name:  "not-interpolated",

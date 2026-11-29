@@ -69,10 +69,10 @@ type command func(context.Context, *Formatter, Call) error
 // Writer.
 var commands = map[string]command{
 	"dA":      accessMethods,
-	"dAc":     byAccessMethod(operatorClasses),
-	"dAf":     byAccessMethod(operatorFamilies),
-	"dAo":     byAccessMethod(familyOperators),
-	"dAp":     byAccessMethod(familyFunctions),
+	"dAc":     byAccessMethod(operatorClasses, setType),
+	"dAf":     byAccessMethod(operatorFamilies, setType),
+	"dAo":     byAccessMethod(familyOperators, setName),
+	"dAp":     byAccessMethod(familyFunctions, setName),
 	"db":      tablespaces,
 	"dc":      conversions,
 	"dconfig": settings,
@@ -234,17 +234,32 @@ func list[T any](s spec[T]) command {
 }
 
 // byAccessMethod returns the command that prints s, for the \dA commands,
-// whose first pattern matches the access method and whose second matches
-// the name.
-func byAccessMethod[T any](s spec[T]) command {
+// whose first pattern matches the access method. set puts the second pattern
+// in the arguments. As in psql, it is the type for \dAc and \dAf, and the
+// operator family for \dAo and \dAp.
+func byAccessMethod[T any](s spec[T], set func(*dbmeta.Args, string)) command {
 	return func(ctx context.Context, f *Formatter, c Call) error {
-		a := dbmeta.Args{AccessMethod: f.fold(c.pattern(0)), Name: f.fold(c.pattern(1))}
+		a := dbmeta.Args{AccessMethod: f.fold(c.pattern(0))}
+		set(&a, f.fold(c.pattern(1)))
 		res, err := s.read(ctx, f, c, a)
 		if err != nil {
 			return err
 		}
 		return s.print(f, res, c.Verbose)
 	}
+}
+
+// setName puts pattern in the name of a, for the second pattern of \dAo and
+// \dAp, which matches the operator family.
+func setName(a *dbmeta.Args, pattern string) {
+	a.Name = pattern
+}
+
+// setType puts pattern in the type of a, for the second pattern of \dAc and
+// \dAf. dbmeta matches it against the input type of an operator class, and
+// against the types of the classes of an operator family.
+func setType(a *dbmeta.Args, pattern string) {
+	a.Type = pattern
 }
 
 // takes reports whether q takes the parameter named name.

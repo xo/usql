@@ -5,13 +5,11 @@ package drivers
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"reflect"
 	"regexp"
 	"strings"
 	"unicode"
@@ -81,8 +79,12 @@ type Driver struct {
 	// ConvertDefault will be used by ConvertDefault to convert a interface{}
 	// to a string if defined.
 	ConvertDefault func(interface{}) (string, error)
-	// Copy rows into the database table
-	Copy func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error)
+	// Copy sends the rows of \copy into the table with a protocol of the Go
+	// driver, such as the COPY of PostgreSQL. dbmeta read the table, and the
+	// rows give one value for each column of the table, which dbmeta's loader
+	// converted to the type of the column. A driver with no Copy gets the
+	// INSERT that dbmeta writes.
+	Copy func(ctx context.Context, db *sql.DB, rows *CopyRows, table CopyTable) (int64, error)
 	// CopyFromStdin runs sqlstr, a statement that reads its rows from the
 	// client, as COPY ... FROM STDIN does in PostgreSQL, and sends it the rows
 	// that r gives. It returns the number of rows that the statement copied.
@@ -93,6 +95,13 @@ type Driver struct {
 	// driver, for the %x of the prompt. It returns TxUnknown when it cannot
 	// read it.
 	TxStatus func(driverConn any) TxStatus
+	// SessionZone returns the name of the time zone of a connection of the
+	// driver, as the server reports it, such as Asia/Kolkata. A timestamp
+	// with a time zone prints in that zone when \pset timezone is not set,
+	// as psql prints it. It returns "" when it cannot read it. A driver that
+	// gives each timestamp in the zone of the session, as lib/pq does, needs
+	// no hook.
+	SessionZone func(driverConn any) string
 	// ConnInfo returns facts about the connection that only the driver
 	// knows, such as the process of the server, as pairs of a name and a
 	// value. \conninfo shows them.
@@ -465,14 +474,6 @@ func ConvertDefault(u *dburl.URL) func(interface{}) (string, error) {
 	}
 }
 
-// CopyWithInsertNoTransaction is CopyWithInsert for a database that takes a
-// write only outside a transaction, such as Trino.
-func CopyWithInsertNoTransaction(placeholder func(int) string) func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error) {
-	return func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error) {
-		return FlexibleCopyWithInsert(ctx, db, rows, table, placeholder, false)
-	}
-}
-
 // RowsAffected returns the rows affected for the SQL result for a driver.
 func RowsAffected(u *dburl.URL, res sql.Result) (int64, error) {
 	count, err := res.RowsAffected()
@@ -507,153 +508,6 @@ func Meta(ctx context.Context, u *dburl.URL, db DB) (*dbmeta.Meta, error) {
 		return m, nil
 	}
 	return dbmeta.New(d, dbmeta.VersionSet{})
-}
-
-// Copy copies the result set to the destination sql.DB.
-func Copy(ctx context.Context, u *dburl.URL, stdout, stderr func() io.Writer, rows *sql.Rows, table string) (int64, error) {
-	d, ok := drivers[u.SchemeName]
-	if !ok {
-		return 0, WrapErr(u.SchemeName, text.ErrDriverNotAvailable)
-	}
-	copyFn := d.Copy
-	if copyFn == nil {
-		// a database that writes its placeholder one way takes each row as an
-		// INSERT, and one that refuses a write inside a transaction takes it alone
-		dialect := dbmeta.Dialect(u.Dialect)
-		if _, ok := dialect.Placeholder(1); !ok {
-			return 0, fmt.Errorf(text.NotSupportedByDriver, "copy", u.SchemeName)
-		}
-		placeholder := func(n int) string {
-			s, _ := dialect.Placeholder(n)
-			return s
-		}
-		copyFn = CopyWithInsert(placeholder)
-		if dialect.WritesNeedAutocommit() {
-			copyFn = CopyWithInsertNoTransaction(placeholder)
-		}
-	}
-	db, err := Open(ctx, u, stdout, stderr)
-	if err != nil {
-		return 0, err
-	}
-	defer db.Close()
-	return copyFn(ctx, db, rows, table)
-}
-
-// CopyWithInsert builds a typical copy handler based on insert.
-func CopyWithInsert(placeholder func(int) string) func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error) {
-	if placeholder == nil {
-		placeholder = func(n int) string { return fmt.Sprintf("$%d", n) }
-	}
-	return func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error) {
-		return FlexibleCopyWithInsert(ctx, db, rows, table, placeholder, true)
-	}
-}
-
-func FlexibleCopyWithInsert(ctx context.Context, db *sql.DB, rows *sql.Rows, table string, placeholder func(int) string, withTransaction bool) (int64, error) {
-	columns, err := rows.Columns()
-	if err != nil {
-		return 0, fmt.Errorf("failed to fetch source rows columns: %w", err)
-	}
-	clen := len(columns)
-	query := table
-	if !strings.HasPrefix(strings.ToLower(query), "insert into") {
-		leftParen := strings.IndexRune(table, '(')
-		if leftParen == -1 {
-			colRows, err := db.QueryContext(ctx, "SELECT * FROM "+table+" WHERE 1=0")
-			if err != nil {
-				return 0, fmt.Errorf("failed to execute query to determine target table columns: %w", err)
-			}
-			columns, err := colRows.Columns()
-			_ = colRows.Close()
-			if err != nil {
-				return 0, fmt.Errorf("failed to fetch target table columns: %w", err)
-			}
-			table += "(" + strings.Join(columns, ", ") + ")"
-		}
-		// TODO if the db supports multiple rows per insert, create batches of 100 rows
-		placeholders := make([]string, clen)
-		for i := 0; i < clen; i++ {
-			placeholders[i] = placeholder(i + 1)
-		}
-		query = "INSERT INTO " + table + " VALUES (" + strings.Join(placeholders, ", ") + ")"
-	}
-	var stmt *sql.Stmt
-	var tx *sql.Tx
-	if withTransaction {
-		tx, err = db.BeginTx(ctx, nil)
-		// a server with no transaction, such as ClickHouse, takes each insert
-		// alone
-		if errors.Is(err, dbimp.ErrNotSupported) {
-			tx, err = nil, nil
-		}
-		if err != nil {
-			return 0, fmt.Errorf("failed to begin transaction: %w", err)
-		}
-	}
-	if tx != nil {
-		stmt, err = tx.PrepareContext(ctx, query)
-	} else {
-		stmt, err = db.PrepareContext(ctx, query)
-	}
-	if err != nil {
-		return 0, fmt.Errorf("failed to prepare insert query: %w", err)
-	}
-	defer stmt.Close()
-	columnTypes, err := rows.ColumnTypes()
-	if err != nil {
-		return 0, fmt.Errorf("failed to fetch source column types: %w", err)
-	}
-	values := make([]interface{}, clen)
-	valueRefs := make([]reflect.Value, clen)
-	actuals := make([]interface{}, clen)
-	for i := 0; i < len(columnTypes); i++ {
-		// a destination that takes a NULL, so that a row with one is copied
-		valueRefs[i] = reflect.ValueOf(destForScanType(columnTypes[i].ScanType()))
-		values[i] = valueRefs[i].Interface()
-	}
-	var n int64
-	for rows.Next() {
-		err = rows.Scan(values...)
-		if err != nil {
-			return n, fmt.Errorf("failed to scan row: %w", err)
-		}
-		//We can't use values... in Exec() below, because some drivers
-		//don't accept pointer to an argument instead of the arg itself.
-		for i := range values {
-			actuals[i] = valueRefs[i].Elem().Interface()
-			// a destination such as sql.NullString goes as its value, which
-			// every driver takes, and a prepared statement of some drivers,
-			// such as csvq's, takes only that
-			if v, ok := actuals[i].(driver.Valuer); ok {
-				if actuals[i], err = v.Value(); err != nil {
-					return n, fmt.Errorf("failed to convert value: %w", err)
-				}
-			}
-		}
-		res, err := stmt.ExecContext(ctx, actuals...)
-		if err != nil {
-			return n, fmt.Errorf("failed to exec insert: %w", err)
-		}
-		rn, err := res.RowsAffected()
-		switch {
-		case errors.Is(err, dbimp.ErrNotSupported):
-			// the server gives no count, and one insert is one row
-			rn = 1
-		case err != nil:
-			return n, fmt.Errorf("failed to check rows affected: %w", err)
-		}
-		n += rn
-	}
-	// TODO if using batches, flush the last batch,
-	// TODO prepare another statement and count remaining rows
-	if tx != nil {
-		err = tx.Commit()
-		if err != nil {
-			return n, fmt.Errorf("failed to commit transaction: %w", err)
-		}
-	}
-	return n, rows.Err()
 }
 
 func init() {

@@ -27,32 +27,32 @@ require (
 	github.com/xo/cassandra v0.2.6
 	github.com/xo/dbfwd v0.3.2
 	github.com/xo/dbimp v0.26.1
-	github.com/xo/dbmeta v0.51.1
-	github.com/xo/dburl v0.59.1
+	github.com/xo/dbmeta v0.54.0
+	github.com/xo/dburl v0.59.2
 	github.com/xo/odbc v0.4.1
 	github.com/xo/oracle v0.4.1
 	github.com/xo/ox v0.7.1
-	github.com/xo/rline v0.14.0
+	github.com/xo/rline v0.15.2
 	github.com/xo/sqlite3wasm v0.1.0
 	github.com/xo/tblfmt v0.24.1
 	github.com/xo/terminfo v1.3.1
-	github.com/xo/transit v0.7.8
-	github.com/xo/transit/grammars/clickhouse v0.7.8
-	github.com/xo/transit/grammars/cql v0.7.8
-	github.com/xo/transit/grammars/duckdb v0.7.8
-	github.com/xo/transit/grammars/mysql v0.7.8
-	github.com/xo/transit/grammars/neo4j v0.7.8
-	github.com/xo/transit/grammars/oracle v0.7.8
-	github.com/xo/transit/grammars/postgres v0.7.8
-	github.com/xo/transit/grammars/sql v0.7.8
-	github.com/xo/transit/grammars/sqlite3 v0.7.8
-	github.com/xo/transit/grammars/sqlserver v0.7.8
-	github.com/xo/transit/grammars/surrealdb v0.7.8
-	github.com/xo/transit/grammars/trino v0.7.8
-	github.com/xo/transit/grammars/usql v0.7.8
-	github.com/xo/transit/grammars/ydb v0.7.8
-	github.com/xo/transit/styles v0.7.8
-	github.com/xo/zuzu v0.11.1
+	github.com/xo/transit v0.7.11
+	github.com/xo/transit/grammars/clickhouse v0.7.11
+	github.com/xo/transit/grammars/cql v0.7.11
+	github.com/xo/transit/grammars/duckdb v0.7.11
+	github.com/xo/transit/grammars/mysql v0.7.11
+	github.com/xo/transit/grammars/neo4j v0.7.11
+	github.com/xo/transit/grammars/oracle v0.7.11
+	github.com/xo/transit/grammars/postgres v0.7.11
+	github.com/xo/transit/grammars/sql v0.7.11
+	github.com/xo/transit/grammars/sqlite3 v0.7.11
+	github.com/xo/transit/grammars/sqlserver v0.7.11
+	github.com/xo/transit/grammars/surrealdb v0.7.11
+	github.com/xo/transit/grammars/trino v0.7.11
+	github.com/xo/transit/grammars/usql v0.7.11
+	github.com/xo/transit/grammars/ydb v0.7.11
+	github.com/xo/transit/styles v0.7.11
+	github.com/xo/zuzu v0.12.0
 	github.com/ydb-platform/ydb-go-sdk/v3 v3.158.1
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.44.0
@@ -136,7 +136,7 @@ require (
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/xo/inputrc v0.9.0 // indirect
-	github.com/xo/okage v0.24.1 // indirect
+	github.com/xo/okage v0.25.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20260810123728-f0c151ab31b9 // indirect
 	github.com/zeebo/xxh3 v1.1.1-0.20261118193009-e05079abbd7d // indirect
 	gitlab.com/nyarla/go-crypt v0.0.0-20160106005555-d9a5dc2b789b // indirect

@@ -381,7 +381,7 @@ connection string of the Go driver, which for MySQL and for an embedded
 database is not a URL. usql takes only URLs, so its tests read a URL of their
 own.
 
-There are 5 tests that connect to the database of `USQL_TEST_URL`:
+There are 7 tests that connect to the database of `USQL_TEST_URL`:
 
 - `TestConnect` connects and reads the version of the server. It needs no
   fixture, so it runs on every database.
@@ -392,6 +392,11 @@ There are 5 tests that connect to the database of `USQL_TEST_URL`:
 - `TestCopy` copies `books` with `\copy` into a new SQLite database, and from
   there into a new table of the database under test. Each copy must arrive
   whole.
+- `TestCopyValues` copies a column whose values the Go driver gives in a form
+  of its own, within the database, into SQLite, and back. On MySQL it is a
+  `TIMESTAMP`, and on SQL Server a `UNIQUEIDENTIFIER`. Each copy must keep the
+  values. It runs only on MySQL and SQL Server. Run it with the client in a
+  time zone that is not UTC, such as `TZ=Asia/Bangkok`.
 - `TestCopyFromStdin` runs a script that loads rows with `COPY ... FROM
   STDIN`, as pg_dump writes it, once with the driver of the URL and once with
   lib/pq. It runs only on PostgreSQL.
@@ -408,6 +413,12 @@ There are 5 tests that connect to the database of `USQL_TEST_URL`:
   fails when dbmeta dumps the object. Then move the object into the fixture
   of the dialect, and remove it from `knownSkipped`. No object is skipped
   now.
+- `TestDumpFixture` dumps dbmeta's dump fixture with usql, loads the dump
+  into the new database `usql_dump_fixture`, and drops it at the end. It
+  compares dbmeta's snapshot of the two databases, and the values of the
+  rows of each table. `dbrun fixture dump` makes the fixture, with the
+  `usql` on your PATH. The test runs only on PostgreSQL, and skips when the
+  server has no fixture.
 
 dbrun has the fixture `examples` for PostgreSQL, MySQL, MariaDB, SQL Server,
 Oracle, SQLite and DuckDB. On another database, `TestDescribe` and `TestCopy`
@@ -421,6 +432,7 @@ beside it:
     dbrun() { (cd ../dbmeta/test && go run ./cmd/dbrun "$@"); }
     dbrun start postgres-18
     dbrun fixture examples postgres-18
+    dbrun fixture dump postgres-18
     USQL_TEST_URL="$(dbrun dsn --json postgres-18 | jq -r '.[0].url')" \
       USQL_TEST_NAME=postgres-18 \
       go test -count=1 -v -run 'TestConnect|TestDescribe|TestCopy|TestDump' ./drivers
@@ -434,13 +446,16 @@ The build with no tags does not link an opt-in driver of `optInDrivers` in
 to `go test`, as in `go test -tags ydb`. For an embedded database, build the
 usql on your PATH with the same tag.
 
-When `pg_dump` and `psql` are on the path for PostgreSQL, or `mysqldump` and
-`mysql` for MySQL, `TestDump` also compares with that tool. It loads a dump
-of the tool into one database and a dump of usql into another, and the tool
-must write the same dump of both. The lines of the tool's dump that are
+When `pg_dump` is on the path for PostgreSQL, or `mysqldump` and `mysql`
+for MySQL, `TestDump` also compares with that tool. It loads a dump of the
+tool into one database and a dump of usql into another, and the tool must
+write the same dump of both. usql loads the dump of `pg_dump`, so a
+statement of it that usql cannot load fails the test. The client `mysql`
+loads the dump of `mysqldump`. The lines of the tool's dump that are
 known to differ are in `drivers/testdata/dump/TOOL.known`, each with the
-reason. The comparison skips when the tool is missing, or cannot load its own
-dump, as `pg_dump` cannot for a server of a newer release.
+reason. The comparison skips when the tool is missing or cannot dump the
+database, as `pg_dump` cannot for a server of a newer release. It also skips
+when `mysql` cannot load the dump of `mysqldump`.
 
 `TestDumpEmbedded` needs no server, and runs with the other tests. It dumps
 SQLite and DuckDB to themselves and to each other.

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-git/go-billy/v5/memfs"
+	"github.com/xo/dbmeta"
 	"github.com/xo/dburl"
 	"github.com/xo/rline"
 	"github.com/xo/usql/env"
@@ -55,7 +56,8 @@ func TestResultVars(t *testing.T) {
 
 // TestConnVars sets DBNAME, HOST, PORT, USER and SERVER_VERSION_NAME when
 // the handler connects, from the URL and from the version that dbmeta reads,
-// and unsets them when it disconnects, as psql does.
+// and unsets them when it disconnects, as psql does. SQLite has no version
+// number, so SERVER_VERSION_NUM is not set.
 func TestConnVars(t *testing.T) {
 	h, _, _ := newConfigHandler(t)
 	name := filepath.Join(t.TempDir(), "c.db")
@@ -78,6 +80,9 @@ func TestConnVars(t *testing.T) {
 	if got, _ := get("SERVER_VERSION_NAME"); !strings.HasPrefix(got, "3.") {
 		t.Errorf("SERVER_VERSION_NAME = %q, want the version of SQLite 3", got)
 	}
+	if got, ok := get("SERVER_VERSION_NUM"); ok {
+		t.Errorf("SERVER_VERSION_NUM = %q, want it unset on SQLite", got)
+	}
 	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +90,37 @@ func TestConnVars(t *testing.T) {
 		if got, ok := get(name); ok {
 			t.Errorf("after the connection closed, %s = %q, want it unset", name, got)
 		}
+	}
+}
+
+// TestServerVersionNum sets SERVER_VERSION_NUM from the version that the
+// model of the database holds, in the form that dbmeta builds for it. The
+// test opens SQLite and gives the handler the model of PostgreSQL 18.6, so
+// that no PostgreSQL server is needed.
+func TestServerVersionNum(t *testing.T) {
+	h, _, _ := newConfigHandler(t)
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "n.db")); err != nil {
+		t.Fatal(err)
+	}
+	// Windows cannot remove the file of the database while it is open. The
+	// test changes the URL, and the URL of the connection closes it.
+	defer func(u *dburl.URL) {
+		h.u = u
+		h.Close()
+	}(h.u)
+	u, err := dburl.Parse("postgres://localhost/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vs dbmeta.VersionSet
+	vs.Set("", dbmeta.Version{Parts: []uint32{18, 6}})
+	if h.meta, err = dbmeta.New(dbmeta.Dialect(u.Dialect), vs); err != nil {
+		t.Fatal(err)
+	}
+	h.u = u
+	h.setConnVars(context.Background())
+	if got, _ := env.Vars().Get("SERVER_VERSION_NUM"); got != "180006" {
+		t.Errorf("SERVER_VERSION_NUM = %q, want 180006", got)
 	}
 }
 

@@ -19,10 +19,17 @@ const CopyEnd = `\.`
 // driver can take one for a statement that turns out to read no rows. The
 // rest of the line of the statement, after the statement, is not a row. Close
 // gives it back to the Source, which parses it after the rows.
+//
+// A CopyData from NewCopyData has no Source. It reads every row from its
+// read function.
 type CopyData struct {
 	s    *Source
 	read func() (string, error)
 
+	// text is the text that the rows are cut from. It points to the text of
+	// s, or to own when there is no Source.
+	text *string
+	own  string
 	// started is set at the first Read or Drain. rest is the text after the
 	// statement on its line.
 	started bool
@@ -45,7 +52,18 @@ func (s *Source) CopyData(read func() (string, error)) *CopyData {
 			return s.r.ReadLine("")
 		}
 	}
-	return &CopyData{s: s, read: read}
+	return &CopyData{s: s, read: read, text: &s.text}
+}
+
+// NewCopyData returns a reader of the rows of a COPY ... FROM STDIN that
+// reads every row from read, and no line from the input that holds the
+// statement. That input is left as it was. psql reads the rows of a COPY in
+// the text of -c in this way, from its standard input. When read returns an
+// entry of many lines, the lines after the line \. are dropped.
+func NewCopyData(read func() (string, error)) *CopyData {
+	c := &CopyData{read: read, started: true}
+	c.text = &c.own
+	return c
 }
 
 // start takes the rest of the line of the statement out of the text, so
@@ -84,8 +102,7 @@ func (c *CopyData) next() error {
 	case c.done:
 		return io.EOF
 	}
-	s := c.s
-	for s.text == "" {
+	for *c.text == "" {
 		line, err := c.read()
 		switch {
 		case errors.Is(err, io.EOF):
@@ -95,11 +112,13 @@ func (c *CopyData) next() error {
 			c.err = err
 			return err
 		}
-		s.line += strings.Count(line, "\n") + 1
-		s.text = line + "\n"
+		if c.s != nil {
+			c.s.line += strings.Count(line, "\n") + 1
+		}
+		*c.text = line + "\n"
 	}
-	line, rest, _ := strings.Cut(s.text, "\n")
-	s.text = rest
+	line, rest, _ := strings.Cut(*c.text, "\n")
+	*c.text = rest
 	if line == CopyEnd {
 		c.done = true
 		return io.EOF
@@ -127,7 +146,7 @@ func (c *CopyData) Drain() error {
 // Close gives the rest of the line of the statement back to the source, so
 // that it is parsed after the rows. It reads no rows.
 func (c *CopyData) Close() error {
-	if !c.started {
+	if !c.started || c.s == nil {
 		return nil
 	}
 	if strings.TrimSpace(c.rest) != "" {

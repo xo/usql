@@ -51,6 +51,10 @@ type Source struct {
 	// much of that text was fed since.
 	queue []Item
 	cut   int
+	// command is set when the last item fed is a meta command other than
+	// \\, and nothing was taken from the text after it. A \\ that follows it
+	// on the same line ends it, as in psql.
+	command bool
 	// alone reports whether a line, read when nothing waits to be fed, is
 	// fed at once as a statement with no ';', as psql reads help, quit and
 	// exit typed alone. It is nil unless SetAlone set it.
@@ -101,19 +105,39 @@ func (s *Source) Push(text string) {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	s.text, s.grown, s.queue = text+s.text, false, nil
+	s.text, s.grown, s.queue, s.command = text+s.text, false, nil, false
 }
 
-// Reset drops the text that is not fed yet, as after an interrupt.
+// Reset drops the text that is not fed yet, as after an interrupt. That
+// includes the lines read since the text was last parsed.
 func (s *Source) Reset() {
-	s.text, s.grown, s.queue = "", false, nil
+	s.text, s.grown, s.queue, s.command = "", false, nil, false
+	s.more.Reset()
+}
+
+// Pending returns the text that was read and not fed yet. When the source
+// reads more input, that is the start of a statement that has no ';' yet.
+func (s *Source) Pending() string {
+	return s.text + s.more.String()
+}
+
+// DropLine drops the rest of the line of the last item fed, as psql drops
+// the rest of the line after a meta command that fails. The next item starts
+// on the next line.
+func (s *Source) DropLine() {
+	s.queue, s.grown, s.command = nil, false, false
+	if i := strings.IndexByte(s.text, '\n'); i != -1 {
+		s.text = s.text[i:]
+	} else {
+		s.text = ""
+	}
 }
 
 // ReadLine reads one line of raw input, as \prompt does. The line comes from
 // the text that is read and not fed yet, if any is left after the end of the
 // line that held the meta command, and otherwise from the reader.
 func (s *Source) ReadLine(prompt string) (string, error) {
-	s.queue = nil
+	s.queue, s.command = nil, false
 	if t := strings.TrimPrefix(s.text, "\n"); t != s.text {
 		s.text, s.grown = t, false
 	}
@@ -166,6 +190,7 @@ func (s *Source) Next() (Item, error) {
 			}
 			if s.alone != nil && !s.eof && s.text == "" && s.more.Len() == len(line)+1 && s.alone(line) {
 				s.more.Reset()
+				s.command = false
 				return Item{Kind: Statement, Text: line}, nil
 			}
 			if s.eof || canEnd(line) {
@@ -180,8 +205,14 @@ func (s *Source) Next() (Item, error) {
 
 // feed cuts the text after it, an item of the last parse, and returns it with
 // its offsets in the text that is left, as a parse of that text gives them.
+// A \\ is a Separator when it follows a meta command on the same line.
 func (s *Source) feed(it Item) Item {
 	it.Start, it.End = it.Start-s.cut, it.End-s.cut
+	sep := it.Kind == Command && it.Name == `\`
+	if sep {
+		it.Separator = s.command && !strings.Contains(s.text[:it.Start], "\n")
+	}
+	s.command = it.Kind == Command && !sep
 	s.text, s.grown, s.cut = s.text[it.End:], false, s.cut+it.End
 	return it
 }

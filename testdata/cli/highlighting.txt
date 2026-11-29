@@ -23,7 +23,7 @@ select 1 as n, 'two' as s; \r
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m1\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn,\e[39m \e[38;5;186m'two'\e[39m \e[38;5;81mas\e[39m \e[38;5;231ms;\e[39m \e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m1\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn,\e[39m \e[38;5;186m'two'\e[39m \e[38;5;81mas\e[39m \e[38;5;231ms;\e[39m \e[K\r
 \e[41C\r
 \e[41C\e[?2004l\r
 \r
@@ -47,7 +47,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\uset\e[39m \e[38;5;231msyntax_hl\e[39m \e[38;5;231moff\e[39m\e[K\r
+\e[14C\e[38;5;231m\\uset\e[39m \e[38;5;231msyntax_hl\e[39m \e[38;5;231moff\e[39m\e[K\r
 \e[33C\r
 \e[33C\e[?2004l\r
 \r
@@ -63,7 +63,7 @@ select 1 as n; \r
 
 recv:
 \r
-\e[32msq::memory:=> \e[39mselect 1 as n; \e[K\r
+\e[14Cselect 1 as n; \e[K\r
 \e[29C\r
 \e[29C\e[?2004l\r
 \r
@@ -87,7 +87,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\\q\e[K\r
+\e[14C\\q\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

@@ -21,17 +21,8 @@ low-resource mode:
 
 ## Open in other repositories
 
-- dbmeta: a fact for the kind of a date or time column (W60), a fact that
-  says whether the user is a superuser, for `%#` (W3), the number of the
-  server version, for `SERVER_VERSION_NUM` (W3), and which columns are
-  binary on SQLite and DuckDB ("Known gaps" in [RELEASE.md](RELEASE.md)).
 - dburl: `Merge`, which merges a partial URL over the current one for `\c`
   (W69). The maintainer put it on hold.
-- transit: 16 meta commands of usql that its grammar lacks (W35). 13 of
-  them parse correctly already. `\list`, `\k` and `\kube` keep their
-  modifiers in the name of the command.
-- rline: a prompt for each row, so that `%R` shows the state of each row
-  (W26, rline's backlog item 33).
 
 ## How to build
 

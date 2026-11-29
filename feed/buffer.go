@@ -1,6 +1,9 @@
 package feed
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // Buffer is psql's query buffer: the statements that are not sent yet.
 //
@@ -45,11 +48,17 @@ func (b *Buffer) Raw() string {
 	return strings.Join(v, "\n")
 }
 
-// Expand returns the buffer with its variables replaced, as it is sent.
-func (b *Buffer) Expand(lookup Lookup) string {
+// Expand returns the buffer with its variables replaced, as it is sent. The
+// error joins the errors of [Item.Expand], and the text is complete with it.
+func (b *Buffer) Expand(lookup Lookup, quote Quote) (string, error) {
 	v := make([]string, len(b.items))
+	var errs []error
 	for i, it := range b.items {
-		v[i] = strings.TrimSpace(it.Expand(lookup))
+		s, err := it.Expand(lookup, quote)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		v[i] = strings.TrimSpace(s)
 	}
-	return strings.Join(v, "\n")
+	return strings.Join(v, "\n"), errors.Join(errs...)
 }

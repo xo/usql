@@ -393,6 +393,120 @@ func TestCopy(t *testing.T) {
 	}
 }
 
+// copyValues holds, for each product, a column whose values a driver gives in
+// a form of its own, and a query that reads them back the same way in any time
+// zone of the client. The driver of MySQL gives a TIMESTAMP as the clock of the
+// session in the zone of the client, and the driver of SQL Server gives a
+// UNIQUEIDENTIFIER as 16 bytes in the order that the server keeps them. On
+// PostgreSQL, pgx and lib/pq send the rows with COPY. The SQLite type is the
+// type of the column on the other side of the copy.
+var copyValues = map[string]struct {
+	typ, sqliteType, insert, read, want string
+}{
+	"mysql": {
+		typ:        "TIMESTAMP NULL",
+		sqliteType: "TIMESTAMP",
+		insert:     "(1, '2024-01-02 03:04:05+00:00'), (2, NULL)",
+		read:       "SELECT id, UNIX_TIMESTAMP(v) FROM %s ORDER BY id",
+		want:       "1|1704164645\n2|<nil>\n",
+	},
+	"postgres": {
+		typ:        "UUID",
+		sqliteType: "UUID",
+		insert:     "(1, '6f9619ff-8b86-d011-b42d-00c04fc964ff'), (2, NULL)",
+		read:       "SELECT id, CAST(v AS TEXT) FROM %s ORDER BY id",
+		want:       "1|6f9619ff-8b86-d011-b42d-00c04fc964ff\n2|<nil>\n",
+	},
+	"sqlserver": {
+		typ:        "UNIQUEIDENTIFIER",
+		sqliteType: "UUID",
+		insert:     "(1, '6F9619FF-8B86-D011-B42D-00C04FC964FF'), (2, NULL)",
+		read:       "SELECT id, CAST(v AS VARCHAR(36)) FROM %s ORDER BY id",
+		want:       "1|6F9619FF-8B86-D011-B42D-00C04FC964FF\n2|<nil>\n",
+	},
+}
+
+// TestCopyValues copies the column of copyValues within the database of the
+// environment, to SQLite, and back from SQLite. Each copy must keep the
+// values. It runs on MySQL, PostgreSQL and SQL Server only, and on
+// PostgreSQL once with the driver of the URL and once with lib/pq.
+func TestCopyValues(t *testing.T) {
+	s, db := openServer(t)
+	v, ok := copyValues[s.u.Dialect]
+	if !ok {
+		t.Skipf("copyValues has no column for %s", s.u.Dialect)
+	}
+	if !drivers.Registered("sqlite3") {
+		t.Skip("this build of usql has no driver sqlite3, which the other side of the copy needs")
+	}
+	schemes := []string{s.u.SchemeName}
+	if s.u.Dialect == "postgres" {
+		schemes = append(schemes, "pq")
+	}
+	_, rest, _ := strings.Cut(s.raw, ":")
+	for _, scheme := range schemes {
+		t.Run(scheme, func(t *testing.T) {
+			if !drivers.Registered(scheme) {
+				t.Skipf("this build of usql has no driver %s", scheme)
+			}
+			copyValuesWith(t, s, db, scheme+":"+rest, v.typ, v.sqliteType, v.insert, v.read, v.want)
+		})
+	}
+}
+
+// copyValuesWith runs TestCopyValues with the URL raw.
+func copyValuesWith(t *testing.T, s *testServer, db *sql.DB, raw, typ, sqliteType, insert, read, want string) {
+	ctx := context.Background()
+	const from, to, back = "usql_copy_from", "usql_copy_to", "usql_copy_back"
+	for _, table := range []string{from, to, back} {
+		_, _ = db.ExecContext(ctx, "DROP TABLE "+table)
+		if _, err := db.ExecContext(ctx, "CREATE TABLE "+table+" (id INTEGER, v "+typ+")"); err != nil {
+			t.Fatalf("making %s on %s: %s", table, s.name, s.hide(err.Error()))
+		}
+		t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP TABLE "+table) })
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO "+from+" VALUES "+insert); err != nil {
+		t.Fatalf("filling %s on %s: %s", from, s.name, s.hide(err.Error()))
+	}
+	if got := queryText(t, db, fmt.Sprintf(read, from)); got != want {
+		t.Fatalf("%s holds %q, want %q", from, got, want)
+	}
+	copyTo := func(src, dst, query, table string) {
+		t.Helper()
+		out := s.run(t, "", copyCommand(src, dst, query, table))
+		if got := strings.TrimSpace(s.hide(out)); got != "COPY 2" {
+			t.Fatalf("copying %q into %s printed %q, want COPY 2", query, table, got)
+		}
+	}
+
+	// within the database
+	copyTo(raw, raw, "SELECT id, v FROM "+from, to)
+	if got := queryText(t, db, fmt.Sprintf(read, to)); got != want {
+		t.Errorf("the copy within %s holds %q, want %q", s.name, got, want)
+	}
+
+	// to SQLite, and back
+	other := "sqlite3:" + filepath.ToSlash(filepath.Join(t.TempDir(), "values.db"))
+	ou, err := dburl.Parse(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	odb, err := drivers.Open(ctx, ou, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = odb.Close() })
+	if _, err := odb.ExecContext(ctx, "CREATE TABLE "+to+" (id INTEGER, v "+sqliteType+")"); err != nil {
+		t.Fatal(err)
+	}
+	copyTo(raw, other, "SELECT id, v FROM "+from, to)
+	t.Logf("SQLite holds %q", queryText(t, odb, "SELECT id, CAST(v AS TEXT) FROM "+to+" ORDER BY id"))
+	copyTo(other, raw, "SELECT id, v FROM "+to, back)
+	if got := queryText(t, db, fmt.Sprintf(read, back)); got != want {
+		t.Errorf("the copy from %s to SQLite and back holds %q, want %q", s.name, got, want)
+	}
+}
+
 // copyCommand is a \copy command. Each argument is in single quotes.
 func copyCommand(src, dst, query, table string) string {
 	q := func(s string) string {

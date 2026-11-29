@@ -3,6 +3,7 @@ package handler
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -72,6 +73,9 @@ type Handler struct {
 	// outer is the handler that runs the file of this handler, as \i, -f and
 	// init.sql run it, or nil. It reads the answers to \prompt.
 	outer *Handler
+	// command is set while the text of -c runs. A COPY ... FROM STDIN in that
+	// text reads its rows from the standard input, as in psql.
+	command bool
 	// hl draws the input in color, and is nil unless the handler is interactive
 	hl *highlight.Highlighter
 	// iactive is set when src is the line editor at a terminal.
@@ -85,6 +89,12 @@ type Handler struct {
 	// promptWidth is the number of columns of the last row of the last
 	// prompt1 that the handler drew. %w writes that many spaces.
 	promptWidth int
+	// lines is how many lines of the current statement the handler has
+	// read, for %l. Like psql's stmt_lineno, it starts again when the
+	// statement is sent or dropped, after a meta command, and after an
+	// interrupt. The lines that the source holds and has not fed yet are
+	// not in it.
+	lines int
 	// user is the user.
 	user *user.User
 	// wd is the working directory.
@@ -124,6 +134,13 @@ type Handler struct {
 	// database is the current database that dbmeta reports, which the
 	// prompt's %/ shows, and which USE changes.
 	database sql.Null[string]
+	// superuser is set when the user of the session is a superuser, for the
+	// prompt escape %#. readSuperuser sets it when the handler connects.
+	superuser bool
+	// quoting is the state of the session that decides how :'name' writes a
+	// value with a backslash, such as sql_mode on MySQL. readQuoting reads it
+	// when the handler connects.
+	quoting dbmeta.Quoting
 	// bind are bound values for that will be used for statement execution.
 	bind []interface{}
 	// u is the active connection information. For a forward, it is the URL
@@ -222,8 +239,11 @@ func (h *Handler) setLanguage() error {
 }
 
 // prompt returns the prompt for the next entry, and sets the marker that the
-// line editor draws on the rows after the first. prompt1 is rendered first,
-// so that %w in prompt2 has its width.
+// line editor draws on a row that only wraps. RowPrompt gives each row after
+// a line end its own prompt2. A row that wraps continues the row above it and
+// has no state of its own, so its marker is prompt2 with - for %R and the
+// number of the second row for %l. prompt1 is rendered first, so that %w in
+// prompt2 has its width.
 func (h *Handler) prompt() string {
 	p := h.render(env.Setting("prompt1"), 1)
 	h.promptWidth = shownWidth(p)
@@ -312,6 +332,7 @@ func (h *Handler) loop() (bool, error) {
 		case errors.Is(err, rline.ErrInterrupted):
 			h.buf.Reset()
 			h.src.Reset()
+			h.lines = 0
 			// Ctrl-C also leaves the innermost \if block, as in psql
 			if len(h.cond) != 0 {
 				h.cond = h.cond[:len(h.cond)-1]
@@ -365,12 +386,16 @@ func (h *Handler) loop() (bool, error) {
 				}
 				return false, failed
 			}
+			h.countLines(it)
 			// a branch that does not run drops its statements, so they do
 			// not join the query buffer, and their variables are not
 			// expanded
 			if !h.cond.active() {
-				if h.iactive && it.Terminated {
-					fmt.Fprintln(stderr, text.QueryIgnoredUseEndIf)
+				if it.Terminated {
+					if h.iactive {
+						fmt.Fprintln(stderr, text.QueryIgnoredUseEndIf)
+					}
+					h.lines = 0
 				}
 				continue
 			}
@@ -381,8 +406,14 @@ func (h *Handler) loop() (bool, error) {
 		case feed.Command:
 			var cont bool
 			opt, cont, err = h.apply(h.Stdout(), stderr, it)
+			// the next line is the first of a statement after any meta
+			// command, as psql counts for %l
+			h.lines = 0
 			if err != nil {
 				failed = err
+				// psql drops the rest of the line after a meta command
+				// that fails, with any meta command or statement on it
+				h.src.DropLine()
 				// on_error_stop stops at a meta command that fails, as it
 				// stops at a statement, as in psql
 				if env.Setting("on_error_stop") == "on" && !h.iactive {
@@ -422,7 +453,14 @@ func (h *Handler) loop() (bool, error) {
 // written out, and reports whether the handler must stop, as on_error_stop
 // asks outside a terminal.
 func (h *Handler) send(stdout, stderr io.Writer, opt metacmd.Option) (bool, error) {
-	exp, raw := h.buf.Expand(h.Lookup), h.buf.Raw()
+	// prompt3 of a COPY ... FROM STDIN shows the line count of the
+	// statement in %l, so the count starts again after the statement runs
+	defer func() { h.lines = 0 }()
+	exp, err := h.buf.Expand(h.Lookup, h.Quote)
+	// psql reports a variable that it cannot quote, and sends the statement
+	// with the variable as it is written
+	writeErrs(stderr, err)
+	raw := h.buf.Raw()
 	if !h.buf.Empty() {
 		h.lastExec, h.lastRaw = exp, raw
 		h.buf.Reset()
@@ -441,7 +479,7 @@ func (h *Handler) send(stdout, stderr io.Writer, opt metacmd.Option) (bool, erro
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	err := h.Execute(ctx, out, opt, h.lastExec, h.unbind()...)
+	err = h.Execute(ctx, out, opt, h.lastExec, h.unbind()...)
 	if err == nil {
 		return false, nil
 	}
@@ -473,7 +511,7 @@ func (h *Handler) apply(stdout, stderr io.Writer, it feed.Item) (metacmd.Option,
 	// \\ ends the arguments of the meta command before it, so that a meta
 	// command or a statement can follow on the same line. It does nothing
 	// itself, as in psql, where it is not a command.
-	if cmd == `\` {
+	if cmd == `\` && it.Separator {
 		return metacmd.Option{}, true, nil
 	}
 	// pg_dump writes \restrict on the first line of a dump, so that a meta
@@ -481,6 +519,12 @@ func (h *Handler) apply(stdout, stderr io.Writer, it feed.Item) (metacmd.Option,
 	if h.restrictKey != "" && cmd != "unrestrict" {
 		fmt.Fprintln(stderr, "error:", text.ErrRestricted)
 		return metacmd.Option{}, true, WrapErr(cmd, text.ErrRestricted)
+	}
+	// psql reads any other \\ as a meta command with no name, which is
+	// invalid
+	if cmd == `\` {
+		fmt.Fprintln(stderr, fmt.Sprintf(text.InvalidCommand, ""))
+		return metacmd.Option{}, true, WrapErr("", text.ErrUnknownCommand)
 	}
 	f, err := metacmd.Decode(it)
 	// an alias of the configuration file has a name that no command has
@@ -700,6 +744,94 @@ func (h *Handler) readDatabase(ctx context.Context) {
 	}
 }
 
+// readSuperuser reads whether the user of the session is a superuser, for the
+// prompt escape %#, with the statement that dbmeta has for the database. It
+// runs once for each connection, and not for each prompt. A database that
+// dbmeta has no statement for, an error and an answer that dbmeta cannot read
+// all leave it unknown, and the prompt shows >, as for a user that is not a
+// superuser. The error is not shown, because the prompt is all that needs it.
+func (h *Handler) readSuperuser(ctx context.Context) {
+	h.superuser = false
+	if !h.iactive || h.db == nil {
+		return
+	}
+	d := dbmeta.Dialect(h.u.Dialect)
+	query, ok := d.SuperuserQuery()
+	if !ok {
+		return
+	}
+	var col string
+	if err := h.DB().QueryRowContext(ctx, query).Scan(&col); err != nil {
+		return
+	}
+	if super, err := d.ParseSuperuser(col); err == nil {
+		h.superuser = super
+	}
+}
+
+// readQuoting reads the state of the session that decides how :'name' writes
+// a value, with [dbmeta.Dialect.Quoting]. It runs once for each connection.
+// A database that needs no such state, such as SQL Server, runs no statement.
+// An error leaves the state unknown, and is not shown: on MySQL and MariaDB,
+// :'name' then reports that it cannot quote a value with a backslash.
+func (h *Handler) readQuoting(ctx context.Context) {
+	h.quoting = dbmeta.Quoting{}
+	if h.db == nil {
+		return
+	}
+	if q, err := dbmeta.Dialect(h.u.Dialect).Quoting(ctx, h.DB()); err == nil {
+		h.quoting = q
+	}
+}
+
+// Quote returns v as a string literal, for :'name', or as a quoted name, for
+// :"name" when ident is set, as the database of the connection reads it back.
+// dbmeta writes both, as psql writes them with PQescapeLiteral and
+// PQescapeIdentifier. A PostgreSQL literal with a backslash, in the form
+// E'...', gets a space before it, as psql writes it.
+//
+// When the handler is not connected, or dbmeta cannot write statements for
+// the database, Quote doubles the quote in v, which is what usql did before.
+// psql refuses :'name' and :"name" without a connection.
+func (h *Handler) Quote(v string, ident bool) (string, error) {
+	if h.db == nil || h.u == nil {
+		return feed.Double(v, ident)
+	}
+	d := dbmeta.Dialect(h.u.Dialect)
+	var s string
+	var err error
+	if ident {
+		s, err = dbdump.QuoteIdentifier(d, v)
+	} else {
+		s, err = dbdump.QuoteLiteral(d, v, h.quoting)
+	}
+	switch {
+	case errors.Is(err, dbdump.ErrNoStyle):
+		return feed.Double(v, ident)
+	case errors.Is(err, dbmeta.ErrQuotingUnknown):
+		return "", fmt.Errorf("quoting a value with a backslash for %s, which needs a setting of the session that usql could not read: %w", d, err)
+	case err != nil:
+		return "", err
+	case !ident && strings.HasPrefix(s, "E'"):
+		return " " + s, nil
+	}
+	return s, nil
+}
+
+// writeErrs writes each error of err to w on a line of its own. A joined
+// error has several.
+func writeErrs(w io.Writer, err error) {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, e := range j.Unwrap() {
+			writeErrs(w, e)
+		}
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(w, "error:", err)
+	}
+}
+
 // Reset empties the query buffer and forgets the last query.
 func (h *Handler) Reset() {
 	h.buf.Reset()
@@ -723,11 +855,13 @@ func (h *Handler) Lookup(name string) (string, bool) {
 
 // RunCommand runs the text of -c, as its own input. A statement left in the
 // buffer at the end of the text is sent. The text fails when any of its
-// entries fails, as a -c of psql fails when its statement fails.
+// entries fails, as a -c of psql fails when its statement fails. The rows of
+// a COPY ... FROM STDIN in the text come from the standard input, and not
+// from the text, as psql reads them.
 func (h *Handler) RunCommand(text string) error {
-	single := h.singleLineMode
-	h.singleLineMode = true
-	defer func() { h.singleLineMode = single }()
+	single, command := h.singleLineMode, h.command
+	h.singleLineMode, h.command = true, true
+	defer func() { h.singleLineMode, h.command = single, command }()
 	return h.runText(text, true)
 }
 
@@ -744,7 +878,7 @@ func (h *Handler) runAlias(stderr io.Writer, body string, it feed.Item) error {
 		fmt.Fprintln(stderr, "error:", text.ErrAliasTooDeep)
 		return text.ErrAliasTooDeep
 	}
-	words, err := metacmd.Words(it)
+	words, err := metacmd.Words(it, h.Quote, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return err
@@ -875,10 +1009,20 @@ func (h *Handler) unbind() []interface{} {
 //	%p       The base name of the path of the URL. psql shows the process ID
 //	         of the server here, and usql does not.
 //	%#       # when the user of the session is a superuser, and > otherwise,
-//	         as in psql. usql cannot yet tell a superuser, so it shows >.
+//	         as in psql. usql asks the database once, when it connects, with
+//	         the statement that dbmeta has for it. A database that dbmeta
+//	         has no statement for, or that cannot answer, shows >.
 //	%R       In prompt1, = for a new statement, @ in a branch of \if that
 //	         does not run, and - while the query buffer holds a statement.
-//	         In prompt2, -. In prompt3, nothing.
+//	         In prompt2, the state of the text before the row, as in psql:
+//	         ' in a string, " in a quoted name, $ in a dollar quote, * in a
+//	         block comment, ( in parentheses that are not closed, and -
+//	         otherwise. In prompt3, nothing.
+//	%l       The number of the line in the current statement, from 1, as in
+//	         psql. In prompt1, it is the number of the first row of the
+//	         entry, which is 1 for a new statement. In prompt2, it is the
+//	         number of the row. In prompt3, it is the number of the last
+//	         line of the COPY statement.
 //	%x       The state of the transaction: nothing outside a transaction, *
 //	         in a transaction, ! in a failed transaction, and ? when the
 //	         state is not known.
@@ -899,17 +1043,32 @@ func (h *Handler) Prompt(prompt string) string {
 	return h.render(prompt, 1)
 }
 
-// superuser reports whether the user of the session is a superuser, for the
-// prompt escape %#. It is the one place that answers this question. dbmeta
-// has no fact for it yet, so it reports false. When dbmeta has the fact, read
-// it here.
-func (h *Handler) superuser() bool {
-	return false
+// RowPrompt returns the prompt of a row of an entry that starts after a line
+// end. It is the function that the line editor's WithRowPrompt calls, with
+// all the text of the entry before the row. It is prompt2, with %R and %l
+// for that row.
+//
+// The line editor calls it on the goroutine that called ReadLine, which is
+// the goroutine of the handler's loop, so it reads the handler with no lock.
+// While the handler reads a line of raw input, as for \prompt or the rows of
+// a COPY, it returns nothing, and the line editor draws the marker that
+// prompt sets.
+func (h *Handler) RowPrompt(before string) string {
+	if h.reading {
+		return ""
+	}
+	return h.expand(env.Setting("prompt2"), 2, &before)
 }
 
 // render expands the escapes of prompt, which is prompt1, prompt2 or prompt3
 // as n is 1, 2 or 3. %R differs in each.
 func (h *Handler) render(prompt string, n int) string {
+	return h.expand(prompt, n, nil)
+}
+
+// expand is render, for the row of an entry after the text before. before is
+// nil for every prompt but the prompt2 of a row after a line end.
+func (h *Handler) expand(prompt string, n int, before *string) string {
 	r, connected := []rune(prompt), h.db != nil
 	end := len(r)
 	var buf []byte
@@ -1013,7 +1172,7 @@ func (h *Handler) render(prompt string, n int) string {
 			// the i++ below and the i++ of the loop move i to k
 			i = k - 2
 		case '#': // # for a superuser, and > otherwise, as in psql
-			if h.superuser() {
+			if h.superuser {
 				buf = append(buf, '#')
 			} else {
 				buf = append(buf, '>')
@@ -1021,12 +1180,13 @@ func (h *Handler) render(prompt string, n int) string {
 		case 'R': // statement state
 			// = for a new statement, @ for a new statement in a branch of
 			// \if that does not run, and - while the buffer holds a
-			// statement or the entry continues on another row. The line
-			// editor draws one prompt for the rows after the first, so the
-			// state inside a string or a comment is not shown. prompt3
-			// shows nothing, as in psql.
+			// statement. A row after a line end shows the state of the
+			// text before it, such as ' in a string. psql shows @ only in
+			// prompt1, and prompt3 shows nothing.
 			switch {
 			case n == 3:
+			case n == 2 && before != nil:
+				buf = append(buf, feed.State(h.src.Parser(), h.src.Pending()+*before))
 			case n == 2 || !h.buf.Empty():
 				buf = append(buf, '-')
 			case !h.cond.active():
@@ -1034,6 +1194,14 @@ func (h *Handler) render(prompt string, n int) string {
 			default:
 				buf = append(buf, '=')
 			}
+		case 'l': // the number of the line in the statement
+			var l int
+			if n == 2 && before != nil {
+				l = h.rowNumber(*before)
+			} else {
+				l = h.lineNumber(n)
+			}
+			buf = strconv.AppendInt(buf, int64(l), 10)
 		case 'x': // empty when not in a transaction block, * in transaction block, ! in failed transaction block, or ? when indeterminate
 			buf = append(buf, h.txStatus().String()...)
 		case ':', '`':
@@ -1065,6 +1233,89 @@ func (h *Handler) render(prompt string, n int) string {
 		i++
 	}
 	return string(buf)
+}
+
+// countLines adds the lines of the statement it to the lines of the current
+// statement, for %l. A statement with no ';' goes on, so the next line is the
+// line after its last. The line of the ';' of a statement stays the current
+// line while the statement runs, so that prompt3 of a COPY shows it.
+func (h *Handler) countLines(it feed.Item) {
+	n := statementLines(it.Text)
+	if it.Terminated {
+		n--
+	}
+	h.lines += max(n, 0)
+}
+
+// lineNumber returns the number of the line in the current statement that
+// prompt n is drawn for, from 1, for %l. At a terminal, the line editor
+// draws prompt1 on the first row of an entry. The marker of prompt2, which
+// the line editor draws on a row that only wraps, shows the number of the
+// second row. rowNumber gives the number of each row after a line end. The
+// source can hold the first lines of a statement that it has not fed yet,
+// such as the text of \e with no ';', and they count. prompt3 is drawn while
+// a statement runs, and the text that the source holds then is not part of
+// that statement.
+//
+// psql does not count a line that ends inside parentheses, a string or a
+// comment, so its %l stays the same on the rows of a statement in
+// parentheses. usql counts each line that is not empty, which is what the
+// documentation of psql says that %l shows.
+func (h *Handler) lineNumber(n int) int {
+	l := h.lines + 1
+	if n != 3 {
+		// a comment before a statement is not part of it
+		if items, err := h.src.Parser().Parse(h.src.Pending()); err == nil {
+			for _, it := range items {
+				if it.Kind == feed.Statement {
+					l += statementLines(it.Text)
+				}
+			}
+		}
+	}
+	if n == 2 {
+		l++
+	}
+	return l
+}
+
+// rowNumber returns the number of the line in the current statement of the
+// row of an entry that starts after before, from 1, for %l in prompt2. The
+// source reads the entry after the text that it holds and has not fed, so
+// the two are parsed together. The statement still open at their end is the
+// current statement. When a ';' or a meta command comes before it, it starts
+// in that text, and its lines there are all that count. Otherwise it goes on
+// from the statement of the lines that the handler has already counted. As
+// in lineNumber, a comment before a statement and an empty line do not
+// count.
+func (h *Handler) rowNumber(before string) int {
+	items, err := h.src.Parser().Parse(h.src.Pending() + before)
+	if err != nil {
+		return h.lineNumber(2)
+	}
+	l := h.lines + 1
+	for _, it := range items {
+		switch {
+		case it.Kind == feed.Command, it.Terminated:
+			// the next statement starts after it
+			l = 1
+		default:
+			l += statementLines(it.Text)
+		}
+	}
+	return l
+}
+
+// statementLines returns how many lines the text of a statement takes. As in
+// psql, an empty line is not counted.
+func statementLines(s string) int {
+	n := 0
+	for line := range strings.Lines(s) {
+		if strings.TrimRight(line, "\r\n") != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // databaseText returns what %/ shows, and the name of the database in it.
@@ -1349,6 +1600,8 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 				h.l.SetCompleter(c)
 			}
 			h.readDatabase(ctx)
+			h.readSuperuser(ctx)
+			h.readQuoting(ctx)
 			h.setConnVars(ctx)
 			return h.Version(ctx)
 		}
@@ -1598,7 +1851,8 @@ func (h *Handler) drop() error {
 	if h.fwd != nil {
 		_ = h.fwd.Close()
 	}
-	h.db, h.conn, h.fwd, h.meta, h.database = nil, nil, nil, nil, sql.Null[string]{}
+	h.db, h.conn, h.fwd, h.meta, h.database, h.superuser = nil, nil, nil, nil, sql.Null[string]{}, false
+	h.quoting = dbmeta.Quoting{}
 	for _, name := range connVars {
 		_ = env.Vars().Unset(name)
 	}
@@ -1607,7 +1861,7 @@ func (h *Handler) drop() error {
 
 // connVars are the variables of the connection, which psql sets when it
 // connects, and unsets when it disconnects.
-var connVars = []string{"DBNAME", "HOST", "PORT", "USER", "SERVER_VERSION_NAME"}
+var connVars = []string{"DBNAME", "HOST", "PORT", "USER", "SERVER_VERSION_NAME", "SERVER_VERSION_NUM"}
 
 // setConnVars sets the variables of the connection, as psql sets them after
 // it connects. DBNAME, HOST, PORT and USER come from the URL, as dburl reads
@@ -1615,6 +1869,9 @@ var connVars = []string{"DBNAME", "HOST", "PORT", "USER", "SERVER_VERSION_NAME"}
 // PORT come from the URL that the forward resolved, as the prompt shows them.
 // SERVER_VERSION_NAME is the version that dbmeta reads, and is not set for a
 // database that dbmeta has no model for, or whose version it cannot read.
+// SERVER_VERSION_NUM is the same version as one number, such as 180006 for
+// PostgreSQL 18.6, and dbmeta builds it. It is not set for a database that
+// has no such number, such as SQLite.
 func (h *Handler) setConnVars(ctx context.Context) {
 	_, _, dbname, user := urlFields(h.u)
 	host, port, _, _ := urlFields(h.host())
@@ -1632,6 +1889,9 @@ func (h *Handler) setConnVars(ctx context.Context) {
 	}
 	if ver := m.Version().Main(); !ver.Unknown && len(ver.Parts) != 0 {
 		_ = v.Set("SERVER_VERSION_NAME", ver.String())
+	}
+	if num, ok := m.Dialect().VersionNum(m.Version()); ok {
+		_ = v.Set("SERVER_VERSION_NUM", strconv.Itoa(num))
 	}
 }
 
@@ -1946,9 +2206,11 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	}
 	// process row(s)
 	transposed := make([][]string, len(cols))
-	clen, tfmt := len(cols), env.Vars().PrintTimeFormat()
+	// a chart reads each date and time in RFC 3339, unless the time setting
+	// gives a layout
+	clen, tfmt := len(cols), cmp.Or(env.Vars().PrintTimeFormat(), time.RFC3339Nano)
 	for rows.Next() {
-		row, err := h.scan(rows, clen, tfmt)
+		row, err := h.scan(rows, clen, tfmt, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -2060,10 +2322,12 @@ func (h *Handler) writeTiming(start time.Time) {
 // copyFromStdin runs sqlstr when the driver says that it reads its rows from
 // the client, as COPY ... FROM STDIN does in PostgreSQL, and reports whether
 // it did. The rows are the lines that follow the statement in the input, up
-// to a line that holds only \., as psql reads them. They are never parsed as
-// statements: when the copy fails, the rows that the driver did not read are
-// read and dropped, unless they are typed at a terminal. On success it writes
-// the command tag and the count, as doExec does.
+// to a line that holds only \., as psql reads them. In the text of -c, the
+// rows are the lines of the standard input instead, up to a line that holds
+// only \. or its end. They are never parsed as statements: when the copy
+// fails, the rows that the driver did not read are read and dropped, unless
+// they are typed at a terminal. On success it writes the command tag and the
+// count, as doExec does.
 func (h *Handler) copyFromStdin(ctx context.Context, w io.Writer, prefix, sqlstr string) (bool, error) {
 	// a transaction of \begin runs on the connection of the session, which
 	// the driver copies through
@@ -2072,13 +2336,24 @@ func (h *Handler) copyFromStdin(ctx context.Context, w io.Writer, prefix, sqlstr
 		conn = h.conn
 	}
 	var data *feed.CopyData
-	var rows io.Reader
-	if h.iactive {
+	typed := h.iactive
+	switch {
+	case h.command && h.l.Interactive():
+		// psql asks for the rows of a COPY in -c at a terminal, as it asks
+		// for the rows of a COPY typed there
+		data, typed = feed.NewCopyData(h.readCopyRow), true
+	case h.command:
+		data = feed.NewCopyData(func() (string, error) {
+			return h.l.ReadLine("")
+		})
+	case h.iactive:
 		data = h.src.CopyData(h.readCopyRow)
-		rows = &typedRows{data: data, w: h.l}
-	} else {
+	default:
 		data = h.src.CopyData(nil)
-		rows = data
+	}
+	var rows io.Reader = data
+	if typed {
+		rows = &typedRows{data: data, w: h.l}
 	}
 	defer data.Close()
 	start := time.Now()
@@ -2086,7 +2361,7 @@ func (h *Handler) copyFromStdin(ctx context.Context, w io.Writer, prefix, sqlstr
 	if !ok {
 		return false, nil
 	}
-	if !h.iactive {
+	if !typed {
 		if derr := data.Drain(); err == nil {
 			err = derr
 		}
@@ -2185,10 +2460,14 @@ func (h *Handler) doExecSet(ctx context.Context, w io.Writer, opt metacmd.Option
 	}
 	// process row(s)
 	var row []string
-	clen, tfmt := len(cols), env.Vars().PrintTimeFormat()
+	tfmt, kinds, loc, err := h.scanTimes(rows)
+	if err != nil {
+		return err
+	}
+	clen := len(cols)
 	for rows.Next() {
 		if i == 0 {
-			row, err = h.scan(rows, clen, tfmt)
+			row, err = h.scan(rows, clen, tfmt, kinds, loc)
 			if err != nil {
 				return err
 			}
@@ -2261,16 +2540,18 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 		_ = env.Vars().Set("ROW_COUNT", strconv.FormatInt(n, 10))
 	}()
 	params := env.Vars().Print()
-	params["time"] = env.Vars().PrintTimeFormat()
 	for k, v := range opt.Params {
 		params[k] = v
 	}
+	// the rows write each date and time in the form of psql for its type,
+	// unless the time setting gives a layout. tblfmt writes a value that the
+	// rows leave as a time in RFC 3339.
+	rows.layout = env.TimeLayout(params["time"])
+	params["time"] = cmp.Or(rows.layout, time.RFC3339Nano)
 	// the rows move each instant to the time zone, and tblfmt moves no value,
 	// so that a date stays on its day
-	if tz := params["timezone"]; tz != "" {
-		if rows.loc, err = time.LoadLocation(tz); err != nil {
-			return err
-		}
+	if rows.loc, err = h.timeZone(params["timezone"]); err != nil {
+		return err
 	}
 	delete(params, "timezone")
 	var pipe io.WriteCloser
@@ -2294,14 +2575,15 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 	}
 	// set up column type config
 	var extra []tblfmt.Option
+	// a date or a time scans into a *any, where the rows can write its text
 	switch f := drivers.ColumnTypes(h.u); {
 	case f != nil:
-		extra = append(extra, tblfmt.WithColumnTypesFunc(f))
+		extra = append(extra, tblfmt.WithColumnTypesFunc(timeDest(rows.dialect, f)))
 	case drivers.UseColumnTypes(h.u):
 		// Not tblfmt.WithUseColumnTypes, which scans straight into the type
 		// the driver names and so fails on a NULL in a column the driver
 		// described as not nullable. See drivers.NullSafeColumnType.
-		extra = append(extra, tblfmt.WithColumnTypesFunc(drivers.NullSafeColumnType))
+		extra = append(extra, tblfmt.WithColumnTypesFunc(timeDest(rows.dialect, drivers.NullSafeColumnType)))
 	}
 	resultSet := tblfmt.ResultSet(rows)
 	// wrap query with crosstab
@@ -2357,71 +2639,86 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 	return err
 }
 
+// timeZone returns the zone that an instant prints in. It is the zone of tz,
+// the value of the timezone setting, or the zone of the session when tz is
+// empty, as the driver reads it after each statement. psql prints in the zone
+// of the session, which SET TIME ZONE changes. It returns nil when the driver
+// cannot read the zone of the session, and an instant then keeps the zone
+// that the driver gives it.
+func (h *Handler) timeZone(tz string) (*time.Location, error) {
+	if tz != "" {
+		return time.LoadLocation(tz)
+	}
+	return drivers.SessionZone(h.u, h.conn), nil
+}
+
 // countedRows counts the rows that are read from the last result set, for
 // ROW_COUNT. It keeps the ColumnTypes method of sql.Rows, which tblfmt uses.
 //
-// When loc is set, it moves each instant that it scans to loc, as the
-// timezone setting asks.
+// It also prepares each date and time that it scans. When layout is empty, it
+// puts the text of a value in its place, in the form of psql for the kind of
+// its column. When loc is set, it moves each instant to loc first, as the
+// timezone setting or the zone of the session asks.
 type countedRows struct {
 	*sql.Rows
 	n int64
 	// dialect gives the kind of the type of each column.
 	dialect dbmeta.Dialect
-	// loc is the location of the timezone setting, or nil.
+	// layout is the layout of the time setting, or empty.
+	layout string
+	// loc is the zone that each instant moves to, or nil. See timeZone.
 	loc *time.Location
-	// instants holds for each column of the result set whether it holds an
-	// instant. It is read with the first row of the result set.
-	instants []bool
+	// cols holds how each column of the result set prints a date or a time.
+	// It is read with the first row of the result set.
+	cols []timeColumn
 }
 
 // Scan satisfies the tblfmt.ResultSet interface.
 func (r *countedRows) Scan(dest ...any) error {
-	if err := r.Rows.Scan(dest...); err != nil || r.loc == nil {
+	if err := r.Rows.Scan(dest...); err != nil || (r.layout != "" && r.loc == nil) {
 		return err
 	}
-	if r.instants == nil {
+	if r.cols == nil {
 		cols, err := r.Rows.ColumnTypes()
 		if err != nil {
 			return err
 		}
-		r.instants = instants(r.dialect, cols)
+		r.cols = timeColumns(r.dialect, cols)
 	}
 	for i, d := range dest {
-		if i >= len(r.instants) || !r.instants[i] {
-			continue
+		if i >= len(r.cols) {
+			break
 		}
+		col := r.cols[i]
 		switch v := d.(type) {
 		case *any:
 			if t, ok := (*v).(time.Time); ok {
-				*v = t.In(r.loc)
+				*v = r.time(col, t)
 			}
 		case *time.Time:
-			*v = v.In(r.loc)
+			if col.moves && r.loc != nil {
+				*v = v.In(r.loc)
+			}
 		case *sql.NullTime:
-			v.Time = v.Time.In(r.loc)
+			if col.moves && r.loc != nil {
+				v.Time = v.Time.In(r.loc)
+			}
 		}
 	}
 	return nil
 }
 
-// instants reports for each column whether its type holds an instant, which
-// the timezone setting moves to its zone. A date, a time of day and a
-// timestamp with no time zone hold no instant, so they do not move. A column
-// of a type that dbmeta does not know holds an instant.
-func instants(d dbmeta.Dialect, cols []*sql.ColumnType) []bool {
-	v := make([]bool, len(cols))
-	for i, col := range cols {
-		typ, err := dbdump.ParseType(d, col.DatabaseTypeName())
-		v[i] = err != nil || !noZone[typ.Kind]
+// time returns t, moved to loc when col moves. When the time
+// setting is not set and dbmeta gives col a kind, it returns the text of t
+// in the form of psql for the kind.
+func (r *countedRows) time(col timeColumn, t time.Time) any {
+	if col.moves && r.loc != nil {
+		t = t.In(r.loc)
 	}
-	return v
-}
-
-// noZone are the kinds of the types that hold no instant.
-var noZone = map[dbdump.Kind]bool{
-	dbdump.Date:           true,
-	dbdump.TimeOfDay:      true,
-	dbdump.LocalTimestamp: true,
+	if r.layout == "" && col.kind != 0 {
+		return formatTime(col.kind, t)
+	}
+	return t
 }
 
 // Next satisfies the tblfmt.ResultSet interface.
@@ -2437,7 +2734,7 @@ func (r *countedRows) Next() bool {
 func (r *countedRows) NextResultSet() bool {
 	ok := r.Rows.NextResultSet()
 	if ok {
-		r.n, r.instants = 0, nil
+		r.n, r.cols = 0, nil
 	}
 	return ok
 }
@@ -2453,10 +2750,14 @@ func (h *Handler) doExecRows(ctx context.Context, w io.Writer, rows *sql.Rows) e
 	res := metacmd.Option{
 		Exec: metacmd.ExecOnly,
 	}
-	clen, tfmt := len(cols), env.Vars().PrintTimeFormat()
+	tfmt, kinds, loc, err := h.scanTimes(rows)
+	if err != nil {
+		return err
+	}
+	clen := len(cols)
 	for rows.Next() {
 		if clen != 0 {
-			row, err := h.scan(rows, clen, tfmt)
+			row, err := h.scan(rows, clen, tfmt, kinds, loc)
 			if err != nil {
 				return err
 			}
@@ -2471,8 +2772,27 @@ func (h *Handler) doExecRows(ctx context.Context, w io.Writer, rows *sql.Rows) e
 	return nil
 }
 
-// scan scans a row.
-func (h *Handler) scan(rows *sql.Rows, clen int, tfmt string) ([]string, error) {
+// scanTimes returns how h.scan writes a date or a time of rows. When the time
+// setting gives a layout, it returns the layout. Otherwise it returns RFC 3339,
+// the kind of each column and the zone of an instant, so that a value prints
+// as the table prints it, in the form of psql for its kind, as \gset and
+// \gexec in psql give it.
+func (h *Handler) scanTimes(rows *sql.Rows) (string, []dbmeta.TimeKind, *time.Location, error) {
+	if tfmt := env.Vars().PrintTimeFormat(); tfmt != "" {
+		return tfmt, nil, nil, nil
+	}
+	loc, err := h.timeZone(env.Vars().Print()["timezone"])
+	if err != nil {
+		return "", nil, nil, err
+	}
+	kinds, err := timeKinds(dbmeta.Dialect(h.u.Dialect), rows)
+	return time.RFC3339Nano, kinds, loc, err
+}
+
+// scan scans a row. A time prints in the form of psql for its kind in kinds,
+// and a time of a column with no kind prints with the layout tfmt. A
+// timestamp with a time zone moves to loc first, when loc is not nil.
+func (h *Handler) scan(rows *sql.Rows, clen int, tfmt string, kinds []dbmeta.TimeKind, loc *time.Location) ([]string, error) {
 	// scan to []interface{}
 	r := make([]interface{}, clen)
 	for i := range r {
@@ -2497,7 +2817,14 @@ func (h *Handler) scan(rows *sql.Rows, clen int, tfmt string) ([]string, error) 
 		case string:
 			row[n] = x
 		case time.Time:
-			row[n] = x.Format(tfmt)
+			if n < len(kinds) && kinds[n] != 0 {
+				if kinds[n] == dbmeta.TimeStampZone && loc != nil {
+					x = x.In(loc)
+				}
+				row[n] = formatTime(kinds[n], x)
+			} else {
+				row[n] = x.Format(tfmt)
+			}
 		case fmt.Stringer:
 			row[n] = x.String()
 		case map[string]interface{}:
@@ -2681,7 +3008,7 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	if err != nil {
 		return err
 	}
-	p.db, p.conn, p.tx, p.u, p.meta = h.db, h.conn, h.tx, h.u, h.meta
+	p.db, p.conn, p.tx, p.u, p.meta, p.quoting = h.db, h.conn, h.tx, h.u, h.meta, h.quoting
 	p.fwd, p.fwdURL, p.fwdDSN = h.fwd, h.fwdURL, h.fwdDSN
 	// h reads the answers to \prompt in the file
 	p.outer = h
@@ -2696,7 +3023,7 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	if errors.Is(err, feed.ErrInvalidUTF8) {
 		err = fmt.Errorf("%s: %w", path, err)
 	}
-	h.db, h.conn, h.tx, h.u, h.meta = p.db, p.conn, p.tx, p.u, p.meta
+	h.db, h.conn, h.tx, h.u, h.meta, h.quoting = p.db, p.conn, p.tx, p.u, p.meta, p.quoting
 	h.fwd, h.fwdURL, h.fwdDSN = p.fwd, p.fwdURL, p.fwdDSN
 	h.restrictKey, h.timing = p.restrictKey, p.timing
 	h.out = p.out

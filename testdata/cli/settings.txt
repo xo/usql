@@ -23,7 +23,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\uset\e[39m\e[K\r
+\e[14C\e[38;5;231m\\uset\e[39m\e[K\r
 \e[19C\r
 \e[19C\e[?2004l\r
 \r
@@ -75,7 +75,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\uset\e[39m \e[38;5;231mpager\e[39m \e[38;5;186m"less -R"\e[39m\e[K\r
+\e[14C\e[38;5;231m\\uset\e[39m \e[38;5;231mpager\e[39m \e[38;5;186m"less -R"\e[39m\e[K\r
 \e[35C\r
 \e[35C\e[?2004l\r
 \r
@@ -91,7 +91,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\uset\e[39m \e[38;5;231mon_error_stop\e[39m \e[38;5;231mon\e[39m\e[K\r
+\e[14C\e[38;5;231m\\uset\e[39m \e[38;5;231mon_error_stop\e[39m \e[38;5;231mon\e[39m\e[K\r
 \e[36C\r
 \e[36C\e[?2004l\r
 \r
@@ -107,7 +107,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\uset\e[39m \e[38;5;231mon_error_stop\e[39m\e[K\r
+\e[14C\e[38;5;231m\\uset\e[39m \e[38;5;231mon_error_stop\e[39m\e[K\r
 \e[33C\r
 \e[33C\e[?2004l\r
 \r
@@ -123,7 +123,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mpager\e[39m \e[38;5;231mx\e[39m\e[K\r
+\e[14C\e[38;5;231m\\set\e[39m \e[38;5;231mpager\e[39m \e[38;5;231mx\e[39m\e[K\r
 \e[26C\r
 \e[26C\e[?2004l\r
 \r
@@ -139,7 +139,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\uset\e[39m \e[38;5;231mNOPE\e[39m\e[K\r
+\e[14C\e[38;5;231m\\uset\e[39m \e[38;5;231mNOPE\e[39m\e[K\r
 \e[24C\r
 \e[24C\e[?2004l\r
 \r
@@ -155,7 +155,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

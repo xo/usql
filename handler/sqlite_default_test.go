@@ -3,8 +3,6 @@
 package handler
 
 import (
-	"time"
-
 	_ "github.com/xo/usql/drivers/moderncsqlite"
 )
 
@@ -20,6 +18,3 @@ const (
 	// table nope, which does not exist.
 	sqliteErrVerbose = "ERROR:  1: no such table: nope\nDETAIL:  Generic error (SQLITE_ERROR)\n"
 )
-
-// sqliteZone is the zone in which the driver reads a time with no offset.
-var sqliteZone = time.Local

@@ -615,13 +615,18 @@ func Write(p *Params) error {
 
 // buffer returns the query buffer, or the last query that ran when the buffer
 // is empty. Its variables are replaced, as the query is sent, unless raw is
-// set, which returns it as it was written.
+// set, which returns it as it was written. A variable that cannot be quoted
+// stays as it is written, and its error goes to stderr.
 func buffer(p *Params, raw bool) string {
 	switch buf := p.Handler.Buffer(); {
 	case !buf.Empty() && raw:
 		return buf.Raw()
 	case !buf.Empty():
-		return buf.Expand(p.Handler.Lookup)
+		s, err := buf.Expand(p.Handler.Lookup, p.Handler.Quote)
+		if err != nil {
+			p.warn(err)
+		}
+		return s
 	case raw:
 		return p.Handler.LastRaw()
 	}
@@ -813,27 +818,9 @@ func Copy(p *Params) error {
 	// gives
 	p.Handler.CommandPassword(ctx, srcstr, src)
 	p.Handler.CommandPassword(ctx, deststr, dest)
-	stdout := p.Handler.Stdout
-	stderr := p.Handler.IO().Stderr
-	srcDb, err := drivers.Open(ctx, src, stdout, stderr)
-	if err != nil {
-		return err
-	}
-	defer srcDb.Close()
-	destDb, err := drivers.Open(ctx, dest, stdout, stderr)
-	if err != nil {
-		return err
-	}
-	defer destDb.Close()
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
 	defer cancel()
-	// get the result set
-	r, err := srcDb.QueryContext(ctx, query)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	n, err := drivers.Copy(ctx, dest, stdout, stderr, r, table)
+	n, err := drivers.Copy(ctx, src, dest, p.Handler.Stdout, p.Handler.IO().Stderr, query, table)
 	if err != nil {
 		return err
 	}
@@ -1398,8 +1385,8 @@ func SetConn(p *Params) error {
 //	d[tvmsEi][Sx+]
 //	da[Sx+]	[PATTERN]	list aggregates
 //	dA[x+]	[PATTERN]	list access methods
-//	dAc[x+]	[AMPTRN [PATTERN]]	list operator classes
-//	dAf[x+]	[AMPTRN [PATTERN]]	list operator families
+//	dAc[x+]	[AMPTRN [TYPEPTRN]]	list operator classes
+//	dAf[x+]	[AMPTRN [TYPEPTRN]]	list operator families
 //	dAo[x+]	[AMPTRN [PATTERN]]	list operators of operator families
 //	dAp[x+]	[AMPTRN [PATTERN]]	list support functions of operator families
 //	db[x+]	[PATTERN]	list tablespaces

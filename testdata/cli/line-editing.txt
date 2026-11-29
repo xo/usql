@@ -23,7 +23,7 @@ select 11 as nn;
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnn;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnn;\e[39m\e[K\r
 \e[30C
 
 
@@ -33,7 +33,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn\e[39m\e[K\r
 \e[28C
 
 
@@ -43,7 +43,7 @@ x;
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnx;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnx;\e[39m\e[K\r
 \e[30C
 
 
@@ -53,7 +53,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnx;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnx;\e[39m\e[K\r
 \e[14C
 
 
@@ -63,7 +63,7 @@ select 2 as n;
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m2\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn;\e[39m \e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnx;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m2\e[39m \e[38;5;81mas\e[39m \e[38;5;231mn;\e[39m \e[38;5;81mselect\e[39m \e[38;5;141m11\e[39m \e[38;5;81mas\e[39m \e[38;5;231mnx;\e[39m\e[K\r
 \e[29C
 
 
@@ -105,7 +105,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

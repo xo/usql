@@ -3,8 +3,6 @@
 package handler
 
 import (
-	"time"
-
 	_ "github.com/xo/usql/drivers/sqlite3wasm"
 )
 
@@ -23,6 +21,3 @@ const (
 	// table nope, which does not exist. sqlite3wasm writes it itself.
 	sqliteErrVerbose = "ERROR:  SQLITE_ERROR: no such table: nope\n"
 )
-
-// sqliteZone is the zone in which the driver reads a time with no offset.
-var sqliteZone = time.UTC

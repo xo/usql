@@ -147,6 +147,10 @@ func options(args *Args) []ox.Option {
 		// line is read as before. The date of the page comes from
 		// SOURCE_DATE_EPOCH, which build.sh sets from the release tag.
 		metadoc.Command(metadoc.ManPage()),
+		// usql __docs usql-commands and usql __docs usqlrc write the man
+		// pages usql-commands(1) and usqlrc(5), which build.sh packs beside
+		// usql(1).
+		addDocPages(),
 	}
 }
 

@@ -148,9 +148,43 @@ func TestExpand(t *testing.T) {
 		if len(items) != 1 {
 			t.Fatalf("%q: expected one item, got %d", test.src, len(items))
 		}
-		if got := items[0].Expand(lookup); got != test.exp {
+		if got := expand(t, items[0], lookup); got != test.exp {
 			t.Errorf("%q: expected %q, got %q", test.src, test.exp, got)
 		}
+	}
+}
+
+// expand returns the text of it with its variables replaced, quoted as usql
+// quotes them when it is not connected.
+func expand(t *testing.T, it Item, lookup Lookup) string {
+	t.Helper()
+	s, err := it.Expand(lookup, Double)
+	if err != nil {
+		t.Fatalf("expanding %q: %v", it.Text, err)
+	}
+	return s
+}
+
+// TestExpandQuoteError checks that a variable whose value cannot be quoted
+// stays as it is written, and that the error names it, as psql reports the
+// error and sends the statement.
+func TestExpandQuoteError(t *testing.T) {
+	t.Parallel()
+	errBad := errors.New("bad value")
+	lookup := func(name string) (string, bool) { return "v", true }
+	quote := func(v string, ident bool) (string, error) {
+		if ident {
+			return "", errBad
+		}
+		return "<" + v + ">", nil
+	}
+	items := parse(t, `select :'a', :"b", :c;`)
+	got, err := items[0].Expand(lookup, quote)
+	if want := `select <v>, :"b", v;`; got != want {
+		t.Errorf("expected %q, got %q", want, got)
+	}
+	if !errors.Is(err, errBad) || !strings.Contains(err.Error(), `variable :"b"`) {
+		t.Errorf("expected the error of :\"b\", got %v", err)
 	}
 }
 
@@ -251,6 +285,46 @@ func TestSourcePush(t *testing.T) {
 	}
 }
 
+// TestSourceReset checks that Reset drops the lines of an open statement that
+// were read and not yet parsed, as an interrupt does, and that Pending holds
+// them before.
+func TestSourceReset(t *testing.T) {
+	t.Parallel()
+	errStop := errors.New("stop")
+	r := &stopEntries{entries: entries{"select", "1", "^C", "select 2;"}, err: errStop}
+	s, err := NewSource(r, Language(postgres, false), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Next(); !errors.Is(err, errStop) {
+		t.Fatalf("expected the error of the reader, got %v", err)
+	}
+	if got, exp := s.Pending(), "select\n1\n"; got != exp {
+		t.Errorf("Pending() = %q, want %q", got, exp)
+	}
+	s.Reset()
+	if got := s.Pending(); got != "" {
+		t.Errorf("Pending() after Reset = %q, want nothing", got)
+	}
+	if got, exp := feedAll(t, s), "S:select 2;"; got != exp {
+		t.Errorf("\n got: %q\nwant: %q", got, exp)
+	}
+}
+
+// stopEntries is a LineReader of entries that returns err for the entry ^C.
+type stopEntries struct {
+	entries entries
+	err     error
+}
+
+func (r *stopEntries) ReadLine(prompt string) (string, error) {
+	s, err := r.entries.ReadLine(prompt)
+	if s == "^C" {
+		return "", r.err
+	}
+	return s, err
+}
+
 func TestLanguage(t *testing.T) {
 	t.Parallel()
 	mysql := dbmeta.Syntax{BlockComments: true, DashComments: true, HashComments: true, Backticks: true}
@@ -297,7 +371,7 @@ func TestBacktickNameWithQuote(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("expected one statement, got: %s", summary(items))
 	}
-	if got := items[0].Expand(func(string) (string, bool) { return "", false }); !strings.Contains(got, `a\\b`) {
+	if got := expand(t, items[0], func(string) (string, bool) { return "", false }); !strings.Contains(got, `a\\b`) {
 		t.Errorf("expected a\\\\b in %q", got)
 	}
 	var name bool
@@ -388,6 +462,85 @@ func TestSourceReadLine(t *testing.T) {
 	}
 	if got, exp := feedAll(t, s), "S:select :who; | S:select 2;"; got != exp {
 		t.Errorf("\n got: %q\nwant: %q", got, exp)
+	}
+}
+
+// TestSourceSeparator checks which \\ ends the meta command before it, as
+// psql reads it (issue 165). A \\ that follows a meta command on the same
+// line is a Separator. A \\ at the start of a line, after a statement or
+// after another \\ is not, and psql reports it as an invalid command.
+func TestSourceSeparator(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		e    entries
+		exp  string
+	}{
+		{"after a command", entries{`\echo a \\ \echo b`}, `echo \+ echo`},
+		{"two commands", entries{`\echo a \\ \echo b \\ \echo c`}, `echo \+ echo \+ echo`},
+		{"second in a row", entries{`\echo a \\ \\ \echo b`}, `echo \+ \- echo`},
+		{"start of a line", entries{`\\ select 1;`}, `\- S`},
+		{"after a statement", entries{`\x \\ select 1; \\ select * from foo;`}, `x \+ S \- S`},
+		{"next line", entries{"\\echo a\n\\\\ \\echo b"}, `echo \- echo`},
+		{"next entry", entries{`\echo a`, `\\ \echo b`}, `echo \- echo`},
+		{"at the end", entries{`\echo a \\`}, `echo \+`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			e := test.e
+			s, err := NewSource(&e, Language(postgres, false), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var v []string
+			for {
+				it, err := s.Next()
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch {
+				case it.Kind == Statement:
+					v = append(v, "S")
+				case it.Name == `\` && it.Separator:
+					v = append(v, `\+`)
+				case it.Name == `\`:
+					v = append(v, `\-`)
+				default:
+					v = append(v, it.Name)
+				}
+			}
+			if got := strings.Join(v, " "); got != test.exp {
+				t.Errorf("got %s, want %s", got, test.exp)
+			}
+		})
+	}
+}
+
+// TestSourceDropLine checks that DropLine drops the rest of the line of the
+// last item, as psql drops it after a meta command that fails, and that the
+// next line is fed.
+func TestSourceDropLine(t *testing.T) {
+	t.Parallel()
+	for _, e := range []entries{
+		{"\\foo \\echo a \\\\ select 1;\n\\echo b"},
+		{"\\foo \\echo a \\\\ select 1;", "\\echo b"},
+	} {
+		s, err := NewSource(&e, Language(postgres, false), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		it, err := s.Next()
+		if err != nil || it.Name != "foo" {
+			t.Fatalf("expected \\foo, got %q, %v", it.Name, err)
+		}
+		s.DropLine()
+		if got, exp := feedAll(t, s), "C:echo[b]"; got != exp {
+			t.Errorf("\n got: %q\nwant: %q", got, exp)
+		}
 	}
 }
 
@@ -532,7 +685,7 @@ func TestOracleEscapedUnits(t *testing.T) {
 			}
 			// no variable is set, so :new stays as it is
 			none := func(string) (string, bool) { return "", false }
-			if got := items[0].Expand(none); got != test.exp {
+			if got := expand(t, items[0], none); got != test.exp {
 				t.Errorf("\n got: %q\nwant: %q", got, test.exp)
 			}
 		})
@@ -693,7 +846,7 @@ func TestOneStatement(t *testing.T) {
 			}
 			// the statement that runs is the text as written, with its ';'
 			none := func(string) (string, bool) { return "", false }
-			if run, want := items[0].Expand(none), strings.TrimSuffix(test.src, ";"); run != want && run != test.src {
+			if run, want := expand(t, items[0], none), strings.TrimSuffix(test.src, ";"); run != want && run != test.src {
 				t.Errorf("runs\n%q\nwant\n%q", run, want)
 			}
 		})

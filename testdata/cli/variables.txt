@@ -23,7 +23,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m \e[38;5;231mn\e[39m \e[38;5;231m42\e[39m\e[K\r
+\e[14C\e[38;5;231m\\set\e[39m \e[38;5;231mn\e[39m \e[38;5;231m42\e[39m\e[K\r
 \e[23C\r
 \e[23C\e[?2004l\r
 \r
@@ -37,7 +37,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m\e[K\r
+\e[14C\e[38;5;231m\\set\e[39m\e[K\r
 \e[18C\r
 \e[18C\e[?2004l\r
 \r
@@ -73,7 +73,7 @@ select :n as answer;\r
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;231m:n\e[39m \e[38;5;81mas\e[39m \e[38;5;231manswer;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;231m:n\e[39m \e[38;5;81mas\e[39m \e[38;5;231manswer;\e[39m\e[K\r
 \e[34C\r
 \e[34C\e[?2004l\r
 \r
@@ -97,7 +97,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\unset\e[39m \e[38;5;231mn\e[39m\e[K\r
+\e[14C\e[38;5;231m\\unset\e[39m \e[38;5;231mn\e[39m\e[K\r
 \e[22C\r
 \e[22C\e[?2004l\r
 \r
@@ -111,7 +111,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\set\e[39m\e[K\r
+\e[14C\e[38;5;231m\\set\e[39m\e[K\r
 \e[18C\r
 \e[18C\e[?2004l\r
 \r
@@ -151,7 +151,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

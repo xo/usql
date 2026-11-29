@@ -169,3 +169,46 @@ func TestCopyDataUnread(t *testing.T) {
 		t.Errorf("\n got: %q\nwant: %q", got, exp)
 	}
 }
+
+// TestNewCopyData checks that a CopyData from NewCopyData reads its rows
+// only from its read function, as the rows of a COPY in the text of -c come
+// from the standard input. The text that holds the statement stays as it
+// was, and its next line is a statement and not a row. The input after the
+// line \. is not read.
+func TestNewCopyData(t *testing.T) {
+	t.Parallel()
+	s, err := NewSource(NewLines(strings.NewReader("copy t from stdin; select 'rest';\nselect 3;\n")), Language(postgres, false), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin := entries{"1\tone", "2\tselect 2;", `\.`, "select 4;"}
+	var v []string
+	for {
+		it, err := s.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		v = append(v, summary([]Item{it}))
+		if !strings.HasPrefix(it.Text, "copy") {
+			continue
+		}
+		data := NewCopyData(func() (string, error) { return stdin.ReadLine("") })
+		rows, err := io.ReadAll(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := data.Close(); err != nil {
+			t.Fatal(err)
+		}
+		v = append(v, "D:"+string(rows))
+	}
+	if got, exp := strings.Join(v, " | "), "S:copy t from stdin; | D:1\tone\n2\tselect 2;\n | S:select 'rest'; | S:select 3;"; got != exp {
+		t.Errorf("\n got: %q\nwant: %q", got, exp)
+	}
+	if got, exp := strings.Join(stdin, " | "), "select 4;"; got != exp {
+		t.Errorf("unread input = %q, want %q", got, exp)
+	}
+}

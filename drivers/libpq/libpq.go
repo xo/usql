@@ -124,17 +124,13 @@ func Driver() drivers.Driver {
 		},
 		// lib/pq copies through a prepared COPY statement, which takes a row for
 		// each Exec, and an Exec with no arguments ends the stream
-		Copy: func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error) {
-			schema, name, columns, err := drivers.CopyTarget(ctx, db, table)
-			if err != nil {
-				return 0, err
+		Copy: func(ctx context.Context, db *sql.DB, rows *drivers.CopyRows, table drivers.CopyTable) (int64, error) {
+			target := pq.QuoteIdentifier(table.Name)
+			if table.Schema != "" {
+				target = pq.QuoteIdentifier(table.Schema) + "." + target
 			}
-			target := pq.QuoteIdentifier(name)
-			if schema != "" {
-				target = pq.QuoteIdentifier(schema) + "." + target
-			}
-			quoted := make([]string, len(columns))
-			for i, c := range columns {
+			quoted := make([]string, len(table.Columns))
+			for i, c := range table.Columns {
 				quoted[i] = pq.QuoteIdentifier(c)
 			}
 			tx, err := db.BeginTx(ctx, nil)
@@ -147,27 +143,18 @@ func Driver() drivers.Driver {
 				return 0, fmt.Errorf("failed to prepare copy: %w", err)
 			}
 			defer stmt.Close()
-			types, err := rows.ColumnTypes()
-			if err != nil {
-				return 0, fmt.Errorf("failed to fetch source column types: %w", err)
-			}
-			src := drivers.NewCopyRows(rows, len(columns))
-			for src.Next() {
-				values, err := src.Values()
+			// dbmeta's loader gives bytes only for a binary column, so a text
+			// column that lib/pq reads as bytes arrives as text
+			for rows.Next() {
+				values, err := rows.Values()
 				if err != nil {
 					return 0, err
-				}
-				// lib/pq reads most types as bytes, which a copy writes as bytea
-				for i, v := range values {
-					if b, ok := v.([]byte); ok && types[i].DatabaseTypeName() != "BYTEA" {
-						values[i] = string(b)
-					}
 				}
 				if _, err := stmt.ExecContext(ctx, values...); err != nil {
 					return 0, fmt.Errorf("failed to exec copy: %w", err)
 				}
 			}
-			if err := src.Err(); err != nil {
+			if err := rows.Err(); err != nil {
 				return 0, err
 			}
 			res, err := stmt.ExecContext(ctx)

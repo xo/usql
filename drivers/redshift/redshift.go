@@ -3,7 +3,7 @@
 // Redshift speaks the PostgreSQL protocol. This package registers the driver
 // of pgwire, which is pgx, or libpq in a build with no pgx, under the name
 // redshift. It leaves out the native copy, because Redshift has no COPY FROM
-// STDIN: \copy inserts each row.
+// STDIN: \copy uses the INSERT that dbmeta writes.
 //
 // See: https://github.com/jackc/pgx
 package redshift

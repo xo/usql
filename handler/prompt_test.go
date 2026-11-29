@@ -15,6 +15,7 @@ import (
 	"github.com/go-git/go-billy/v5/memfs"
 	"github.com/xo/dburl"
 	"github.com/xo/rline"
+	"github.com/xo/usql/drivers"
 	"github.com/xo/usql/env"
 	"github.com/xo/usql/feed"
 )
@@ -105,8 +106,8 @@ func TestPromptEscapes(t *testing.T) {
 	}
 }
 
-// TestPromptSuperuser checks that %# shows >, in a transaction too. psql
-// shows # for a superuser, and usql cannot yet tell a superuser.
+// TestPromptSuperuser checks that %# shows # for a superuser and >
+// otherwise, in a transaction too, as psql does.
 func TestPromptSuperuser(t *testing.T) {
 	h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
 	if got := h.Prompt("%#"); got != ">" {
@@ -116,6 +117,33 @@ func TestPromptSuperuser(t *testing.T) {
 	t.Cleanup(func() { h.tx = nil })
 	if got := h.Prompt("%#"); got != ">" {
 		t.Errorf("%%# in a transaction = %q, want >", got)
+	}
+	h.superuser = true
+	if got := h.Prompt("%#"); got != "#" {
+		t.Errorf("%%# for a superuser = %q, want #", got)
+	}
+}
+
+// TestPromptSuperuserSQLite checks that %# shows > on SQLite, which has no
+// superuser, and that the handler forgets a superuser when it disconnects.
+// dbmeta has no statement for SQLite, so the handler runs none.
+func TestPromptSuperuserSQLite(t *testing.T) {
+	h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
+	// the handler reads the superuser only for a prompt at a terminal
+	h.iactive = true
+	h.superuser = true
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "s.db")); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Prompt("%#"); got != ">" {
+		t.Errorf("%%# on SQLite = %q, want >", got)
+	}
+	h.superuser = true
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if h.superuser {
+		t.Error("after the connection closed, the handler still has a superuser")
 	}
 }
 
@@ -151,6 +179,100 @@ func TestPromptWidth(t *testing.T) {
 			t.Errorf("%%w after prompt1 %q = %q, want %q", test.prompt1, got, want)
 		}
 	}
+}
+
+// TestPromptLine checks that %l shows the number of the line in the current
+// statement, as psql's %l does. prompt2 shows the number of the row after
+// the one of prompt1, and prompt3 shows the number of the last line of the
+// statement that runs.
+func TestPromptLine(t *testing.T) {
+	h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
+	tests := []struct {
+		it   feed.Item
+		want [3]string
+	}{
+		{feed.Item{}, [3]string{"1", "2", "1"}},
+		// a statement with no ';' goes on, on the line after its last. An
+		// empty line is not counted, as in psql.
+		{feed.Item{Text: "select\n\n1"}, [3]string{"3", "4", "3"}},
+		// the line of the ';' is the line of the statement that runs
+		{feed.Item{Text: "copy t\nfrom stdin;", Terminated: true}, [3]string{"2", "3", "2"}},
+	}
+	for _, test := range tests {
+		h.lines = 0
+		h.countLines(test.it)
+		for i, want := range test.want {
+			if got := h.render("%l", i+1); got != want {
+				t.Errorf("%%l in prompt%d after %q = %q, want %q", i+1, test.it.Text, got, want)
+			}
+		}
+	}
+}
+
+// TestPromptLineInput checks %l in the prompt of each read, as lines are
+// read and run. The count starts again after a statement is sent, after a
+// meta command and after an interrupt. A comment before a statement and an
+// empty line are not counted, as in psql.
+func TestPromptLineInput(t *testing.T) {
+	r := &promptLines{lines: []string{
+		"select",
+		"1",
+		"",
+		"2;",
+		"-- note",
+		`select 1 \echo x`,
+		"select",
+		"^C",
+		// an entry of two rows, as the line editor reads it
+		"select\n1",
+		`\r`,
+	}}
+	h, _, _ := newTestHandler(t, r)
+	var err error
+	h.src, err = feed.NewSource(r, drivers.Language(nil), func() string {
+		return h.render("%l", 1) + "/" + h.render("%l", 2)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Run(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := []string{
+		"1/2", "2/3", "3/4", "3/4",
+		// after the statement of four lines is sent
+		"1/2", "1/2",
+		// after \echo
+		"1/2", "2/3",
+		// after the interrupt
+		"1/2", "3/4",
+		// after \r, at the end of the input
+		"1/2",
+	}
+	if !slices.Equal(r.prompts, want) {
+		t.Errorf("prompts = %q, want %q", r.prompts, want)
+	}
+}
+
+// promptLines is a feed.LineReader of lines that keeps the prompt of each
+// read. The line ^C is an interrupt.
+type promptLines struct {
+	lines   []string
+	prompts []string
+}
+
+// ReadLine returns the next line.
+func (r *promptLines) ReadLine(prompt string) (string, error) {
+	r.prompts = append(r.prompts, prompt)
+	if len(r.lines) == 0 {
+		return "", io.EOF
+	}
+	line := r.lines[0]
+	r.lines = r.lines[1:]
+	if line == "^C" {
+		return "", rline.ErrInterrupted
+	}
+	return line, nil
 }
 
 // TestPromptHistory checks that the answer to \prompt typed at a terminal
@@ -232,5 +354,100 @@ func TestSeparator(t *testing.T) {
 	}
 	if got := stderr.String(); got != "" {
 		t.Errorf("stderr = %q, want nothing", got)
+	}
+}
+
+// setPrompt2 sets prompt2 for a test, and puts back its value at the end.
+func setPrompt2(t *testing.T, prompt2 string) {
+	t.Helper()
+	old := env.Setting("prompt2")
+	t.Cleanup(func() { _ = env.Vars().SetSetting("prompt2", old) })
+	if err := env.Vars().SetSetting("prompt2", prompt2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRowPrompt checks the prompt2 of each row of an entry after a line end,
+// with %l and %R for that row, as psql shows them (W26, W3).
+func TestRowPrompt(t *testing.T) {
+	setPrompt2(t, "%l%R> ")
+	tests := []struct {
+		pending string
+		lines   int
+		before  string
+		want    string
+	}{
+		{"", 0, "select 'a\n", "2'> "},
+		{"", 0, "select 'a\nb\n", "3'> "},
+		{"", 0, "select (1,\n", "2(> "},
+		{"", 0, "select 1 /* x\n", "2*> "},
+		{"", 0, "select \"a\n", "2\"> "},
+		{"", 0, "select $$a\n", "2$> "},
+		{"", 0, "select 1\n", "2-> "},
+		// an empty line is not counted
+		{"", 0, "select (1,\n\n", "2(> "},
+		// a comment before a statement is not part of it
+		{"", 0, "-- note\nselect (1,\n", "2(> "},
+		// the text of \e that the source holds and has not fed comes first
+		{"select (1,\n2\n", 0, "3,\n", "4(> "},
+		// a statement that ends before the open one does not count
+		{"", 0, "select 1;\nselect 'a\n", "2'> "},
+		{"", 0, "select (1); select (\n", "2(> "},
+		{"", 0, "select 1;\n", "1-> "},
+		// the lines that the handler counted go on, until a ';' or a meta
+		// command
+		{"", 2, "x\n", "4-> "},
+		{"", 2, "x;\ny\n", "2-> "},
+		{"", 2, "x \\echo a\ny\n", "2-> "},
+	}
+	for _, test := range tests {
+		h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
+		h.Push(test.pending)
+		h.lines = test.lines
+		if got := h.RowPrompt(test.before); got != test.want {
+			t.Errorf("pending %q, %d lines, before %q: RowPrompt = %q, want %q", test.pending, test.lines, test.before, got, test.want)
+		}
+	}
+	// a row of raw input, as for \prompt, keeps the marker
+	h, _, _ := newTestHandler(t, feed.NewLines(strings.NewReader("")))
+	h.reading = true
+	if got := h.RowPrompt("a\n"); got != "" {
+		t.Errorf("RowPrompt while reading raw input = %q, want nothing", got)
+	}
+}
+
+// TestRowPromptTyped types an entry of three rows at a terminal, and checks
+// that the line editor draws the prompt2 of each row after a line end, with
+// its own %l and %R.
+func TestRowPromptTyped(t *testing.T) {
+	setPrompt2(t, "%l%R> ")
+	term := &terminal{in: strings.NewReader("select 'a\rb\r' as x;\r\x04")}
+	var h *Handler
+	l, err := rline.New(
+		rline.WithTerminal(term),
+		rline.WithStderr(io.Discard),
+		rline.WithColor(false),
+		rline.WithPrompt("", ""),
+		rline.WithContinue(func(text string) bool { return h.Continue(text) }),
+		rline.WithRowPrompt(func(before string) string { return h.RowPrompt(before) }),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if h, err = New(l, l, &user.User{}, ".", memfs.New(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Run(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	out := strings.ReplaceAll(cursorForward.ReplaceAllString(term.out.String(), ""), "\r\n", "\n")
+	for _, s := range []string{"2'> b", "3'> ' as x;"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("the terminal lacks %q:\n%q", s, out)
+		}
+	}
+	if got := l.History(); len(got) == 0 || got[0] != "select 'a\nb\n' as x;" {
+		t.Errorf("history = %q, want the entry of three rows first", got)
 	}
 }

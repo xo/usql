@@ -23,7 +23,7 @@ select * from nonexistent;\r
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;186m*\e[39m \e[38;5;81mfrom\e[39m \e[38;5;81mnonexistent\e[38;5;231m;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;186m*\e[39m \e[38;5;81mfrom\e[39m \e[38;5;81mnonexistent\e[38;5;231m;\e[39m\e[K\r
 \e[40C\r
 \e[40C\e[?2004l\r
 \r
@@ -39,7 +39,7 @@ select 1 as still_works;\r
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;81mselect\e[39m \e[38;5;141m1\e[39m \e[38;5;81mas\e[39m \e[38;5;231mstill_works;\e[39m\e[K\r
+\e[14C\e[38;5;81mselect\e[39m \e[38;5;141m1\e[39m \e[38;5;81mas\e[39m \e[38;5;231mstill_works;\e[39m\e[K\r
 \e[38C\r
 \e[38C\e[?2004l\r
 \r
@@ -63,7 +63,7 @@ send:
 
 recv:
 \r
-\e[32msq::memory:=> \e[39m\e[38;5;231m\\q\e[39m\e[K\r
+\e[14C\e[38;5;231m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

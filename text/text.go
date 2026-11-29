@@ -139,6 +139,7 @@ var (
 	}
 	FormatFieldNameUnsetMap = map[string]string{
 		`tableattr`: `Table attributes unset.`,
+		`time`:      `Time display is unset. Each date and time prints as psql prints its type.`,
 		`timezone`:  `Time zone is unset.`,
 		`title`:     `Title is unset.`,
 	}

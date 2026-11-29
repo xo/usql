@@ -432,12 +432,19 @@ func (d *Dumper) header(w io.Writer, key string) {
 }
 
 // skip reports whether the options leave a statement out. The statements
-// about the rows are the settings around them, the checks of the rows, and
-// the next values of the sequences. The rest is the schema.
+// about the rows are those of the Data stage, the settings after the rows
+// that undo the settings before them, the checks of the rows, and the next
+// values of the sequences. The settings at the start of the script, before
+// the schema, are kept with either option, as pg_dump keeps them, because
+// both the schema and the rows can need them. The rest is the schema, which
+// holds the settings of a schema, a routine and the schema in use.
 func (d *Dumper) skip(st dbdump.Statement) bool {
 	data := st.Stage == dbdump.Data
-	switch st.Kind {
-	case "setting", "check", "sequence value":
+	switch {
+	case st.Kind == "setting" && st.Name == "" && st.Stage == dbdump.Pre:
+		return false
+	case st.Kind == "setting" && st.Name == "" && st.Stage == dbdump.Post,
+		st.Kind == "check", st.Kind == "sequence value":
 		data = true
 	}
 	switch {

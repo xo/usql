@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/xo/dbmeta"
+	"github.com/xo/dburl"
 	"github.com/xo/tblfmt"
 )
 
@@ -48,6 +50,54 @@ func TestDecimal(t *testing.T) {
 		}
 		if got != want[i] {
 			t.Errorf("column %d = %q, want %q", i+1, got, want[i])
+		}
+	}
+}
+
+// TestBinary prints a DuckDB BLOB as psql prints a bytea: \x and lower case
+// hex, and \x alone for an empty value. dbmeta says which columns of DuckDB
+// are binary, from the type name that the driver reports, and the handler
+// gives tblfmt the function that this test calls.
+func TestBinary(t *testing.T) {
+	u, err := dburl.Parse("duckdb:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := dbmeta.Dialect(u.Dialect)
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query(`select '\x00\xFFA'::blob, ''::blob, 'a'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	cols, err := rows.ColumnTypes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows.Next() {
+		t.Fatalf("no row: %v", rows.Err())
+	}
+	var b, empty []byte
+	var s string
+	if err := rows.Scan(&b, &empty, &s); err != nil {
+		t.Fatal(err)
+	}
+	for i, test := range []struct {
+		v      []byte
+		want   string
+		binary bool
+	}{
+		{b, `\x00ff41`, true},
+		{empty, `\x`, true},
+		{[]byte(s), "", false},
+	} {
+		got, ok := d.FormatBinary(cols[i], test.v)
+		if ok != test.binary || got != test.want {
+			t.Errorf("column %d (%s) = %q, %t, want %q, %t", i+1, cols[i].DatabaseTypeName(), got, ok, test.want, test.binary)
 		}
 	}
 }

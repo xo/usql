@@ -68,6 +68,7 @@ func Driver() drivers.Driver {
 		ColumnTypes: pgshared.Dest,
 		ConnInfo:    connInfo,
 		TxStatus:    txStatus,
+		SessionZone: sessionZone,
 		Err: func(err error) (string, string) {
 			var e *pgconn.PgError
 			if errors.As(err, &e) {
@@ -130,14 +131,10 @@ func Driver() drivers.Driver {
 			return errors.As(err, &e) && strings.HasPrefix(e.Code, "28")
 		},
 		// pgx copies through CopyFrom, on the connection that it holds
-		Copy: func(ctx context.Context, db *sql.DB, rows *sql.Rows, table string) (int64, error) {
-			schema, name, columns, err := drivers.CopyTarget(ctx, db, table)
-			if err != nil {
-				return 0, err
-			}
-			ident := pgx.Identifier{name}
-			if schema != "" {
-				ident = pgx.Identifier{schema, name}
+		Copy: func(ctx context.Context, db *sql.DB, rows *drivers.CopyRows, table drivers.CopyTable) (int64, error) {
+			ident := pgx.Identifier{table.Name}
+			if table.Schema != "" {
+				ident = pgx.Identifier{table.Schema, table.Name}
 			}
 			conn, err := db.Conn(ctx)
 			if err != nil {
@@ -147,7 +144,7 @@ func Driver() drivers.Driver {
 			var n int64
 			err = conn.Raw(func(driverConn any) error {
 				var err error
-				n, err = driverConn.(*stdlib.Conn).Conn().CopyFrom(ctx, ident, columns, drivers.NewCopyRows(rows, len(columns)))
+				n, err = driverConn.(*stdlib.Conn).Conn().CopyFrom(ctx, ident, table.Columns, rows)
 				return err
 			})
 			return n, err
@@ -190,6 +187,18 @@ func txStatus(dc any) drivers.TxStatus {
 		return drivers.TxFailed
 	}
 	return drivers.TxUnknown
+}
+
+// sessionZone returns the TimeZone of a connection of pgx. The server sends
+// it when the connection starts, and again each time a statement such as SET
+// TIME ZONE changes it. pgx gives a timestamp with a time zone in the zone of
+// the machine, and psql prints it in this zone.
+func sessionZone(dc any) string {
+	c, ok := dc.(*stdlib.Conn)
+	if !ok {
+		return ""
+	}
+	return c.Conn().PgConn().ParameterStatus("TimeZone")
 }
 
 // connInfo returns what psql's \conninfo shows about a connection of pgx: the

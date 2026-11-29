@@ -43,6 +43,11 @@ var (
 	ErrUnterminatedQuotedString = errors.New(`unterminated quoted string`)
 	// ErrNoShellAvailable is the no SHELL available error.
 	ErrNoShellAvailable = errors.New(`no SHELL available`)
+	// ErrShellArgLineEnd is the error for a variable written as :'name' in a
+	// command between backticks, when its value holds a line feed or a
+	// carriage return, which the shell cannot take in a quoted word. The
+	// words are psql's.
+	ErrShellArgLineEnd = errors.New(`shell command argument contains a newline or carriage return`)
 	// ErrNotInteractive is the not interactive error.
 	ErrNotInteractive = errors.New(`not interactive`)
 	// ErrInvalidType is the invalid type error.

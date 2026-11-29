@@ -29,3 +29,18 @@ func TestRender(t *testing.T) {
 		})
 	}
 }
+
+// TestRenderFrom checks that a prompt written before the input stays on the
+// row of the input, when the line editor moves the cursor past the prompt
+// and does not write it again, as rline does since v0.15.0 (its D90).
+func TestRenderFrom(t *testing.T) {
+	before := []byte("Type \"help\" for help.\r\n\r\n\x1b[?2004h(not connected)=> ")
+	b := []byte("\r\x1b[18C\\set\x1b[K\r\x1b[22C\x1b[?2004l\r\r\n\x1b[?2004h(not connected)=> ")
+	want := "(not connected)=> \\set\n(not connected)=>"
+	if got := RenderFrom(before, b); got != want {
+		t.Errorf("RenderFrom = %q, want %q", got, want)
+	}
+	if got, want := Render(b), "                  \\set\n(not connected)=>"; got != want {
+		t.Errorf("Render = %q, want %q", got, want)
+	}
+}

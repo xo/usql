@@ -228,9 +228,9 @@ tools in the family find a driver by searching for that comment.
 A driver of [dbimp](https://github.com/xo/dbimp) is exactly this, and nothing
 more. dbimp's errors print as they are, an error whose
 `AuthenticationRefused` method returns true, as `dbimp.ErrAuthentication`
-does, is a wrong password, a statement with no count of rows changed is a
-count of zero, and `\copy` takes each insert alone when `BeginTx` fails with
-`dbimp.ErrNotSupported`. Set a hook only for a fact that none of these
+does, is a wrong password, and a statement with no count of rows changed is a
+count of zero. `\copy` writes its INSERT with dbmeta's loader and runs each
+batch alone, so it needs no hook. Set a hook only for a fact that none of these
 cover, and put a fact about the database in dbmeta and a default of the DSN in
 dburl.
 
@@ -275,6 +275,25 @@ stops with an error when a tag has both.
             Err: func(err error) (string, string) { ... },
         })
     }
+
+The `Copy` hook sends the rows of `\copy` with a protocol of the Go driver,
+as pgx and lib/pq send them with the COPY of PostgreSQL. usql calls it after
+dbmeta found and read the table, and refuses a database that dbmeta does not
+model before that. The hook gets the table as a `drivers.CopyTable`, with the
+names that the catalog holds. It gets the rows as a `*drivers.CopyRows`, which
+gives each value converted to the type of its column. A driver with no `Copy`
+gets the INSERT that dbmeta writes.
+
+The `SessionZone` hook returns the name of the time zone of a connection, as
+the server reports it, such as `Asia/Kolkata`. It gets the connection of the
+Go driver, as `TxStatus` does. usql calls it on the connection of the session
+after each query. When `\pset timezone` is not set, a timestamp with a time
+zone prints in that zone, as psql prints it. pgx sets it, because pgx gives
+each such timestamp in the zone of the machine. A driver that gives the
+timestamp in the zone of the session, as lib/pq does, needs no hook. The hook
+returns `""` when it cannot read the zone. A name that Go cannot read leaves
+the timestamp in the zone that the driver gives it, with no error.
+`drivers.LoadZone` says which names usql reads.
 
 Keep the `// DRIVER` comment on the driver import. The `See:` line must be the
 URL that dburl records for the scheme, and `TestDriverSeeMatchesDburl` checks

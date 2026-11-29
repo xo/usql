@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -282,7 +284,6 @@ func TestDump(t *testing.T) {
 		t.Skipf("%s cannot be dumped by usql yet: %v %v", s.name, c.SourceWhy, c.TargetWhy)
 	}
 	path := fixture(t, string(dialect))
-	ctx := context.Background()
 	if dialect == "mysql" && time.Local != time.UTC {
 		// dbmeta sets the session of the source to UTC, but dburl gives the
 		// MySQL driver loc=Local, so the driver reads the clock of the
@@ -295,19 +296,7 @@ func TestDump(t *testing.T) {
 	}
 	side := func(t *testing.T, suffix string) dumpSide {
 		t.Helper()
-		name := "usql_dump_" + suffix
-		for _, stmt := range []string{"DROP DATABASE IF EXISTS " + name, "CREATE DATABASE " + name} {
-			if _, err := db.ExecContext(ctx, stmt); err != nil {
-				t.Fatalf("%s: %s", stmt, s.hide(err.Error()))
-			}
-		}
-		t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name) })
-		u, err := url.Parse(s.raw)
-		if err != nil {
-			t.Fatal("the URL does not parse")
-		}
-		u.Path = "/" + name
-		return dumpSide{dsn: u.String(), name: name, hide: s.hide}
+		return newDatabase(t, s, db, "usql_dump_"+suffix)
 	}
 	src := side(t, "src")
 	src.load(t, path)
@@ -384,10 +373,14 @@ func TestDump(t *testing.T) {
 		if err := tool.dump(s.u, src.name, toolDump); err != nil {
 			t.Skipf("the dump tool did not run: %s", s.hide(err.Error()))
 		}
-		// a tool of another release or product, such as the mysqldump of
-		// MariaDB with a server of MySQL, can write what its own client
-		// does not load
-		if err := tool.load(s.u, viaTool.name, toolDump); err != nil {
+		if tool.load == nil {
+			// usql loads the dump of the tool, as the client of the tool
+			// does, and a statement that fails stops the test
+			viaTool.load(t, toolDump)
+		} else if err := tool.load(s.u, viaTool.name, toolDump); err != nil {
+			// a tool of another release or product, such as the mysqldump
+			// of MariaDB with a server of MySQL, can write what its own
+			// client does not load
 			t.Skipf("the client of the dump tool did not load its own dump: %s", s.hide(err.Error()))
 		}
 		a, b := filepath.Join(t.TempDir(), "a.sql"), filepath.Join(t.TempDir(), "b.sql")
@@ -404,6 +397,159 @@ func TestDump(t *testing.T) {
 			t.Errorf("%s sees a copy that usql made differently from a copy that %s made:\n%s", tool.name, tool.name, s.hide(lineDiff(wantText, gotText)))
 		}
 	})
+}
+
+// serverDatabase returns the side of the database name on the server of s.
+func serverDatabase(t *testing.T, s *testServer, name string) dumpSide {
+	t.Helper()
+	u, err := url.Parse(s.raw)
+	if err != nil {
+		t.Fatal("the URL does not parse")
+	}
+	u.Path = "/" + name
+	return dumpSide{dsn: u.String(), name: name, hide: s.hide}
+}
+
+// newDatabase makes the empty database name on the server of s, and drops it
+// at the end of the test.
+func newDatabase(t *testing.T, s *testServer, db *sql.DB, name string) dumpSide {
+	t.Helper()
+	ctx := context.Background()
+	for _, stmt := range []string{"DROP DATABASE IF EXISTS " + name, "CREATE DATABASE " + name} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %s", stmt, s.hide(err.Error()))
+		}
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name) })
+	return serverDatabase(t, s, name)
+}
+
+// fixtureDatabases are the databases that dbrun fixture dump makes, by the
+// dialect. dbmeta's D291 lists them. TestDumpFixture runs on the dialects
+// that this map names. On MySQL and Oracle the fixture is two databases or
+// two users, which one dump of usql does not hold.
+var fixtureDatabases = map[dbmeta.Dialect]string{
+	"postgres": "dump",
+}
+
+// TestDumpFixture runs the round trip of a dump on dbmeta's dump fixture
+// (W88). It dumps the fixture with usql, loads the dump into a new database
+// of the same server, and compares the two databases: dbmeta's snapshot of
+// each, and the values of the rows of each table. dbrun fixture dump makes
+// the fixture, and the test skips when the server does not have it.
+//
+// The test makes the database usql_dump_fixture on the server, and drops it
+// at the end.
+func TestDumpFixture(t *testing.T) {
+	s, db := openServer(t)
+	dialect := dbmeta.Dialect(s.u.Dialect)
+	name, ok := fixtureDatabases[dialect]
+	if !ok {
+		t.Skipf("the test does not know where dbrun fixture dump puts the fixture on %s", s.name)
+	}
+	src := serverDatabase(t, s, name)
+	want, wantRows := src.contents(t, fmt.Sprintf("%s has no database %s. dbrun fixture dump %s makes it", s.name, name, s.name))
+	dst := newDatabase(t, s, db, "usql_dump_fixture")
+	dst.load(t, src.dumpFile(t, dump.Options{}))
+	got, gotRows := dst.contents(t, "the copy cannot be read")
+	if want != got {
+		t.Errorf("dbmeta's snapshot of the copy differs from the snapshot of the fixture:\n%s", lineDiff(want, got))
+	}
+	for table, rows := range wantRows {
+		other, ok := gotRows[table]
+		switch {
+		case !ok:
+			t.Errorf("the copy has no table %s", table)
+		case !slices.Equal(rows, other):
+			t.Errorf("the rows of %s differ:\n%s", table, s.hide(lineDiff(strings.Join(rows, "\n"), strings.Join(other, "\n"))))
+		}
+	}
+}
+
+// contents reads dbmeta's snapshot of the database, as JSON, and the rows of
+// each table, by the schema and the name of the table. The rows of a table
+// are text, one string for each row, and sorted, so that a table with no key
+// compares the same in any order. It skips the test with the message skip
+// when the database cannot be opened or has no table.
+func (side dumpSide) contents(t *testing.T, skip string) (string, map[string][]string) {
+	t.Helper()
+	ctx := context.Background()
+	u, err := dburl.Parse(side.dsn)
+	if err != nil {
+		t.Fatal(side.hide(err.Error()))
+	}
+	db, err := drivers.Open(ctx, u, nil, nil)
+	if err != nil {
+		t.Skipf("%s: %s", skip, side.hide(err.Error()))
+	}
+	defer db.Close()
+	if err := drivers.Ping(ctx, u, db); err != nil {
+		t.Skipf("%s: %s", skip, side.hide(err.Error()))
+	}
+	m, err := drivers.Meta(ctx, u, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := dbdump.Read(ctx, m, db, dbdump.Filter{})
+	if err != nil {
+		t.Fatalf("reading the schema: %v", err)
+	}
+	rows := make(map[string][]string)
+	for _, sc := range snap.Schemas {
+		for _, tbl := range sc.Tables {
+			// the parent of a partition reads its rows
+			if tbl.IsPartition() {
+				continue
+			}
+			l, err := dbdump.NewLoader(snap, sc.Name, tbl.Name, m.Dialect(), dbdump.Policy{})
+			if err != nil {
+				t.Fatalf("reading %s.%s: %v", sc.Name, tbl.Name, err)
+			}
+			rows[sc.Name+"."+tbl.Name] = readRows(t, db, l.SelectAll())
+		}
+	}
+	if len(rows) == 0 {
+		t.Skip(skip)
+	}
+	// the objects that dbmeta does not dump are not in the copy, and usql
+	// warned about each when it dumped the fixture
+	snap.Skipped = nil
+	buf, err := snap.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(buf), rows
+}
+
+// readRows runs the query, and returns each row as text, sorted.
+func readRows(t *testing.T, db *sql.DB, query string) []string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), query)
+	if err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for rows.Next() {
+		cells := make([]any, len(cols))
+		dest := make([]any, len(cols))
+		for i := range dest {
+			dest[i] = &cells[i]
+		}
+		if err := rows.Scan(dest...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		out = append(out, fmt.Sprintf("%#v", cells))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // knownSkipped are the objects of a fixture that dbmeta does not dump yet,
@@ -432,7 +578,8 @@ type dumpTool struct {
 	// name names the tool and the file of its known differences.
 	name string
 	// dump writes the database name to the file out, and load runs the file
-	// in against the database name.
+	// in against the database name. When load is nil, usql runs the file, as
+	// usql -f does.
 	dump func(u *dburl.URL, name, out string) error
 	load func(u *dburl.URL, name, in string) error
 }
@@ -444,9 +591,8 @@ var dumpTools = map[dbmeta.Dialect]*dumpTool{
 		dump: func(u *dburl.URL, name, out string) error {
 			return runTool(nil, out, "", "pg_dump", "--no-owner", "--no-privileges", "-d", withDatabase(u, name))
 		},
-		load: func(u *dburl.URL, name, in string) error {
-			return runTool(nil, "", in, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", withDatabase(u, name))
-		},
+		// usql loads the plain dump of pg_dump, with its COPY ... FROM stdin
+		// (W79), so the test needs no psql
 	},
 	"mysql": {
 		name: "mysqldump",

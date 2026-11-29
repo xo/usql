@@ -17,7 +17,36 @@ import (
 // erasing to the end of a line or of the screen. It drops the rest, such as
 // colors and the titles of windows.
 func Render(b []byte) string {
+	return RenderFrom(nil, b)
+}
+
+// RenderFrom returns the text that b leaves on a terminal after before, from
+// the row that the cursor is on when b starts. A line editor can write a prompt
+// once and then move the cursor past it, so the prompt that b continues is in
+// before, on that row.
+func RenderFrom(before, b []byte) string {
 	s := &screen{lines: [][]rune{nil}}
+	s.write(before)
+	first := s.row
+	s.write(b)
+	var lines []string
+	for _, l := range s.lines[first:] {
+		var sb strings.Builder
+		for _, r := range l {
+			if r != wide {
+				sb.WriteRune(r)
+			}
+		}
+		lines = append(lines, strings.TrimRight(sb.String(), " "))
+	}
+	for len(lines) != 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// write follows the text and the sequences of b.
+func (s *screen) write(b []byte) {
 	for len(b) != 0 {
 		switch c := b[0]; {
 		case c == 0x1b:
@@ -40,20 +69,6 @@ func Render(b []byte) string {
 		}
 		b = b[1:]
 	}
-	var lines []string
-	for _, l := range s.lines {
-		var sb strings.Builder
-		for _, r := range l {
-			if r != wide {
-				sb.WriteRune(r)
-			}
-		}
-		lines = append(lines, strings.TrimRight(sb.String(), " "))
-	}
-	for len(lines) != 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return strings.Join(lines, "\n")
 }
 
 // wide fills the second column of a character that takes two.

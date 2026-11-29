@@ -189,6 +189,12 @@ type Item struct {
 	Parts []Part
 	// Args are the arguments of a meta command, in order.
 	Args []Arg
+	// Separator reports whether a meta command with the name \ is the \\
+	// that ends the meta command before it on the same line, as psql reads
+	// it. psql reads any other \\ as a meta command with no name, which it
+	// reports as invalid. Only Source sets it, because the meta command
+	// before can come from an earlier parse.
+	Separator bool
 	// Start and End are the byte offsets of the item in the parsed text.
 	Start, End int
 }

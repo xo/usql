@@ -310,19 +310,21 @@ built_ver() {
   fi
 }
 
-# man_page writes the man page of the binary to standard output (W34). A
-# macOS binary for another arch cannot run here, so a build for this host
-# with no driver writes the page instead. The page is the same, because no
-# driver adds an option.
+# man_page writes a man page of the binary to standard output (W34). The
+# argument is the sub command of __docs that writes the page: man for usql(1),
+# usql-commands for usql-commands(1), and usqlrc for usqlrc(5). A macOS binary
+# for another arch cannot run here, so a build for this host with no driver
+# writes the page instead. The page is the same, because no driver adds an
+# option, a meta command or a setting.
 man_page() {
   if [[ "$PLATFORM" == "darwin" && "$ARCH" != "$GOARCH" ]]; then
     go run \
       -ldflags="-X $LDNAME=$NAME -X $LDVERSION=$VER" \
       -tags=no_drivers \
       -trimpath \
-      . __docs man
+      . __docs $1
   else
-    run_bin __docs man
+    run_bin __docs $1
   fi
 }
 
@@ -349,16 +351,20 @@ if [[ "$CHECK" == "1" ]]; then
   echo "REPORTED:    $BUILT_VER"
 fi
 
-# write the man page
-MAN=$DIR/$NAME.1
-SOURCE_DATE_EPOCH=$DATE_EPOCH man_page > $MAN
-echo "MAN PAGE:    $MAN ($(head -1 $MAN))"
+# write the man pages: usql(1), usql-commands(1) and usqlrc(5)
+MANS=()
+for PAGE in man:$NAME.1 $NAME-commands:$NAME-commands.1 ${NAME}rc:${NAME}rc.5; do
+  MAN=$DIR/${PAGE#*:}
+  SOURCE_DATE_EPOCH=$DATE_EPOCH man_page ${PAGE%%:*} > $MAN
+  echo "MAN PAGE:    $MAN ($(head -1 $MAN))"
+  MANS+=($(basename $MAN))
+done
 
 # pack
 cp $SRC/LICENSE $DIR
 case $EXT in
-  tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE $(basename $MAN) ;;
-  zip) zip $OUT -j $BIN LICENSE $MAN ;;
+  tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE ${MANS[@]} ;;
+  zip) zip $OUT -j $BIN LICENSE ${MANS[@]/#/$DIR/} ;;
 esac
 
 # report

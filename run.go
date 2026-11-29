@@ -90,6 +90,14 @@ func Run(ctx context.Context, args *Args) error {
 		rline.WithContinue(func(text string) bool {
 			return h != nil && h.Continue(text)
 		}),
+		// each row after a line end has its own prompt2, so that %R and %l
+		// show the state and the number of that row
+		rline.WithRowPrompt(func(before string) string {
+			if h == nil {
+				return ""
+			}
+			return h.RowPrompt(before)
+		}),
 		// a hint runs the completer as keys are typed, and the completer can
 		// query the database
 		rline.WithHints(false),

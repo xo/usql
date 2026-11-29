@@ -8,6 +8,7 @@ import (
 	"io"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -113,6 +114,112 @@ func TestCopyFromStdin(t *testing.T) {
 	}
 }
 
+// TestCopyFromStdinCommand runs a COPY ... FROM STDIN in the text of -c. The
+// rows come from the standard input, up to the line \., as psql reads them.
+// The next line of the text of -c is a statement, and not a row. A copy that
+// fails drops its rows from the standard input, and the input after the
+// line \. is not read.
+func TestCopyFromStdinCommand(t *testing.T) {
+	registerCopy()
+	stdin := strings.Join([]string{
+		"1\tone",
+		"2\tselect 2;",
+		`\.`,
+		"3\tthree",
+		`\.`,
+		"after the rows",
+	}, "\n") + "\n"
+	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
+	l, err := rline.New(
+		rline.WithStdin(strings.NewReader(stdin)),
+		rline.WithStdout(stdout),
+		rline.WithStderr(stderr),
+		rline.WithColor(false),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	// with -c the input of the handler is empty, as run.go makes it
+	h, err := New(l, feed.NewLines(strings.NewReader("")), &user.User{}, ".", memfs.New(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "c.db")); err != nil {
+		t.Fatal(err)
+	}
+	// Windows cannot remove the file of the database while it is open
+	defer h.Close()
+	u := *h.u
+	u.SchemeName, u.Dialect = copyScheme, "postgres"
+	h.u = &u
+	if err := h.RunCommand("create table t (a int, b text);"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.RunCommand("copy t (a, b) from stdin;\nselect count(*) || ' rows' as n from t;"); err != nil {
+		t.Fatalf("copy: %v\n%s", err, stderr)
+	}
+	if err := h.RunCommand("copy nope (a, b) from stdin;"); err == nil {
+		t.Error("the copy into nope did not fail")
+	}
+	out := stdout.String()
+	for _, s := range []string{"COPY 2", "2 rows"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("stdout lacks %q:\n%s", s, out)
+		}
+	}
+	if strings.Contains(out, text.CopyIntro) {
+		t.Errorf("stdout asks for the rows, with no terminal:\n%s", out)
+	}
+	line, err := l.ReadLine("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line != "after the rows" {
+		t.Errorf("the next line of the standard input is %q, want %q", line, "after the rows")
+	}
+}
+
+// TestCopyFromStdinCommandTyped types the rows of a COPY ... FROM STDIN in
+// the text of -c at a terminal. The handler asks for them as it does for a
+// COPY typed at the prompt.
+func TestCopyFromStdinCommandTyped(t *testing.T) {
+	registerCopy()
+	// a tab at a terminal completes, so the rows have one column
+	term := &terminal{in: strings.NewReader("7\r88\r\\.\r")}
+	// as run.go makes it, the prompt is the whole prompt
+	l, err := rline.New(rline.WithTerminal(term), rline.WithColor(false), rline.WithPrompt("", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	// with -c the input of the handler is empty, as run.go makes it
+	h, err := New(l, feed.NewLines(strings.NewReader("")), &user.User{}, ".", memfs.New(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Open(context.Background(), sqliteScheme+":"+filepath.Join(t.TempDir(), "c.db")); err != nil {
+		t.Fatal(err)
+	}
+	// Windows cannot remove the file of the database while it is open
+	defer h.Close()
+	u := *h.u
+	u.SchemeName, u.Dialect = copyScheme, "postgres"
+	h.u = &u
+	if err := h.RunCommand("create table t (a int, b text);"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.RunCommand("copy t (a, b) from stdin;"); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+	out := strings.ReplaceAll(cursorForward.ReplaceAllString(term.out.String(), ""), "\r\n", "\n")
+	for _, s := range []string{text.CopyIntro, ">> 7", ">> 88", "COPY 2"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("the terminal lacks %q:\n%s", s, out)
+		}
+	}
+}
+
 // TestCopyFromStdinTyped types the rows of a COPY ... FROM STDIN at a
 // terminal. The handler writes psql's words that ask for the rows, and the
 // prompt of the setting prompt3 for each row, and the rows stay out of the
@@ -156,7 +263,9 @@ func TestCopyFromStdinTyped(t *testing.T) {
 		if err := h.Run(); err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		out := term.out.String()
+		// rline v0.15.0 moves the cursor past the prompt before it writes
+		// the text of the line (rline's D90), so the moves are taken out
+		out := cursorForward.ReplaceAllString(term.out.String(), "")
 		for _, s := range []string{text.CopyIntro, shown + "5", shown + "66", "COPY 2", "2 rows"} {
 			if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), s) {
 				t.Errorf("prompt3 %q: the terminal lacks %q:\n%s", prompt3, s, out)
@@ -170,3 +279,7 @@ func TestCopyFromStdinTyped(t *testing.T) {
 		}
 	}
 }
+
+// cursorForward matches a carriage return and the sequences ESC [ n C after
+// it, which move the cursor n columns to the right, or one such sequence alone.
+var cursorForward = regexp.MustCompile(`\r?(?:\x1b\[[0-9]*C)+`)

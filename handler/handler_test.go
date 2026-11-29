@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -432,15 +433,48 @@ func TestEchoNoNewline(t *testing.T) {
 			t.Fatalf("\\%s: the output %q has no row that starts with foo", cmd, out)
 		}
 		cols := promptColumns(out[i+1:], prompt)
-		if len(cols) < 2 {
-			t.Fatalf("\\%s: the prompt is not drawn again after foo in %q", cmd, out[i:])
+		if len(cols) == 0 {
+			t.Fatalf("\\%s: no prompt after foo in %q", cmd, out[i:])
 		}
 		for _, col := range cols {
 			if col != len("foo") {
 				t.Errorf("\\%s: a prompt starts in column %d, not %d, in %q", cmd, col, len("foo"), out[i:])
 			}
 		}
+		// Since rline v0.15.0, rline writes the prompt once, and a draw moves
+		// the cursor past it from the left edge (rline's D90). Each such move
+		// must pass the text and the prompt, or the line draws over them.
+		starts := redrawColumns(out[i+1:])
+		if len(starts) == 0 {
+			t.Fatalf("\\%s: the line is not drawn again after foo in %q", cmd, out[i:])
+		}
+		for _, col := range starts {
+			if want := len("foo") + len(prompt); col < want {
+				t.Errorf("\\%s: a draw starts in column %d, before column %d, in %q", cmd, col, want, out[i:])
+			}
+		}
 	}
+}
+
+// redrawColumns returns the column that the cursor reaches after each
+// carriage return of out that the cursor moves forward from, with one or more
+// sequences ESC [ n C.
+func redrawColumns(out string) []int {
+	re := regexp.MustCompile(`\r((?:\x1b\[[0-9]*C)+)`)
+	num := regexp.MustCompile(`\x1b\[([0-9]*)C`)
+	var cols []int
+	for _, m := range re.FindAllStringSubmatch(out, -1) {
+		col := 0
+		for _, n := range num.FindAllStringSubmatch(m[1], -1) {
+			v, err := strconv.Atoi(n[1])
+			if err != nil {
+				v = 1
+			}
+			col += v
+		}
+		cols = append(cols, col)
+	}
+	return cols
 }
 
 // promptColumns returns the column of the cursor at each place where prompt

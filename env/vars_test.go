@@ -2,6 +2,7 @@ package env
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -129,6 +130,64 @@ func TestStartVars(t *testing.T) {
 	} {
 		if got := versionNum(test.version); got != test.want {
 			t.Errorf("versionNum(%q) = %d, want %d", test.version, got, test.want)
+		}
+	}
+}
+
+// TestDocDefaults checks that DocDefaults gives a default for each setting
+// that the help lists in the sections usql, print and charts, and for no
+// other name. It also checks that each field of machine reaches the setting
+// that machine.settings names it for, so that usqlrc(5) says where the right
+// default comes from.
+func TestDocDefaults(t *testing.T) {
+	defaults := DocDefaults()
+	listed := make(map[string]bool)
+	for _, s := range HelpSections() {
+		switch s.Name {
+		case SectionUsql, SectionPrint, SectionCharts:
+		default:
+			continue
+		}
+		for _, e := range s.Entries {
+			full := s.Name + "." + e.Name
+			listed[full] = true
+			if _, ok := defaults[full]; !ok {
+				t.Errorf("DocDefaults has no default for %s", full)
+			}
+		}
+	}
+	for full := range defaults {
+		if !listed[full] {
+			t.Errorf("DocDefaults has %s, which the help does not list", full)
+		}
+	}
+	// each field gets a value of its own
+	m := machine{
+		pager:          "m-pager",
+		editor:         "m-editor",
+		syntaxHL:       "m-syntax-hl",
+		syntaxHLFormat: "m-syntax-hl-format",
+		sslmode:        "m-sslmode",
+		termGraphics:   "m-term-graphics",
+		locale:         "m-locale",
+		printPager:     "m-print-pager",
+	}
+	settings := m.settings()
+	if n := reflect.TypeFor[machine]().NumField(); len(settings) != n {
+		t.Errorf("machine.settings names %d settings, want one for each of the %d fields of machine", len(settings), n)
+	}
+	v := newDefaultVars(m)
+	for full, want := range settings {
+		section, name, _ := strings.Cut(full, ".")
+		var got string
+		switch section {
+		case SectionUsql:
+			got = v.uset[name]
+		case SectionPrint:
+			got = v.prnt[name]
+		}
+		if got != want {
+			t.Errorf("%s = %q, want %q", full, got, want)
 		}
 	}
 }

@@ -3,12 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/xo/ox"
 	"github.com/xo/usql/cmdline"
+	"github.com/xo/usql/env"
+	"github.com/xo/usql/metacmd/help"
+	"github.com/xo/usql/text"
 )
 
 // TestManPage checks that usql __docs man writes the man page usql(1), which
@@ -58,7 +62,7 @@ func TestManPage(t *testing.T) {
 // change how usql reads a DSN, or a word that is near __docs, as the one
 // argument of the command line.
 func TestManPageKeepsTheDSN(t *testing.T) {
-	for _, arg := range []string{"pg", "postgres://localhost/", "__doc", "docs"} {
+	for _, arg := range []string{"pg", "postgres://localhost/", "__doc", "docs", "man", "usqlrc", "usql-commands"} {
 		oc, err := ox.NewContext(append(options(&Args{}), ox.Args(arg))...)
 		if err != nil {
 			t.Fatalf("making the context: %v", err)
@@ -72,10 +76,145 @@ func TestManPageKeepsTheDSN(t *testing.T) {
 	}
 }
 
-// manPage returns what usql __docs man writes.
-func manPage(t *testing.T) string {
+// TestCommandsPage checks that usql __docs usql-commands writes the man page
+// usql-commands(1), which build.sh packs beside usql(1) (W34). The page
+// starts with a .TH line that names the page and the version. It has a
+// subsection for each section of \?, names each meta command that is not an
+// alias, and escapes each backslash.
+func TestCommandsPage(t *testing.T) {
+	// 1764374400 is 2025-11-29 in UTC
+	t.Setenv("SOURCE_DATE_EPOCH", "1764374400")
+	page := docsOutput(t, "usql-commands")
+	first, _, _ := strings.Cut(page, "\n")
+	if want := `.TH "USQL-COMMANDS" "1" "2025-11-29" "usql ` + text.CommandVersion + `"`; first != want {
+		t.Fatalf("the page starts with %q, want %q", first, want)
+	}
+	for _, want := range []string{
+		`.SH "NAME"`,
+		`.SH "META COMMANDS"`,
+		`.SH "VARIABLES"`,
+		`.SH "ENVIRONMENT"`,
+	} {
+		if !strings.Contains(page, "\n"+want+"\n") {
+			t.Errorf("the page has no section %s", want)
+		}
+	}
+	sections := help.Sections()
+	if len(sections) == 0 {
+		t.Fatal("help.Sections returned no section")
+	}
+	n := 0
+	for _, s := range sections {
+		if !strings.Contains(page, "\n.SS "+manArg(s.Name)+"\n") {
+			t.Errorf("the page has no subsection %s", s.Name)
+		}
+		for _, c := range s.Commands {
+			if c.Hidden {
+				continue
+			}
+			n++
+			if want := `\fB\e` + strings.ReplaceAll(c.Name, "-", `\-`) + `\fR`; !strings.Contains(page, "\n.TP\n"+want) {
+				t.Errorf("the page does not name the meta command \\%s as %s", c.Name, want)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("help.Sections has no meta command that is not an alias")
+	}
+	for _, s := range env.HelpSections() {
+		for _, e := range s.Entries {
+			if !strings.Contains(page, "\n.TP\n"+manBold(e.Name)+"\n") {
+				t.Errorf("the page does not name %s of the section %s", e.Name, s.Name)
+			}
+		}
+	}
+	checkEscapes(t, page)
+}
+
+// TestRCPage checks that usql __docs usqlrc writes the man page usqlrc(5),
+// which build.sh packs beside usql(1) (W34). The page starts with a .TH line
+// that names the page and the version. It has a subsection for each section
+// of config.yaml, gives the default of each setting that has one, and escapes
+// each backslash.
+func TestRCPage(t *testing.T) {
+	// 1764374400 is 2025-11-29 in UTC
+	t.Setenv("SOURCE_DATE_EPOCH", "1764374400")
+	page := docsOutput(t, "usqlrc")
+	first, _, _ := strings.Cut(page, "\n")
+	if want := `.TH "USQLRC" "5" "2025-11-29" "usql ` + text.CommandVersion + `"`; first != want {
+		t.Fatalf("the page starts with %q, want %q", first, want)
+	}
+	for _, want := range []string{
+		`.SH "NAME"`,
+		`.SH "CONFIG.YAML"`,
+		`.SH "SECTIONS"`,
+		`.SH "INIT.SQL"`,
+		`.SH ".USQLPASS"`,
+		`.SH "FILES"`,
+	} {
+		if !strings.Contains(page, "\n"+want+"\n") {
+			t.Errorf("the page has no section %s", want)
+		}
+	}
+	for _, s := range env.Sections {
+		if !strings.Contains(page, "\n.SS "+manArg(s)+"\n") {
+			t.Errorf("the page has no subsection for the section %s of config.yaml", s)
+		}
+	}
+	defaults := env.DocDefaults()
+	if len(defaults) == 0 {
+		t.Fatal("env.DocDefaults returned no default")
+	}
+	for full, def := range defaults {
+		_, name, _ := strings.Cut(full, ".")
+		want := manBold(name) + "\n"
+		if !strings.Contains(page, want) {
+			t.Errorf("the page does not name %s", full)
+		}
+		want = "\nDefault: " + manText(def) + "\n"
+		if !strings.Contains(page, want) {
+			t.Errorf("the page does not give the default of %s as %q", full, want)
+		}
+	}
+	checkEscapes(t, page)
+}
+
+// TestRoffEscape checks that a meta command, such as \dt, prints as it is
+// written. Unescaped, \d is a roff request that moves the text down.
+func TestRoffEscape(t *testing.T) {
+	for _, test := range []struct {
+		s, want string
+	}{
+		{`\dt`, `\edt`},
+		{`\dt+ --all`, `\edt+ \-\-all`},
+		{".x\n'y", "\\&.x\n\\&'y"},
+	} {
+		if got := roffEscape(test.s); got != test.want {
+			t.Errorf("roffEscape(%q) = %q, want %q", test.s, got, test.want)
+		}
+	}
+}
+
+// escapeRE matches a backslash of roff that the pages do not write: each
+// backslash of the text is \e, and the pages write only the escapes \e, \f,
+// \-, \& and \(.
+var escapeRE = regexp.MustCompile(`\\[^ef\-&(]`)
+
+// checkEscapes checks that each backslash of page starts an escape that the
+// pages write, so that no backslash of the text reaches roff as it is.
+func checkEscapes(t *testing.T, page string) {
 	t.Helper()
-	oc, err := ox.NewContext(append(options(&Args{}), ox.Args("__docs", "man"))...)
+	for line := range strings.SplitSeq(page, "\n") {
+		if m := escapeRE.FindString(line); m != "" {
+			t.Errorf("the page has the escape %q, which the pages do not write, in the line %q", m, line)
+		}
+	}
+}
+
+// docsOutput returns what usql __docs writes with the sub command sub.
+func docsOutput(t *testing.T, sub string) string {
+	t.Helper()
+	oc, err := ox.NewContext(append(options(&Args{}), ox.Args("__docs", sub))...)
 	if err != nil {
 		t.Fatalf("making the context: %v", err)
 	}
@@ -88,9 +227,27 @@ func manPage(t *testing.T) string {
 		t.Fatalf("running: %v", err)
 	}
 	if buf.Len() == 0 {
-		t.Fatal("usql __docs man wrote nothing")
+		t.Fatalf("usql __docs %s wrote nothing", sub)
 	}
 	return buf.String()
+}
+
+// manPage returns what usql __docs man writes.
+func manPage(t *testing.T) string {
+	t.Helper()
+	return docsOutput(t, "man")
+}
+
+// manText returns the text as the pages write it, with each backslash as \e
+// and each hyphen as \-.
+func manText(s string) string {
+	return strings.NewReplacer(`\`, `\e`, `-`, `\-`).Replace(s)
+}
+
+// manArg returns the text as the pages write the argument of a request, in
+// double quotes.
+func manArg(s string) string {
+	return `"` + strings.ReplaceAll(s, `\`, `\e`) + `"`
 }
 
 // manBold returns a name of an option as the man page writes it, in bold and

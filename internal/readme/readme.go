@@ -408,11 +408,16 @@ func (ex Example) session(ctx context.Context, bin string) (string, error) {
 	if ex.Command && len(ex.Setup) == 0 {
 		from = 0
 	}
-	var out []byte
+	// rline writes a prompt once, so the prompt of the first line of the
+	// example is in the exchange before it (rline's D90)
+	var before, out []byte
+	for _, e := range t.Exchanges[:from] {
+		before = append(before, e.Recv...)
+	}
 	for _, e := range t.Exchanges[from:] {
 		out = append(out, e.Recv...)
 	}
-	return Render(out), nil
+	return RenderFrom(before, out), nil
 }
 
 // shellJoin writes args as a shell reads them, quoting the ones that need it.

@@ -102,13 +102,93 @@ func NewDefaultVars() *Variables {
 	if s, err := syslocale.GetLocale(); err == nil {
 		locale = s
 	}
+	return newDefaultVars(machine{
+		pager:          pagerCmd,
+		editor:         editorCmd,
+		syntaxHL:       enableSyntaxHL,
+		syntaxHLFormat: colorLevel.ChromaFormatterName(),
+		sslmode:        sslmode,
+		termGraphics:   "none",
+		locale:         locale,
+		printPager:     pager,
+	})
+}
+
+// machine holds the defaults that come from the environment of usql or from
+// the terminal, and not from usql itself.
+type machine struct {
+	pager          string
+	editor         string
+	syntaxHL       string
+	syntaxHLFormat string
+	sslmode        string
+	termGraphics   string
+	locale         string
+	printPager     string
+}
+
+// settings returns the defaults of m by the full names of their settings.
+func (m machine) settings() map[string]string {
+	return map[string]string{
+		SectionUsql + ".pager":            m.pager,
+		SectionUsql + ".editor":           m.editor,
+		SectionUsql + ".syntax_hl":        m.syntaxHL,
+		SectionUsql + ".syntax_hl_format": m.syntaxHLFormat,
+		SectionUsql + ".sslmode":          m.sslmode,
+		SectionUsql + ".term_graphics":    m.termGraphics,
+		SectionPrint + ".locale":          m.locale,
+		SectionPrint + ".pager":           m.printPager,
+	}
+}
+
+// docMachine says where each default of a machine comes from, as the man
+// page usqlrc(5) shows it.
+var docMachine = machine{
+	pager:          `the value of PAGER, or else less or more, the first of them that is installed`,
+	editor:         `the value of EDITOR, or else the value of VISUAL`,
+	syntaxHL:       `"true", or "false" when the terminal has no color or when NO_COLOR is set to a value other than 0, false or off`,
+	syntaxHLFormat: `the color depth of the terminal`,
+	sslmode:        `the value of SSLMODE, or else "retry"`,
+	termGraphics:   `"none", or at a terminal the value of TERM_GRAPHICS, or else the graphics that the terminal draws`,
+	locale:         `the locale of the system, or else "en-US"`,
+	printPager:     `"on" when usql.pager names a pager, or else "off"`,
+}
+
+// DocDefaults returns the default of each setting of the sections usql,
+// print and charts, by its full name, as the man page usqlrc(5) shows it. A
+// default that usql holds is quoted, as in "1". A default that comes from the
+// environment of usql or from the terminal says where it comes from, so that
+// the page is the same on each computer.
+func DocDefaults() map[string]string {
+	v, described := newDefaultVars(docMachine), docMachine.settings()
+	m := make(map[string]string)
+	for section, values := range map[string]map[string]string{
+		SectionUsql:   v.uset,
+		SectionPrint:  v.prnt,
+		SectionCharts: v.charts,
+	} {
+		for name, value := range values {
+			full := section + "." + name
+			if s, ok := described[full]; ok {
+				m[full] = s
+			} else {
+				m[full] = strconv.Quote(value)
+			}
+		}
+	}
+	return m
+}
+
+// newDefaultVars creates the variables and the settings with their defaults,
+// and with the defaults of m.
+func newDefaultVars(m machine) *Variables {
 	return &Variables{
 		vars: startVars(),
 		uset: map[string]string{
 			// usql related logic
 			"show_host_information": "true",
-			"pager":                 pagerCmd,
-			"editor":                editorCmd,
+			"pager":                 m.pager,
+			"editor":                m.editor,
 			"quiet":                 "off",
 			"on_error_stop":         "off",
 			"echo":                  "none",
@@ -119,12 +199,12 @@ func NewDefaultVars() *Variables {
 			"prompt2": "%S%N%m%/%R%# ",
 			"prompt3": ">> ",
 			// syntax highlighting variables
-			"syntax_hl":             enableSyntaxHL,
-			"syntax_hl_format":      colorLevel.ChromaFormatterName(),
+			"syntax_hl":             m.syntaxHL,
+			"syntax_hl_format":      m.syntaxHLFormat,
 			"syntax_hl_style":       "monokai",
 			"syntax_hl_override_bg": "true",
-			"sslmode":               sslmode,
-			"term_graphics":         "none",
+			"sslmode":               m.sslmode,
+			"term_graphics":         m.termGraphics,
 			"encoding":              feed.UTF8,
 			"password_command":      "",
 		},
@@ -140,15 +220,15 @@ func NewDefaultVars() *Variables {
 			"header_align":             "center",
 			"json_indent":              "0",
 			"linestyle":                "ascii",
-			"locale":                   locale,
+			"locale":                   m.locale,
 			"null":                     "",
 			"numericlocale":            "off",
 			"pager_min_lines":          "0",
-			"pager":                    pager,
+			"pager":                    m.printPager,
 			"recordsep":                "\n",
 			"recordsep_zero":           "off",
 			"tableattr":                "",
-			"time":                     "RFC3339Nano",
+			"time":                     "",
 			"timezone":                 "",
 			"title":                    "",
 			"tuples_only":              "off",
@@ -648,14 +728,21 @@ func BlankLineAfter(params map[string]string) bool {
 	return false
 }
 
-// PrintTimeFormat returns the user's time format converted to Go's time.Format
-// value.
+// PrintTimeFormat returns the layout of Go's time.Format that the time
+// setting gives. It returns an empty string when the time setting is not set.
+// Then each date and time prints in the form of psql for its type.
 func (v *Variables) PrintTimeFormat() string {
-	tfmt := v.prnt["time"]
-	if s, ok := timeConsts[tfmt]; ok {
+	return TimeLayout(v.prnt["time"])
+}
+
+// TimeLayout returns the layout of Go's time.Format for a value of the time
+// setting, which is a layout or the name of a constant of Go's time package,
+// such as RFC3339Nano. An empty value gives an empty layout.
+func TimeLayout(value string) string {
+	if s, ok := timeConsts[value]; ok {
 		return s
 	}
-	return tfmt
+	return value
 }
 
 // SetConn sets a named connection variable.

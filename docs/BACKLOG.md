@@ -155,7 +155,7 @@ Progress, 2026-11-29. These parts are done:
   sets `DBNAME`, `HOST`, `PORT`, `USER` and `SERVER_VERSION_NAME`, and it
   unsets them on disconnect. At start, it sets `VERSION`, `VERSION_NAME` and
   `VERSION_NUM`. `SQLSTATE` is empty for a driver that gives none, such as
-  SQLite and SQL Server. `SERVER_VERSION_NUM` waits on a fact of dbmeta.
+  SQLite and SQL Server. `SERVER_VERSION_NUM` came on 2026-11-30, below.
 - `\prompt` in a file of `\i`, `-f` or `init.sql` no longer reads the next
   line of the file as its answer. It reads the terminal, or standard input
   with `-f`, as in psql. This closes issue 53.
@@ -163,8 +163,105 @@ Progress, 2026-11-29. These parts are done:
   work as in psql, and `%0xNN` gives the byte with the hexadecimal code NN
   (W26). `%x` was fixed before, while usql.app was written.
 
-Open: `%l`, and the tests of the quoting of issues 165 and 166. `%p` shows the
-base name of the path of the URL, and not the process ID of the server.
+Open: `%p` shows the base name of the path of the URL, and not the process
+ID of the server.
+
+Progress, 2026-11-30. The tests of issues 165 and 166 are written. They are
+`TestBackslashSeparator` and `TestQuotes` in `handler/quotes_test.go`,
+`TestSourceSeparator` and `TestSourceDropLine` in `feed/feed_test.go`, and
+`TestExpandShell` in `metacmd/metacmd_test.go`. No test starts a database, so
+the expected output comes from `testdata/quotes.sql` and from the source of
+psql 18: `psqlscanslash.l`, `psqlscan.l`, `HandleSlashCmds` in `command.c` and
+`psql_get_variable` in `common.c`. The tests found three faults, and these are
+fixed:
+
+- A `\\` that does not follow a meta command on the same line did nothing.
+  psql reads it as a meta command with no name and reports `invalid command
+  \`. A `\\` at the start of a line, after a statement or after another `\\`
+  is such a `\\`. usql now reports it.
+- After a meta command that fails, psql drops the rest of the line. usql ran
+  the meta commands and the statements after it. So `\x \\ select 1; \\
+  select * from foo;` ran `select * from foo`, and `\foo \echo a` printed
+  `a`. usql now drops the rest of the line, as psql does.
+- In a command between backticks, `:'name'` with a value that holds a line
+  feed or a carriage return was quoted for the shell. psql reports `shell
+  command argument contains a newline or carriage return`, leaves `:'name'`
+  as it is written, and runs the command. usql now does the same.
+
+These differences from psql are still open. Each needs a decision of a
+maintainer or a change in another repository:
+
+- psql replaces `:'name'` with `PQescapeLiteral`, which writes a value that
+  holds a backslash as an `E''` string with a space before it. For the value
+  `bar\'`, psql writes ` E'bar\\'''` and usql writes `'bar\'''`. usql doubles
+  each `'` and nothing else, on every database. On a database that reads a
+  backslash in a string as an escape, such as MySQL, that literal is not the
+  value. How to write a literal for each database belongs in dbmeta. psql
+  needs a connection for `:'name'` and `:"name"`, and usql needs none.
+- psql keeps the double quotes of an argument, so `\echo "a b"` prints `"a
+  b"`. usql removes them and decodes the escapes of Go between them, so `\echo
+  "a b"` prints `a b`, and `\echo "a""b"` is an error. The README says that a
+  parameter can be quoted with `'` or `"`.
+- In the argument of a meta command, psql replaces `:name` after any other
+  character, also after a `:`. So `\echo x::foo` prints `x:bar` when `foo` is
+  `bar`. transit's usql grammar reads `::` as a cast there too, as it does in
+  a statement, so usql prints `x::foo`. This was read from `psqlscanslash.l`,
+  and not run. A change would be in transit.
+- An argument with a quote that is not closed, such as `\echo :'foo`, stops
+  the meta command in usql. psql reports `unterminated quoted string` and runs
+  the command with the arguments before it, so `\echo` prints an empty line.
+
+Decided on 2026-11-30, for the four differences above:
+
+1. `:'name'` and `:"name"` are to follow each database. usql asked dbmeta
+   the same day for a fact for each dialect: how to write a string as a
+   literal, and as a quoted identifier, that the server reads back as the
+   same string. A database can read escapes in both, such as a backslash
+   in MySQL. usql changes when dbmeta has the facts. Done on 2026-11-30,
+   below.
+2. usql keeps its own reading of double quotes in an argument, which the
+   README documents.
+3. `\echo x::foo` is to print `x:bar`, as in psql. usql asked transit the
+   same day to read `::name` in the arguments of a meta command as `:` and
+   the variable `:name`. A statement keeps `::` as a cast. Done on
+   2026-11-30 with transit v0.7.11. `TestQuotes` checks `\echo x::q166`.
+4. usql keeps its behavior for a quote that is not closed. It reports the
+   error and does not run the command.
+
+Done on 2026-11-30 with dbmeta v0.53.0 (its D311), for point 1 above:
+`:'name'` and `:"name"` follow each database. `Quote` in
+`handler/handler.go` writes them with dbmeta's `dump.QuoteLiteral` and
+`dump.QuoteIdentifier`, with the dialect of the connection, for a statement
+(`feed.Item.Expand`) and for the argument of a meta command
+(`Params.value` in `metacmd/metacmd.go`). On PostgreSQL, a value with a
+backslash is ` E'...'`, with the space that psql writes before it. On
+MySQL and MariaDB, a value with a backslash needs `Dialect.Quoting`, which
+`readQuoting` runs when usql connects and after `\c`, also outside a
+terminal. Disconnecting forgets it. When its query fails, the state stays
+unknown. When usql is not connected, or dbmeta writes no statements for the
+database, usql doubles the quote, as before. psql refuses then, and usql
+does not.
+
+When dbmeta cannot write a value, such as a NUL, a double quote in an Oracle
+name, or a backslash on MySQL with no `sql_mode`, usql reports the error and
+leaves the variable as it is written, and the statement or the meta command
+runs. This is what `psql_get_variable` in psql 18's `common.c` does when
+`PQescapeLiteral` fails: it logs the error and returns NULL, and the lexer
+emits the variable as written. The tests are `TestQuoteDialect`,
+`TestQuoteStatement` and `TestQuotes` in `handler/quotes_test.go`, and
+`TestExpandQuoteError` in `feed/feed_test.go`. `TestQuotes` runs on a
+handler that has the dialect of PostgreSQL, because psql quotes only with a
+connection. A file of `\i` or `-f` runs in a handler of its own, which takes
+the state of the session from the handler that runs it. On 2026-11-30, a
+script printed the same text as psql 18 on dbrun's postgres-18, and stored
+the value whole on mysql-26.7, with and without `NO_BACKSLASH_ESCAPES` in
+`sql_mode`.
+
+Done on 2026-11-30: the prompt escape `%l` shows the number of the line in
+the current statement, from 1, as psql's `%l` does (W26).
+
+Done on 2026-11-30 with rline v0.15.2 (its D96): `%R` and `%l` in prompt2
+show the state and the number of each row of an entry, as in psql (W26).
 
 Decided on 2026-11-29: the prompt escape `%#` takes psql's meaning. It shows
 `#` for a superuser and `>` otherwise. A fact of dbmeta says whether the user
@@ -174,6 +271,20 @@ Built on 2026-11-29: `%#` shows `>` always, also in a transaction. Before, it
 showed `~` in a transaction that `\begin` started. It will show `#` for a
 superuser when dbmeta has that fact. The one place that answers the question
 is `superuser` in `handler/handler.go`.
+
+Done on 2026-11-30 with dbmeta v0.52.0 (its D309): `%#` shows `#` for a
+superuser and `>` otherwise. `readSuperuser` in `handler/handler.go` runs the
+statement of `Dialect.SuperuserQuery` when usql connects and after `\c`, and
+not for each prompt. `Dialect.ParseSuperuser` reads the answer. A database
+with no statement, such as SQLite, shows `>`. An error and an answer that
+dbmeta cannot read also show `>`, and usql prints no error for them. The
+statement runs only at a terminal, because only the prompt reads the answer.
+A `SET ROLE` after the connection does not change `%#`.
+
+Done on 2026-11-30 with the same release: usql sets `SERVER_VERSION_NUM` on
+connect from `Dialect.VersionNum`, such as 180006 for PostgreSQL 18.6. It
+unsets it on disconnect, and does not set it for a database that has no such
+number, such as SQLite.
 
 Decided on 2026-11-29: psql's extended query protocol and its pipeline
 commands, in point 9 below, are declined. They work only on PostgreSQL, as
@@ -957,13 +1068,22 @@ the old `rline` package is gone.
 statement separator, and only the first one: `\x \\ select 1; \\ select * from
 foo;` runs the first two and then reports `invalid command \`. W3. Since
 2026-11-29, `\\` separates a meta command from what follows it on the line,
-as in psql (W35). The tests of this issue are still open in W3.
+as in psql (W35). Since 2026-11-30, any other `\\` is an invalid command, and
+a meta command that fails drops the rest of its line, as in psql. So the
+example of the issue runs `\x` and `select 1`, reports `\\`, and drops `select *
+from foo`. `TestBackslashSeparator` in `handler/quotes_test.go` checks it (W3).
 
 166, quoted string processing and variable interpolation in metacmds. The
 issue carries a full side-by-side of psql against usql covering `:{?name}`,
 single and double quoted interpolation, standard escape decoding, `E''` style
 escaping, and backtick interpolation. `testdata/quotes.sql` is in the tree and
-is the reference. W3, and the largest single piece of it.
+is the reference. W3, and the largest single piece of it. Since 2026-11-30,
+`TestQuotes` in `handler/quotes_test.go` checks each case of
+`testdata/quotes.sql` with `\set` and `\echo`. usql matches psql in each case
+but one: psql writes `:'name'` as an `E''` string when the value holds a
+backslash, and usql does not. That case and three smaller differences are
+open in W3. The first line of the file, `\set ECHO all`, is `\uset echo all`
+in usql, by design.
 
 217, additional variable types, evaluation and interpolation. A long proposal
 that deliberately breaks from psql: extended variable types with their own
@@ -1564,7 +1684,28 @@ This is deliberately not shaped for any particular library. It is the part of
 pull request 418 that is worth having regardless of which editor wins, and it
 means W8 does not have to change the driver API.
 
-## W26. Prompt formatting: PROMPT2, PROMPT3 and the documentation
+## W26. Prompt formatting: PROMPT2, PROMPT3 and the documentation: Done
+
+Done on 2026-11-30 with rline v0.15.2 (its D96): each row of an entry after
+a line end has its own prompt2, so `%R` and `%l` show the state and the
+number of that row, as in psql. `RowPrompt` in `handler/handler.go` is the
+function that rline's `WithRowPrompt` calls with the text before the row.
+`%R` shows `'` in a string, `"` in a quoted name, `$` in a dollar quote, `*`
+in a block comment, `(` in parentheses that are not closed, and `-`
+otherwise. psql shows `@` only in prompt1, and so does usql. `feed.State`
+finds the state in the parse of transit's usql grammar. The grammar has a
+node for each string, quoted name, dollar quote and comment, and one that is
+not closed runs to the end of the text. It has no node for a parenthesis,
+so `feed.State` counts them in the SQL text of the open statement, as the
+scanner of the grammar does. A MySQL name between backticks and a SQL
+Server name between `[` and `]` are quoted names in the grammar, so they
+show `"`. A block comment does not nest in the grammar, where it does in
+psql. `%l` counts the lines of the statement that is open at the end of the
+text before the row, with the text that the source holds and has not fed,
+such as that of `\e`. A row that only wraps shows prompt2 with `-` for `%R`
+and the number of the second row for `%l`. The tests are `TestState` in
+`feed/state_test.go`, and `TestRowPrompt` and `TestRowPromptTyped` in
+`handler/prompt_test.go`.
 
 Progress, 2026-11-29: all of this item is done except two escapes. `%R`
 cannot show the state of each row until rline has a prompt for each row
@@ -1579,6 +1720,17 @@ cannot show the state of each row until rline has a prompt for each row
 - `%0xNN` gives the byte with the hexadecimal code NN. Before, a code with a
   letter, such as `%0x1b`, did not work.
 - The comment above `Prompt` in `handler/handler.go` lists every escape.
+
+Progress, 2026-11-30: `%l` is done. It shows the number of the line in the
+current statement, from 1, as in psql. The count starts again after a
+statement is sent, after a meta command and after an interrupt, as psql's
+`stmt_lineno` does. In prompt1 it is the number of the first row of the
+entry. rline draws one prompt for all the rows after the first, so prompt2
+shows the number of the second row on each of them. A number for each row
+waits on rline's backlog item 33, as `%R` does. psql does not count a line
+that ends inside parentheses, a string or a comment. usql counts each line
+that is not empty, which is what psql's documentation says. `%R` is the one
+escape that is still open.
 
 Source: pull requests 577 and 578, closed 2026-09-26. To be done differently.
 
@@ -1753,7 +1905,48 @@ discussion.
   with no code for that database.
 - No code in usql changes a statement's text for one database.
 
-## W29. Move the SQL of \copy into dbmeta
+## W29. Move the SQL of \copy into dbmeta: Done
+
+Done on 2026-11-30, on dbmeta v0.52.0 (its D310). `drivers.Copy` in
+`drivers/copy.go` does these steps:
+
+1. It refuses a target that `dump.Support` gives no `Source` or no `Load`, with
+   `drivers.ErrCopyNotModeled`, which names the driver. csvq, Redshift,
+   BigQuery, Couchbase, Neo4j and Pinot are refused today. Redshift and
+   BigQuery have a model with no type functions.
+2. It splits the target into the table and its list of columns at the commas
+   outside quotes, and splits each name with `Dialect.SplitIdentifier`, which
+   folds it. `dump.ResolveTable` finds the table as the database finds it,
+   and `dump.ReadTable` reads it.
+3. `dump.NewTargetLoader` takes the dialect of the source as `from`, and
+   `Loader.WithColumns` takes the list of columns of the target.
+4. It runs `Loader.SourceSession` on the connection of the source before the
+   query, and `TargetSession`, `Prologue` and `Epilogue` on the connection of
+   the target.
+5. It converts each row with `Loader.Args`. The INSERT of `InsertArgs` takes
+   `BatchSize` rows, and each batch commits alone.
+
+The `Copy` hook of `drivers.Driver` now takes a `drivers.CopyTable` and a
+`*drivers.CopyRows`, which gives the converted rows. pgx and lib/pq keep their
+COPY. `drivers.CopyWithInsert`, `drivers.FlexibleCopyWithInsert`,
+`drivers.CopyWithInsertNoTransaction` and `drivers.CopyTarget` are gone.
+`TestCopyEmbedded` copies between SQLite, DuckDB and csvq. `TestCopyValues`
+copies a MySQL `TIMESTAMP` and a SQL Server `UNIQUEIDENTIFIER` on dbrun's
+servers. It passed on mysql-8.4 and sqlserver-2025 on 2026-11-30, with the
+client in `TZ=Asia/Bangkok`.
+
+Done on 2026-11-30 with dbmeta v0.53.0 (its D312): `copyTableName` in
+`drivers/copy.go` splits the name of the table with `Dialect.SplitIdentifier`,
+and so does `copyLoader` for each column. A name between brackets, such as
+`[dbo].[t]` on SQL Server and SQLite, works again. The split of the target
+into the table and its columns stays in usql, and it now also knows the
+brackets of SQL Server and SQLite. A name with more than a schema and a table
+is refused, as before. So is a name with an empty part, such as `.t` or SQL
+Server's `db..t`, which names the default schema of a database. `\copy` took
+no database before the schema, so it takes none now. The tests are
+`TestCopyTableName` and `TestSplitCopyTarget` in `drivers/copy_test.go`, and
+`TestCopyEmbedded`, which copies into `[main].[Odd.Name]([a,b], [name])` on
+SQLite.
 
 Decided on 2026-11-29: `\copy` builds its INSERT with the `Loader` of
 dbmeta's package `dump`, from the target table. `\copy` refuses a database
@@ -2045,7 +2238,52 @@ Open for a maintainer: the names of the files under docs/, and whether one
 generator writes the README sections, docs/ and the man pages of W34 from one
 source.
 
-## W34. Man pages for usql
+## W34. Man pages for usql: Done
+
+Status: done on 2026-11-30. usql writes its three pages, and each release
+archive holds them. What is left is the packaging of the pages in the Homebrew
+formula, in the AUR packages and in the apt package. The Homebrew formula and
+the AUR packages are in other repositories. The apt package belongs to W86,
+and the paragraph on it below says why it does not hold the pages yet.
+
+The maintainer decided on 2026-11-30 that usql-commands(1) and usqlrc(5) are
+generated at release, as usql(1) is, and that nothing is committed under
+`man/`. They are done:
+
+- `usql __docs usql-commands` writes usql-commands(1). It lists the meta
+  commands in the sections of `\?`, each alias too, from the table of
+  `metacmd/help`, which gen.go writes from the same source as
+  `metacmd/descs.go`. It lists the variables and the settings in the
+  sections of `\? variables`, and the environment variables, from package
+  env.
+- `usql __docs usqlrc` writes usqlrc(5): the formats of `config.yaml` and of
+  `init.sql`, and a note that usql no longer reads `.usqlpass`, with what
+  replaces it. The prose of each section is in `manpage.go`. The names, the
+  descriptions and the defaults of the settings come from package env.
+  `env.DocDefaults` gives each default. A default that comes from the
+  environment or from the terminal, such as the pager, says where it comes
+  from, so the page is the same on each computer.
+- ox's `metadoc` cannot add a page: its type `Format` has only unexported
+  fields, and its man writer writes only the command tree. So usql adds the
+  two pages as sub commands of the hidden command `__docs`, with
+  `ox.Extend`. They take no bare word of the command line from a DSN, and
+  `TestManPageKeepsTheDSN` checks `usqlrc` and `usql-commands` too. An option
+  of metadoc that adds a page, and an exported roff escape, would remove the
+  copy of the date and of the escape in `manpage.go`.
+- Each backslash of the text is `\e` in the roff source, as metadoc writes it
+  in usql(1). So `\dt` prints as `\dt`. `TestCommandsPage` and `TestRCPage`
+  check the `.TH` lines, every meta command that is not an alias, every
+  default, and that no backslash reaches roff unescaped.
+- `build.sh` packs `usql-commands.1` and `usqlrc.5` beside `usql.1`, in the
+  tar.bz2 and the zip, and on the macOS path that writes the pages with
+  `go run -tags=no_drivers`. The macOS universal job of `release.yml` packs
+  them again.
+- `.github/apt/nfpm.yaml` holds no page, not even `usql.1`. The apt workflow
+  builds the packages of the last releases again on each run, from the same
+  `nfpm.yaml`, and a package must be the same file each time. An archive from
+  before this change has no page, and a new entry in `contents` changes the
+  package of an old release. So the pages wait for a maintainer to decide how
+  the apt package takes them.
 
 Decided on 2026-11-29: W70 merges into this item. The release generates the
 man page with the package `metadoc` of ox, and ships it in the archives.
@@ -2065,8 +2303,8 @@ Progress, 2026-11-29: usql(1) is done.
   command line as before. `TestManPageKeepsTheDSN` checks it.
 - `TestManPage` checks the `.TH` line and every option that the help shows.
 
-Still open: usql-commands(1) and usqlrc(5), and the page in the Homebrew
-formula, the AUR packages and the apt package. `usql-bin` can install
+Open on 2026-11-29, before the status above: usql-commands(1) and usqlrc(5),
+and the page in the Homebrew formula, the AUR packages and the apt package. `usql-bin` can install
 `usql.1` from the tarball. A package that builds from source can run
 `usql __docs man`.
 
@@ -2127,7 +2365,15 @@ dialect. Nothing is due until usql uses the grammar. Two points touch usql:
   the two differ there until usql follows psql.
 - The grammar splits a meta command's name into its base and its modifiers,
   such as `dtS+`, from usql's command list in metacmd/descs.go. So a new or
-  renamed meta command in usql needs a change to the grammar too.
+  renamed meta command in usql needs a change to the grammar too. Done on
+  2026-11-30 with transit v0.7.10, which added the 16 commands that its table
+  lacked and the modifiers that had drifted, such as the `x` of `\dtx+`.
+  `TestGrammarCommands` in metacmd parses every name of every command, with
+  each combination of its modifiers, and fails for a command that the
+  grammar does not know. On v0.7.9 it reported 628 names. The grammar gives
+  the letters of a kind of object, such as the `a` of `\dfa`, as modifier
+  nodes, and usql's name keeps them, so the test checks only that the
+  modifiers of usql end the modifier nodes.
 
 The rest of the design is transit's. The grammar has one variant for each
 family of dialects that usql's lexer options make: postgres, mysql, sqlite,
@@ -3116,6 +3362,12 @@ It needs a field of `dbmeta.Args` that dbmeta binds to the `type` parameter of
 the query, and `byAccessMethod` in `metacmd/describe/lists.go` then passes
 the pattern in that field.
 
+Done on 2026-11-30 with dbmeta v0.52.0 (its D309): `byAccessMethod` passes
+the second pattern of `\dAc` and `\dAf` as `dbmeta.Args.Type`. It matches the
+input type of an operator class, and the types of the classes of an operator
+family, as in psql. `\?` names it `TYPEPTRN`, as psql's help does. `\dAo`
+and `\dAp` still pass the second pattern as the name of the operator family.
+
 
 ## W47. Remove the godror driver: Done
 
@@ -3574,7 +3826,8 @@ the declared types, the arithmetic, and the aggregates. What differed:
   local zone, because the MySQL family has the default `loc=Local`. dburl v0.53.0
   writes `_loc=auto` for `sqlite3` and `_timezone=Local` for `moderncsqlite`, and
   usql takes it. Both drivers now print the local zone, and the Open hook of
-  moderncsqlite is gone.
+  moderncsqlite is gone. Replaced on 2026-11-30: dburl v0.59.2 removes both
+  defaults (its D79), and both drivers read each value as SQLite stores it.
 
 MySQL and SQLite also differ, and this is the database and not the driver: a
 DECIMAL keeps its scale (`-5.00`, and left aligned as text) where SQLite stores
@@ -3599,6 +3852,72 @@ usql cannot tell a date from a timestamp by the Go value, because a driver
 gives a `time.Time` for both. usql asked dbmeta for a fact that gives the
 kind of a column: a date, a time, or a timestamp, each with or without a
 time zone.
+
+Done on 2026-11-30, for the three changes. dbmeta v0.52.0 gives the kind of
+a column from the name of its type (`Dialect.TimeKind`, dbmeta's D309), for
+PostgreSQL, CockroachDB, CrateDB, the MySQL family, SQL Server, Oracle,
+SQLite and DuckDB. usql holds no list of type names. tblfmt has no hook that
+formats a value by its column, so usql does the work before tblfmt sees the
+value. The rows of a query scan a date or a time of a column that has a kind
+into a `*any`, and put the text in the form of psql in its place
+(`handler/timefmt.go`). A destination that the driver chose itself stays,
+such as the time of day of PostgreSQL. `\gset` and `\gexec` write the same
+text.
+
+- `\pset time` is unset by default. A Go layout in it prints every date and
+  time with that layout, as before.
+- A fraction of a second keeps each digit of the value, with no zeros at its
+  end. PostgreSQL holds 6 digits, and SQL Server, Oracle and DuckDB can hold
+  more, which usql does not cut. The maintainer decided on 2026-11-30 to keep
+  up to 9 digits, where psql stops at 6, so that SQL Server, Oracle and
+  DuckDB keep their digits.
+- A timestamp with a time zone prints in the zone of `\pset timezone`. When
+  that is not set, it prints in the zone that the driver gives the value.
+  dbmeta has no fact for the zone of the session. lib/pq gives the zone of
+  the session, pgx gave the zone of the machine, and the DuckDB driver
+  gives UTC.
+- `\pset timezone` moves only a column that dbmeta gives the kind timestamp
+  with a time zone. dbmeta gives no SQLite type a time zone, so a TIMESTAMP
+  of SQLite no longer moves.
+- Fixed on 2026-11-30 with dburl v0.59.2. With the `sqlite3` driver, dburl's
+  `_loc=auto` made go-sqlite3 read a date or a timestamp with no offset as
+  UTC and move it to the zone of the machine. West of UTC, a DATE printed
+  the day before. moderncsqlite, with `_timezone=Local`, read the same value
+  as local time and kept it, so the two drivers disagreed. The maintainer
+  decided on 2026-11-30 to remove both defaults (dburl's D79, which
+  replaces D67). Both SQLite drivers now read each value as SQLite stores
+  it, as the `sqlite3` command line prints it. A URL that names `_loc=auto`
+  or `_timezone=Local` still gets it.
+
+A column of a type that dbmeta gives no kind, and the data of `\chart`,
+still print in RFC 3339.
+
+Decided on 2026-11-30: the pgx driver reads the `TimeZone` of the server,
+and usql prints a timestamp with a time zone in that zone, as psql does.
+`\pset timezone` still wins.
+
+Done on 2026-11-30. The driver hook `SessionZone` returns the name of the
+time zone of a connection. The server of PostgreSQL sends its `TimeZone`
+when the connection starts, and again after each `SET TIME ZONE`, and pgx
+keeps it. usql reads the zone on the connection of the session after each
+query, so it follows `SET TIME ZONE` and `SET LOCAL TIME ZONE`
+(`drivers/zone.go`). lib/pq needs no hook, and usql holds no SQL for it.
+
+- Go reads a name of the IANA database, such as `Asia/Kolkata`. usql reads
+  a POSIX zone with no daylight saving time, such as `<+07>-07` for `SET
+  TIME ZONE 7`, or `UTC+3`. A POSIX offset is west of UTC, so `UTC+3`
+  prints `-03`.
+- A zone that neither reads, such as a POSIX zone with a rule for daylight
+  saving time, leaves the value in the zone of the machine, with no error.
+- `\gset` and `\gexec` move a timestamp with a time zone to the same zone
+  as the table, the zone of `\pset timezone` included. They did not move it
+  before. When `\pset time` gives a layout, they still do not move it.
+
+On PostgreSQL 18, with the machine in America/Los_Angeles, pgx, lib/pq and
+psql 18.7 print the same text after `SET TIME ZONE 'Asia/Kolkata'`, `SET
+TIME ZONE 7`, `SET TIME ZONE 'UTC+3'` and a `SET LOCAL TIME ZONE` in a
+transaction. `select timestamptz '2026-10-10 12:34:56+00'` prints
+`2026-10-10 18:04:56+05:30` after the first.
 
 
 ## W61. Move the settings of usql from \set to \uset: Done
@@ -4073,8 +4392,9 @@ a CSV file read through the csvq driver is held in memory, 623 MB for a file of
 way to read a large file is open. Discussion, with the batches of W29:
 https://github.com/xo/usql/discussions/597
 
-This item waits for the maintainer to choose the syntax of the new `\copy`,
-as phase 2 of W77 does. The proposal takes psql's form for a file on the
+Decided on 2026-11-30: the maintainer accepted the proposal below, with both
+forms, as for phase 2 of W77. The build waits for the fixes of dbmeta's
+Loader that phase 2 needs. The proposal takes psql's form for a file on the
 current connection:
 
     \copy TABLE [(cols)] FROM 'file'|STDIN|PROGRAM 'cmd' [WITH] (FORMAT csv, HEADER, DELIMITER 'c', NULL 's')
@@ -4497,8 +4817,12 @@ new `\copy`, and are decided with it.
     - The tests are `TestSnapshotOptions`, `TestDumpFormat` and
       `TestDumpCLI`.
 
-Phase 2, the new `\copy`, is still open. It waits for the maintainer to
-choose the syntax, as W71 does. The proposal keeps two forms. psql's form
+Phase 2, the new `\copy`, is still open. The maintainer accepted the
+proposal below on 2026-11-30, with both forms, which also settles W71. It
+waits for dbmeta's Loader to keep a MySQL `TIMESTAMP` when the client is not
+in UTC, and to keep the bytes of a UUID that it copies into SQL Server. The
+worktree `.claude/worktrees/r2-copy` holds the change. The proposal keeps two
+forms. psql's form
 copies a file on the current connection:
 
     \copy TABLE [(cols)] FROM 'file'|STDIN|PROGRAM 'cmd' [WITH] (FORMAT csv, HEADER, DELIMITER 'c', NULL 's')
@@ -4560,9 +4884,23 @@ What is left:
    of pgx and lib/pq only send the rows. usql's own parse in
    `drivers/pgwire/pgshared/copy.go` is gone. A dialect that copies with a
    driver that has no hook fails, and does not wait for rows.
-2. `-c 'copy ... from stdin'` reads its rows from the text of `-c`. psql reads
-   them from its standard input.
-3. `TestDump` still loads the dump with psql. It can now load it with usql.
+2. Done on 2026-11-30. `-c 'copy ... from stdin'` read its rows from the
+   text of `-c`. psql reads them from its standard input, and now usql does
+   too, up to the line `\.` or the end of the input. The lines of the text of
+   `-c` after the COPY run as statements after the copy. `RunCommand` sets
+   `command` on the handler, and `copyFromStdin` then reads the rows with
+   `feed.NewCopyData`, which reads only from the line editor and leaves the
+   text of `-c` as it was. At a terminal, usql asks for the rows with prompt3,
+   as for a COPY typed there. `TestCopyFromStdinCommand` in
+   `handler/copy_test.go` and `TestNewCopyData` in `feed/copy_test.go` test
+   it with no database. One limit is left, and `\prompt` in `-c` has it too.
+   The line editor reads the standard input through a buffer, so a `-f -`
+   after such a `-c` does not get the lines that the buffer holds.
+3. Done on 2026-11-30. `TestDump` loaded the dump of pg_dump with psql. Now
+   usql loads it, as `usql -f` does, and the test needs no psql. A statement
+   that usql cannot load stops the subtest `against the dump tool`. On
+   postgres-18 the subtest passed with pg_dump 18.7. MySQL still loads the
+   dump of mysqldump with its own client.
 
 Source: found on 2026-11-08, while loading the output of pg_dump with usql
 for TestDump.
@@ -5521,6 +5859,51 @@ as the tests of `drivers/dbrun_test.go` do, and skips when it is not set
 (hard rule 6). It starts no database. `dbrun fixture dump <selector>` builds
 the fixture (hard rule 7).
 
+Built on 2026-11-30, for PostgreSQL:
+
+- `TestDumpFixture` in `drivers/dump_test.go` opens the database `dump` that
+  dbrun fixture dump makes on the server of `USQL_TEST_URL`. It skips when
+  the server has no such database, or when the database has no table.
+- It dumps the fixture with usql, makes the database `usql_dump_fixture`,
+  loads the dump into it as `usql -f` does, and drops it at the end.
+- It compares dbmeta's snapshot of the two databases, as JSON, with the
+  list of skipped objects left out. It also compares the rows of each
+  table, by their values. The rows of a table are read with dbmeta's
+  `SelectAll`, written as text and sorted, so that a table with no key
+  compares in any order. A partition is not read alone, because its parent
+  reads its rows.
+- On postgres-18 the test passed. The snapshots are the same, and the rows
+  of every table are the same.
+
+What is left:
+
+1. The test runs only on PostgreSQL. `fixtureDatabases` in
+   `drivers/dump_test.go` names the database of the fixture for each
+   dialect. On SQL Server the fixture is also the database `dump`, but no
+   run has checked the test there. On MySQL and MariaDB the fixture is two
+   databases, and on Oracle two users, which one dump of usql does not
+   hold. On SQLite and DuckDB the fixture is a file in the directory of
+   dbrun.
+2. Comparisons 3 and 4 of dbmeta's D291 are not built: the dump of the copy
+   against the dump of the source, and what each object does.
+3. Fixed on 2026-11-30. A dump with `-schema-only` of the fixture did not
+   load on PostgreSQL. `skip` in `dump/dump.go` counted every statement of
+   the kind `setting` as data, so the dump left out `SET
+   check_function_bodies = false`. PostgreSQL then checked the body of
+   `core.people_count`, a function of LANGUAGE sql, before the table
+   `core.people` existed, and failed. Now `skip` follows the stage that
+   dbmeta gives a setting. The settings at the start of the script are kept
+   with either option, as pg_dump keeps them. The settings around the rows
+   go with the rows, and the settings of a schema, a routine and the schema
+   in use go with the schema. `TestSkip` checks it. On 2026-11-30 the
+   dump with `-schema-only` of the fixture loaded into an empty database on
+   PostgreSQL 18.
+4. A dump with `-data-only` of the fixture does not load into the database
+   that the dump with `-schema-only` made. The foreign keys of `parent_a`
+   and `parent_b` point at each other, and they are in place before the
+   rows. pg_dump has the same limit: it warns about the cycle, and says
+   that the restore needs `--disable-triggers`. usql gives no warning.
+
 ## W89. Drivers that write global process state leave the default build
 
 Source: the maintainer decided on 2026-11-29. `TestNoDriverWritesProcessState`
@@ -5576,8 +5959,14 @@ The faults, in the versions that usql requires:
   `expvar` only for the deprecated `NewExpvarCollector`, and `expvar` adds
   `/debug/vars`.
 
-The reports go to voltdb-client-go, go-hdb and client_golang. None goes to
-grpc.
+The reports went to voltdb-client-go, go-hdb and client_golang on
+2026-11-30:
+
+- https://github.com/VoltDB/voltdb-client-go/issues/91
+- https://github.com/SAP/go-hdb/issues/199
+- https://github.com/prometheus/client_golang/issues/2247
+
+None goes to grpc.
 
 What is left:
 
