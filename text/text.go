@@ -220,6 +220,11 @@ bg       [color]     chart background color
 type     [bar|line]  chart type
 prec     [num]       data decimal precision
 file     [path]      write chart to file (svg)`
+
+	// CopyIntro and CopyPrompt are what psql writes when the rows of a COPY
+	// ... FROM STDIN are typed at a terminal.
+	CopyIntro  = "Enter data to be copied followed by a newline.\nEnd with a backslash and a period on a line by itself, or an EOF signal."
+	CopyPrompt = `>> `
 )
 
 func init() {

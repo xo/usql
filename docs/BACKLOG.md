@@ -4047,7 +4047,25 @@ grammar of transit or dbmeta's syntax of the dialect owns the rule, and how
 the block ends today. Database knowledge belongs to them and not to usql, so
 the fix is asked of the owner.
 
-## W79. A COPY FROM STDIN in a script
+## W79. A COPY FROM STDIN in a script: Done
+
+Status: done on 2026-11-29. usql sent the COPY as a plain statement. The
+server waited for rows, and pgx waited for the end of the statement, so
+neither side moved. The rows stayed in the script, and usql parsed them as
+statements. Now the handler gives the driver the lines after the statement,
+up to the line `\.`, through `CopyData` of package feed. pgx sends them with
+`CopyFrom`, and lib/pq with its prepared COPY. When a copy fails, the handler
+drops its rows. At a terminal it asks for each row with `>>`.
+
+What is left:
+
+1. `pgshared.CopyFromStdin` decides with transit's postgres grammar whether a
+   statement is a COPY ... FROM STDIN. That is a classification of a
+   statement, which belongs to dbmeta's `Dialect.Classify` (W72). It moves
+   there when dbmeta has it, and dbmeta was asked on 2026-11-29.
+2. `-c 'copy ... from stdin'` reads its rows from the text of `-c`. psql reads
+   them from its standard input.
+3. `TestDump` still loads the dump with psql. It can now load it with usql.
 
 Source: found on 2026-11-08, while loading the output of pg_dump with usql
 for TestDump.
@@ -4785,3 +4803,15 @@ preferred, or the page loads usql as a separate wasm module, which Gemini
 and DeepSeek preferred. hail ships a TinyGo build, and usql builds with
 standard Go. The maintainer chose on 2026-11-28 to decide this when both
 browser builds exist and their sizes can be measured.
+
+## W85. A one-character answer to `\prompt` deletes a line of the history
+
+Source: found on 2026-11-29 by the agent that fixed W79.
+
+`ReadVar` in `handler/handler.go`, which `\prompt` uses, calls
+`RemoveLastHistory` after each answer, so that the answer stays out of the
+history. rline keeps no line of one character in the history. So after an
+answer such as `y`, `RemoveLastHistory` deletes the entry before it, which
+is a statement that the user typed. Remove the answer only when rline added
+it, or read the answer without adding it to the history, for example with
+rline's `WithManualHistory` or a read that does not record.

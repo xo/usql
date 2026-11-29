@@ -152,6 +152,28 @@ func Driver() drivers.Driver {
 			})
 			return n, err
 		},
+		// pgx sends the rows of a COPY ... FROM STDIN with the CopyFrom of its
+		// connection, which reads them from r as it sends them
+		CopyFromStdin: func(ctx context.Context, conn drivers.DB, sqlstr string, r io.Reader) (int64, bool, error) {
+			ok, err := pgshared.CopyFromStdin(sqlstr)
+			if !ok || err != nil {
+				return 0, ok, err
+			}
+			var n int64
+			raw, err := drivers.Raw(ctx, conn, func(dc any) error {
+				c, ok := dc.(*stdlib.Conn)
+				if !ok {
+					return drivers.ErrCopyFromStdinNotSupported
+				}
+				tag, err := c.Conn().PgConn().CopyFrom(ctx, r, sqlstr)
+				n = tag.RowsAffected()
+				return err
+			})
+			if !raw {
+				return 0, true, drivers.ErrCopyFromStdinNotSupported
+			}
+			return n, true, err
+		},
 	}
 }
 

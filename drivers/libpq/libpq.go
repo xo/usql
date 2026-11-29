@@ -9,8 +9,10 @@
 package libpq
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io"
@@ -181,5 +183,95 @@ func Driver() drivers.Driver {
 			}
 			return n, nil
 		},
+		// lib/pq sends the rows of a COPY ... FROM STDIN one line at a time,
+		// through the statement that it prepares for the copy
+		CopyFromStdin: func(ctx context.Context, conn drivers.DB, sqlstr string, r io.Reader) (int64, bool, error) {
+			ok, err := pgshared.CopyFromStdin(sqlstr)
+			if !ok || err != nil {
+				return 0, ok, err
+			}
+			var n int64
+			raw, err := drivers.Raw(ctx, conn, func(dc any) error {
+				var err error
+				n, err = copyFromStdin(ctx, dc, sqlstr, r)
+				return err
+			})
+			if !raw {
+				return 0, true, drivers.ErrCopyFromStdinNotSupported
+			}
+			return n, true, err
+		},
 	}
+}
+
+// copyNeedsTransaction is the text of the error of lib/pq when it prepares a
+// COPY outside a transaction. lib/pq does not export the error.
+const copyNeedsTransaction = "pq: COPY is only allowed inside a transaction"
+
+// copyFromStdin sends the rows that r gives to sqlstr, a COPY ... FROM STDIN,
+// on dc, a connection of lib/pq. lib/pq prepares a COPY only inside a
+// transaction, so on a connection that is not in one, the copy runs in a
+// transaction of its own. It returns the number of rows copied.
+func copyFromStdin(ctx context.Context, dc any, sqlstr string, r io.Reader) (int64, error) {
+	c, ok := dc.(driver.Conn)
+	if !ok {
+		return 0, drivers.ErrCopyFromStdinNotSupported
+	}
+	stmt, err := c.Prepare(sqlstr)
+	switch {
+	case err == nil:
+		return sendRows(ctx, stmt, r)
+	case err.Error() != copyNeedsTransaction:
+		return 0, err
+	}
+	tx, err := c.Begin()
+	if err != nil {
+		return 0, err
+	}
+	// lib/pq marks the connection bad on a rollback after a commit, so
+	// only a copy that fails rolls back
+	if stmt, err = c.Prepare(sqlstr); err != nil {
+		_ = tx.Rollback()
+		return 0, err
+	}
+	n, err := sendRows(ctx, stmt, r)
+	if err != nil {
+		_ = tx.Rollback()
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// sendRows sends the rows that r gives to stmt, a COPY ... FROM STDIN that
+// lib/pq prepared, and ends the copy. It returns the number of rows copied.
+func sendRows(ctx context.Context, stmt driver.Stmt, r io.Reader) (int64, error) {
+	defer stmt.Close()
+	// lib/pq takes one row at a time, and writes its line end
+	data, ok := stmt.(interface {
+		CopyData(ctx context.Context, line string) (driver.Result, error)
+	})
+	if !ok {
+		return 0, drivers.ErrCopyFromStdinNotSupported
+	}
+	rows := bufio.NewReader(r)
+	for {
+		line, err := rows.ReadString('\n')
+		if line != "" {
+			if _, err := data.CopyData(ctx, strings.TrimSuffix(line, "\n")); err != nil {
+				return 0, err
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	// an Exec with no arguments ends the rows, and returns the count
+	res, err := stmt.Exec(nil)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }

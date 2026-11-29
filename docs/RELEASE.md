@@ -994,6 +994,13 @@ wrong. Each fix has a test.
   at a statement.
 - `-1` with a file of `-f` that has a failed statement sends COMMIT when
   `on_error_stop` is off, as psql does. Before, it rolled back.
+- usql loads the plain output of pg_dump (W79). After a
+  `COPY ... FROM STDIN` statement, usql reads the lines that follow it in the
+  script as the rows of the copy, up to a line that holds only `\.`, as psql
+  does. Before, usql did not finish such a script, and had to be stopped. The
+  pgx driver and the lib/pq driver both copy this way. When the copy fails,
+  usql drops its rows and does not run them as statements. At a terminal,
+  usql asks for the rows with the prompt `>>`.
 - A `\o` in a file of `\i` stays on after the file ends, as in psql. A file
   of `\i` writes to the output that `\o` set before it, and a `\q` in the
   file ends only the file. Before, the output went back to standard output.

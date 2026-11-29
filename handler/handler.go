@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -517,14 +518,25 @@ func (h *Handler) Execute(ctx context.Context, w io.Writer, opt metacmd.Option, 
 	case metacmd.ExecDescribe:
 		f = h.doExecDescribe
 	}
-	err := f(ctx, w, opt, prefix, sqlstr, qtyp, bind)
-	// a driver says that the connection is bad only before the statement
-	// ran, so it runs once more on a new connection, as database/sql runs a
-	// statement of its pool
-	if h.lost(err) {
-		fmt.Fprintln(h.l.Stderr(), text.ConnectionReset)
-		err = f(ctx, w, opt, prefix, sqlstr, qtyp, bind)
+	var copied bool
+	var err error
+	if opt.Exec != metacmd.ExecDescribe {
+		copied, err = h.copyFromStdin(ctx, w, prefix, sqlstr)
+	}
+	if copied {
+		// the rows of the copy are read, so the copy does not run again on
+		// a new connection
 		h.lost(err)
+	} else {
+		err = f(ctx, w, opt, prefix, sqlstr, qtyp, bind)
+		// a driver says that the connection is bad only before the
+		// statement ran, so it runs once more on a new connection, as
+		// database/sql runs a statement of its pool
+		if h.lost(err) {
+			fmt.Fprintln(h.l.Stderr(), text.ConnectionReset)
+			err = f(ctx, w, opt, prefix, sqlstr, qtyp, bind)
+			h.lost(err)
+		}
 	}
 	// USE chooses another database, which the prompt shows
 	if err == nil && strings.EqualFold(prefix, "USE") {
@@ -1556,19 +1568,117 @@ func (h *Handler) doExecSingle(ctx context.Context, w io.Writer, opt metacmd.Opt
 	if err := f(ctx, w, opt, prefix, sqlstr, bind); err != nil {
 		return err
 	}
-	if h.timing {
-		d := time.Since(start)
-		s := text.TimingDesc
-		v := []interface{}{float64(d.Microseconds()) / 1000}
-		if d > 1*time.Second {
-			s += " (%v)"
-			v = append(v, d.Round(1*time.Millisecond))
-		}
-		// as psql does, the time goes to the terminal after the pager exits
-		h.endPage()
-		fmt.Fprintln(h.l, fmt.Sprintf(s, v...))
-	}
+	h.writeTiming(start)
 	return nil
+}
+
+// writeTiming writes the time since start, when \timing is on.
+func (h *Handler) writeTiming(start time.Time) {
+	if !h.timing {
+		return
+	}
+	d := time.Since(start)
+	s := text.TimingDesc
+	v := []interface{}{float64(d.Microseconds()) / 1000}
+	if d > 1*time.Second {
+		s += " (%v)"
+		v = append(v, d.Round(1*time.Millisecond))
+	}
+	// as psql does, the time goes to the terminal after the pager exits
+	h.endPage()
+	fmt.Fprintln(h.l, fmt.Sprintf(s, v...))
+}
+
+// copyFromStdin runs sqlstr when the driver says that it reads its rows from
+// the client, as COPY ... FROM STDIN does in PostgreSQL, and reports whether
+// it did. The rows are the lines that follow the statement in the input, up
+// to a line that holds only \., as psql reads them. They are never parsed as
+// statements: when the copy fails, the rows that the driver did not read are
+// read and dropped, unless they are typed at a terminal. On success it writes
+// the command tag and the count, as doExec does.
+func (h *Handler) copyFromStdin(ctx context.Context, w io.Writer, prefix, sqlstr string) (bool, error) {
+	// a transaction of \begin runs on the connection of the session, which
+	// the driver copies through
+	conn := h.DB()
+	if h.tx != nil && h.conn != nil {
+		conn = h.conn
+	}
+	var data *feed.CopyData
+	var rows io.Reader
+	if h.iactive {
+		data = h.src.CopyData(h.readCopyRow)
+		rows = &typedRows{data: data, w: h.l}
+	} else {
+		data = h.src.CopyData(nil)
+		rows = data
+	}
+	defer data.Close()
+	start := time.Now()
+	n, ok, err := drivers.CopyFromStdin(ctx, h.u, conn, sqlstr, rows)
+	if !ok {
+		return false, nil
+	}
+	if !h.iactive {
+		if derr := data.Drain(); err == nil {
+			err = derr
+		}
+	}
+	if err != nil {
+		_ = env.Vars().Set("ROW_COUNT", "0")
+		return true, err
+	}
+	if env.Setting("quiet") == "off" {
+		fmt.Fprintln(w, prefix, n)
+	}
+	h.writeTiming(start)
+	return true, env.Vars().Set("ROW_COUNT", strconv.FormatInt(n, 10))
+}
+
+// readCopyRow reads a row of a COPY ... FROM STDIN typed at a terminal. The
+// row is not an entry, so it is always finished, and it stays out of the
+// history.
+func (h *Handler) readCopyRow() (string, error) {
+	h.reading = true
+	defer func() { h.reading = false }()
+	row, err := h.l.ReadLine(text.CopyPrompt)
+	// the line editor keeps no line of one character, so the newest entry
+	// is the row only when it was kept
+	if hist := h.l.History(); err == nil && len(hist) != 0 && hist[0] == row {
+		h.l.RemoveLastHistory()
+		_ = h.l.SaveHistory()
+	}
+	return row, err
+}
+
+// typedRows reads the rows of a COPY ... FROM STDIN typed at a terminal. At
+// the first Read it writes psql's words that ask for the rows, and reads
+// every row up to the line \., so that the copy starts after the user typed
+// them all. A copy that fails then fails after the last row, and no row that
+// is typed after the error is read as a statement.
+type typedRows struct {
+	data *feed.CopyData
+	w    io.Writer
+
+	// r holds the rows once they are read, and err the error of the read.
+	r   io.Reader
+	err error
+}
+
+// Read satisfies the [io.Reader] interface.
+func (t *typedRows) Read(p []byte) (int, error) {
+	if t.r == nil && t.err == nil {
+		if env.Setting("quiet") == "off" {
+			fmt.Fprintln(t.w, text.CopyIntro)
+		}
+		var b []byte
+		if b, t.err = io.ReadAll(t.data); t.err == nil {
+			t.r = bytes.NewReader(b)
+		}
+	}
+	if t.err != nil {
+		return 0, t.err
+	}
+	return t.r.Read(p)
 }
 
 // doExecSet executes a SQL query, setting all returned columns as variables.

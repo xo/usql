@@ -392,3 +392,50 @@ func copyCommand(src, dst, query, table string) string {
 	}
 	return `\copy ` + q(src) + " " + q(dst) + " " + q(query) + " " + q(table) + "\n"
 }
+
+// copyInScript loads rows as pg_dump writes them, with COPY ... FROM STDIN
+// and the rows after it in the script, up to the line \. (W79). The copy
+// into a table that does not exist fails, and its rows must not run as
+// statements. The table is temporary, so the copy must run on the
+// connection of the session.
+const copyInScript = "create temp table usql_copy_in (a int, b text);\n" +
+	"copy usql_copy_in (a, b) from stdin; select 'rest of the line' as rest;\n" +
+	"1\tone\n" +
+	"2\t\\N\n" +
+	"3\tback\\\\slash\n" +
+	"\\.\n" +
+	"copy usql_copy_nope (a, b) from stdin;\n" +
+	"4\tfour\n" +
+	"\\.\n" +
+	"select string_agg(coalesce(b, 'null'), ',' order by a) as copied from usql_copy_in;\n"
+
+// TestCopyFromStdin runs copyInScript on a PostgreSQL database, with the
+// driver of the URL and with lib/pq, which copy in different ways.
+func TestCopyFromStdin(t *testing.T) {
+	s, _ := openServer(t)
+	if s.u.Dialect != "postgres" {
+		t.Skipf("%s is not PostgreSQL", s.name)
+	}
+	_, rest, _ := strings.Cut(s.raw, ":")
+	for _, scheme := range []string{s.u.SchemeName, "pq"} {
+		t.Run(scheme, func(t *testing.T) {
+			if !drivers.Registered(scheme) {
+				t.Skipf("this build of usql has no driver %s", scheme)
+			}
+			out := s.hide(s.run(t, scheme+":"+rest, copyInScript))
+			for _, want := range []string{
+				"COPY 3",
+				"rest of the line",
+				`relation "usql_copy_nope" does not exist`,
+				`one,null,back\slash`,
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("the output lacks %q:\n%s", want, out)
+				}
+			}
+			if n := strings.Count(out, "error:"); n != 1 {
+				t.Errorf("the output has %d errors, want 1:\n%s", n, out)
+			}
+		})
+	}
+}

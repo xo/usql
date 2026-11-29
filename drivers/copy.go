@@ -3,8 +3,12 @@ package drivers
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
+
+	"github.com/xo/dburl"
 )
 
 // CopyTarget splits the target of a native copy, which is a table such as
@@ -94,4 +98,28 @@ func (r *CopyRows) Values() ([]any, error) {
 // Err returns the error of the rows.
 func (r *CopyRows) Err() error {
 	return r.rows.Err()
+}
+
+// ErrCopyFromStdinNotAlone is the error when a COPY ... FROM STDIN is sent
+// with other statements in one text, which \; joins, as in
+// "select 1\; copy t from stdin". The driver sends the rows only to a
+// statement that is sent alone.
+var ErrCopyFromStdinNotAlone = errors.New("COPY FROM STDIN must be sent alone, with no other statement before or after it")
+
+// ErrCopyFromStdinNotSupported is the error when the connection cannot send
+// the rows of a COPY ... FROM STDIN, as inside a transaction of \begin that
+// does not run on the connection of the session.
+var ErrCopyFromStdinNotSupported = errors.New("COPY FROM STDIN is not supported on this connection")
+
+// CopyFromStdin runs sqlstr when the driver says that it reads its rows from
+// the client, as COPY ... FROM STDIN does in PostgreSQL, and sends it the rows
+// that r gives. It returns the number of rows copied, and reports whether
+// sqlstr was such a statement. A driver with no CopyFromStdin reports false
+// for every statement. conn is the connection of the session.
+func CopyFromStdin(ctx context.Context, u *dburl.URL, conn DB, sqlstr string, r io.Reader) (int64, bool, error) {
+	d, ok := drivers[u.SchemeName]
+	if !ok || d.CopyFromStdin == nil {
+		return 0, false, nil
+	}
+	return d.CopyFromStdin(ctx, conn, sqlstr, r)
 }
