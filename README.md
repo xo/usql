@@ -70,6 +70,17 @@ Go][] or [via Docker][]:
 3. Move the extracted executable to somewhere on your `$PATH` (Linux/macOS) or
    `%PATH%` (Windows)
 
+Each archive also holds the man page `usql.1`. On Linux and macOS, copy it to
+`/usr/local/share/man/man1`, and then `man usql` shows it.
+
+The Windows Package Manager (`winget`) does not have `usql` yet. When the
+package `usql.usql` is published there, this command installs `usql`:
+
+```powershell
+# install usql, once the package is published
+winget install usql.usql
+```
+
 ### Installing via Homebrew (macOS and Linux)
 
 Install `usql` from the [`xo/xo` tap][xo-tap] in the usual way with the [`brew`

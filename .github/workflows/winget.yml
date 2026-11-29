@@ -1,0 +1,110 @@
+name: winget
+# Keeps the package usql.usql in microsoft/winget-pkgs at the version of the
+# latest published release (W10). It runs on a schedule, and not on the release
+# event, because a release event that does not arrive leaves the package behind
+# until the next release (D7). A run that finds the package current changes
+# nothing.
+#
+# A new version goes to winget-pkgs as a pull request, which komac opens from a
+# fork of winget-pkgs. komac reads the manifest of the last version from
+# winget-pkgs and changes the version, the URL and the SHA256 of the zip. So
+# komac cannot add the first version, and a maintainer submits that version by
+# hand. While a pull request for the version is open, komac in CI opens no
+# other one.
+#
+# Nothing runs until a maintainer sets the repository variable WINGET_ENABLED
+# to true. Before that, the fork and the secret WINGET_TOKEN do not exist.
+on:
+  schedule:
+    # every 12 hours, 10 minutes before the AUR workflow. The minute is not 0,
+    # because many scheduled workflows start on the hour, and GitHub delays or
+    # drops runs then
+    - cron: '13 */12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# two runs at the same time could open the same pull request twice
+concurrency:
+  group: winget
+  cancel-in-progress: false
+
+env:
+  APP: usql
+  REPO: ${{ github.repository }}
+  PACKAGE: usql.usql
+  # the path of the manifests of PACKAGE in winget-pkgs
+  MANIFESTS: manifests/u/usql/usql
+  # the deb of komac for amd64, and its SHA256 from the release of komac
+  KOMAC_VERSION: 2.17.2
+  KOMAC_SHA256: 198974d52405913c978d1f25809b6b1a5aff524e7a40678ff17c9ffb4c9967c5
+
+jobs:
+  bump:
+    name: Bump
+    if: vars.WINGET_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # the latest release is the newest one that is published, and not a
+      # draft or a prerelease. The package is behind when its highest version
+      # in winget-pkgs is lower than the release, so a version that a
+      # maintainer submitted past the release is left alone
+      - id: check
+        name: Compare the package with the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          VER=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
+          echo "latest release: $VER"
+          # build.sh names the zip of windows-amd64 this way
+          ASSET=$APP-${VER#v}-windows-amd64.zip
+          DIGEST=$(gh release view "$VER" --repo "$REPO" --json assets --jq ".assets[] | select(.name == \"$ASSET\") | .digest // \"unknown\"")
+          if [ -z "$DIGEST" ]; then
+            echo "::error::$VER: the release has no $ASSET"
+            exit 1
+          fi
+          echo "$ASSET: $DIGEST"
+          if ! VERSIONS=$(gh api "repos/microsoft/winget-pkgs/contents/$MANIFESTS" --jq '.[] | select(.type == "dir") | .name'); then
+            echo "::error::$PACKAGE: not in winget-pkgs. A maintainer submits the first version by hand"
+            exit 1
+          fi
+          CUR=$(sort -V <<< "$VERSIONS" | tail -n 1)
+          if [ -z "$CUR" ]; then
+            echo "::error::$PACKAGE: winget-pkgs holds no version"
+            exit 1
+          fi
+          echo "winget-pkgs: $CUR"
+          STALE=false
+          if dpkg --compare-versions "${VER#v}" gt "$CUR"; then
+            STALE=true
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "stale=$STALE" >> "$GITHUB_OUTPUT"
+
+      - name: Install komac
+        if: steps.check.outputs.stale == 'true'
+        run: |
+          DEB=$RUNNER_TEMP/komac.deb
+          curl -fsSL -o "$DEB" "https://github.com/russellbanks/Komac/releases/download/v$KOMAC_VERSION/komac_$KOMAC_VERSION-1_amd64.deb"
+          echo "$KOMAC_SHA256  $DEB" | sha256sum --check
+          sudo apt-get install -y "$DEB"
+          komac --version
+
+      # komac downloads the zip, and writes its SHA256 in the manifest. It
+      # reads the token from GITHUB_TOKEN. The token is a classic token with
+      # the public_repo scope, because komac cannot open a pull request with a
+      # fine grained token
+      - name: Submit the new version
+        if: steps.check.outputs.stale == 'true'
+        env:
+          VER: ${{ steps.check.outputs.version }}
+          ASSET: ${{ steps.check.outputs.asset }}
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          komac update "$PACKAGE" \
+            --version "${VER#v}" \
+            --urls "https://github.com/$REPO/releases/download/$VER/$ASSET" \
+            --submit

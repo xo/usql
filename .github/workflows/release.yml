@@ -116,7 +116,8 @@ jobs:
           mkdir -p $WORKDIR
 
           gtar -jxvf dist-darwin-amd64/*/*/*.tar.bz2 -C $WORKDIR $APP
-          gtar -jxvf dist-darwin-amd64/*/*/*.tar.bz2 -C $WORKDIR LICENSE
+          # the license and the man page are the same in each archive
+          gtar -jxvf dist-darwin-amd64/*/*/*.tar.bz2 -C $WORKDIR LICENSE $APP.1
           mv $WORKDIR/$APP $WORKDIR/$APP-amd64
 
           gtar -jxvf dist-darwin-arm64/*/*/*.tar.bz2 -C $WORKDIR $APP
@@ -132,7 +133,7 @@ jobs:
 
           sudo /usr/sbin/purge
 
-          gtar -C $WORKDIR -cjf $WORKDIR/$APP-${VER#v}-darwin-universal.tar.bz2 $APP LICENSE
+          gtar -C $WORKDIR -cjf $WORKDIR/$APP-${VER#v}-darwin-universal.tar.bz2 $APP LICENSE $APP.1
           ls -alh $WORKDIR/*
           sha256sum $WORKDIR/*
       - name: Archive artifacts

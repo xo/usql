@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/xo/ox"
+	"github.com/xo/ox/metadoc"
 	oxtext "github.com/xo/ox/text"
 	"github.com/xo/usql/cmdline"
 	"github.com/xo/usql/dump"
@@ -140,6 +141,12 @@ func options(args *Args) []ox.Option {
 			return nil
 		}),
 		cmdline.Flags(args.actions()),
+		// usql __docs man writes the man page usql(1), which build.sh packs
+		// in each release archive. The command is hidden, and ox leaves it
+		// out of the suggestions for an unknown word, so a DSN on the command
+		// line is read as before. The date of the page comes from
+		// SOURCE_DATE_EPOCH, which build.sh sets from the release tag.
+		metadoc.Command(metadoc.ManPage()),
 	}
 }
 

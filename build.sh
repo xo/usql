@@ -285,7 +285,9 @@ if [[ "$PLATFORM" == "darwin" && "$CI" == "true" ]]; then
   )
 fi
 
-built_ver() {
+# run_bin runs the binary with the arguments. A linux binary for another arch
+# runs under qemu.
+run_bin() {
   if [[ "$PLATFORM" == "linux" && "$ARCH" != "$GOARCH" ]]; then
     EXTRA=
     if [ -d /usr/$LDARCH-linux-$GNUTYPE/libc ]; then
@@ -294,13 +296,48 @@ built_ver() {
     qemu-$QEMUARCH \
       -L /usr/$LDARCH-linux-$GNUTYPE \
       $EXTRA \
-      $BIN --version
-  elif [[ "$PLATFORM" == "darwin" && "$ARCH" != "$GOARCH" ]]; then
-    echo "$NAME ${VER#v}"
+      $BIN "$@"
   else
-    $BIN --version
+    $BIN "$@"
   fi
 }
+
+built_ver() {
+  if [[ "$PLATFORM" == "darwin" && "$ARCH" != "$GOARCH" ]]; then
+    echo "$NAME ${VER#v}"
+  else
+    run_bin --version
+  fi
+}
+
+# man_page writes the man page of the binary to standard output (W34). A
+# macOS binary for another arch cannot run here, so a build for this host
+# with no driver writes the page instead. The page is the same, because no
+# driver adds an option.
+man_page() {
+  if [[ "$PLATFORM" == "darwin" && "$ARCH" != "$GOARCH" ]]; then
+    go run \
+      -ldflags="-X $LDNAME=$NAME -X $LDVERSION=$VER" \
+      -tags=no_drivers \
+      -trimpath \
+      . __docs man
+  else
+    run_bin __docs man
+  fi
+}
+
+# The date of the man page is SOURCE_DATE_EPOCH, in seconds since 1970. When
+# it is not set, the date is the time of the commit of the version tag, or of
+# HEAD for a version with no tag. So each build of a version writes the same
+# page.
+DATE_EPOCH=$SOURCE_DATE_EPOCH
+if [ -z "$DATE_EPOCH" ]; then
+  DATE_EPOCH=$(
+    git -C $SRC log -1 --format=%ct "v$VER" -- 2>/dev/null \
+      || git -C $SRC log -1 --format=%ct 2>/dev/null \
+      || :
+  )
+fi
 
 # check build
 if [[ "$CHECK" == "1" ]]; then
@@ -312,11 +349,16 @@ if [[ "$CHECK" == "1" ]]; then
   echo "REPORTED:    $BUILT_VER"
 fi
 
+# write the man page
+MAN=$DIR/$NAME.1
+SOURCE_DATE_EPOCH=$DATE_EPOCH man_page > $MAN
+echo "MAN PAGE:    $MAN ($(head -1 $MAN))"
+
 # pack
 cp $SRC/LICENSE $DIR
 case $EXT in
-  tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE ;;
-  zip) zip $OUT -j $BIN LICENSE ;;
+  tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE $(basename $MAN) ;;
+  zip) zip $OUT -j $BIN LICENSE $MAN ;;
 esac
 
 # report
