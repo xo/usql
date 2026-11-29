@@ -43,7 +43,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.51.0, dburl v0.59.0, ox v0.7.1,
+usql requires dbfwd v0.3.2, dbmeta v0.51.1, dburl v0.59.0, ox v0.7.1,
 tblfmt v0.24.0, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
 v0.11.1, all in `go.mod`.
 It builds with no `go.work`.
@@ -1035,6 +1035,9 @@ wrong. Each fix has a test.
 - `\conninfo` after `\c sqlite3 FILE`, or any other scheme of a file, shows
   the file as the database and in the URL. Before, the URL was `sqlite3:` and
   there was no database.
+- On DuckDB, `\dt`, `\d` and the other describe commands show only the
+  objects that the search path makes visible, as psql does. Before, they
+  showed the objects of every schema. The fix is in dbmeta v0.51.1, its D308.
 
 ## What to check by hand
 
