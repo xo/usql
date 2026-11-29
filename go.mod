@@ -34,7 +34,7 @@ require (
 	github.com/xo/ox v0.7.1
 	github.com/xo/rline v0.14.0
 	github.com/xo/sqlite3wasm v0.1.0
-	github.com/xo/tblfmt v0.24.0
+	github.com/xo/tblfmt v0.24.1
 	github.com/xo/terminfo v1.3.1
 	github.com/xo/transit v0.7.8
 	github.com/xo/transit/grammars/clickhouse v0.7.8
@@ -119,7 +119,6 @@ require (
 	github.com/mithrandie/ternary v1.1.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/nakagami/chacha20 v0.1.0 // indirect
-	github.com/nathan-fiscaletti/consolesize-go v0.0.0-20260406063853-3bac975de715 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.34 // indirect

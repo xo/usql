@@ -5196,9 +5196,9 @@ The `--help` example of the README was generated again on 2026-11-27 with
 
 Progress, 2026-11-29: the code of usql builds for `GOOS=js`, and the tests of
 `drivers`, `handler` and the root package pass under `-tags sqlite3wasm`.
-Two things are open. tblfmt imports consolesize-go, which stops the js build
-until tblfmt releases its fix. The program that starts usql in a browser
-waits on the shared repository below. "What is left" under "The driver" has
+On 2026-11-30, usql builds for `GOOS=js` with tblfmt v0.24.1, which no
+longer imports consolesize-go. One thing is open. The program that starts
+usql in a browser waits on the shared repository below. "What is left" under "The driver" has
 the details.
 
 Source: notes from the hail session on 2026-11-28. hail
@@ -5319,15 +5319,16 @@ What is left:
    usql then opens `sqlite3wasm:northwind.db` with no change. Each new
    `sql.DB` starts from the bytes that were loaded. What is left is the
    program that starts usql in the browser.
-3. usql does not build for `GOOS=js` yet. On 2026-11-29, with
+3. Done on 2026-11-30: usql builds for `GOOS=js`, with and without the tag
+   `sqlite3wasm`. On 2026-11-29, with
    `-tags no_drivers`, two packages failed: tblfmt v0.24.0 imports
    `github.com/nathan-fiscaletti/consolesize-go`, which has no files for js,
    and `run.go` calls `osfs.WithBoundOS` of go-billy, which js does not
    have. Every other package compiled. The code of usql itself builds for
    `GOOS=js` since the same day. `configfs_js.go` gives the configuration
    directory a file system in memory, and `configfs.go` keeps
-   `osfs.WithBoundOS` for every other system. tblfmt still stops the build.
-   tblfmt has a fix staged for its next release, likely v0.24.1.
+   `osfs.WithBoundOS` for every other system. tblfmt v0.24.1 removed
+   consolesize-go, and usql requires it since 2026-11-30.
 
 ### Open question for a maintainer
 

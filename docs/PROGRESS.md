@@ -25,12 +25,11 @@ low-resource mode:
   says whether the user is a superuser, for `%#` (W3), the number of the
   server version, for `SERVER_VERSION_NUM` (W3), and which columns are
   binary on SQLite and DuckDB ("Known gaps" in [RELEASE.md](RELEASE.md)).
-- dburl: an option that sets `application_name=usql` on PostgreSQL (W46),
-  and `Merge`, which merges a partial URL over the current one for `\c`
-  (W69). Both wait for the approval of dburl's maintainer.
-- tblfmt: a release without consolesize-go, so that usql builds for
-  `GOOS=js` (W84).
-- transit: 16 meta commands of usql that its grammar lacks (W35).
+- dburl: `Merge`, which merges a partial URL over the current one for `\c`
+  (W69). The maintainer put it on hold.
+- transit: 16 meta commands of usql that its grammar lacks (W35). 13 of
+  them parse correctly already. `\list`, `\k` and `\kube` keep their
+  modifiers in the name of the command.
 - rline: a prompt for each row, so that `%R` shows the state of each row
   (W26, rline's backlog item 33).
 

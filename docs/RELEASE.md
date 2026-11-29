@@ -52,7 +52,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.51.1, dburl v0.59.1, ox v0.7.1,
-tblfmt v0.24.0, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
 v0.11.1, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -521,9 +521,10 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   so a name such as `books.db` reads and writes no file. The README has no row
   for it, because dburl v0.59.0 defines its scheme only under the same tag.
   The tests of `drivers`, `handler` and the root package pass under the tag.
-  The code of usql builds for `GOOS=js`, where the configuration directory
-  is a file system in memory. The whole build for `GOOS=js` still fails,
-  because tblfmt v0.24.0 imports consolesize-go, which has no files for js.
+  usql builds for `GOOS=js`, where the configuration directory is a file
+  system in memory. tblfmt v0.24.1 no longer imports consolesize-go, which
+  has no files for js. On js, tblfmt reads the width of the terminal as 0,
+  as for a pipe, so the wrapped format uses the `columns` pset.
 - postgres:// opens through pgx. lib/pq is the libpq driver. A build with
   libpq and no pgx gives postgres:// and its aliases to libpq, as a build
   with moderncsqlite and no sqlite3 does for sqlite3. The README lists pgx and
