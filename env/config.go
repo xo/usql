@@ -442,7 +442,8 @@ func (l *loader) section(section string, node ast.Node) {
 }
 
 // connection sets a named connection, from a URL, from a list of a driver and
-// its parameters, or from a map of the parts of a URL.
+// its parameters, or from a map of the parts of a URL. A map can also hold
+// password_command, the command that gives the password of the connection.
 func (l *loader) connection(name string, node ast.Node) error {
 	switch n := unwrap(node).(type) {
 	case *ast.SequenceNode:
@@ -459,17 +460,39 @@ func (l *loader) connection(name string, node ast.Node) error {
 		if err := yaml.NodeToValue(n, &m); err != nil {
 			return err
 		}
+		// the password command is not a part of the URL
+		command, err := passwordCommand(n)
+		if err != nil {
+			return err
+		}
+		delete(m, "password_command")
 		urlstr, err := dburl.BuildURL(m)
 		if err != nil {
 			return err
 		}
-		return l.v.SetConn(name, urlstr)
+		if err := l.v.SetConn(name, urlstr); err != nil {
+			return err
+		}
+		l.v.SetConnPasswordCommand(name, command)
+		return nil
 	}
 	value, err := scalar(node)
 	if err != nil {
 		return err
 	}
 	return l.v.SetConn(name, value)
+}
+
+// passwordCommand returns the value of password_command in the map of a
+// named connection, as it is written. It is empty when the map has none.
+func passwordCommand(node ast.Node) (string, error) {
+	pairs, _ := mapping(node)
+	for _, pair := range pairs {
+		if keyText(pair.Key) == "password_command" {
+			return scalar(pair.Value)
+		}
+	}
+	return "", nil
 }
 
 // alias sets an alias, which cannot take the name of a meta command.

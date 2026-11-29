@@ -42,6 +42,8 @@ on_error_stop         off\r
 \n
 pager                 "less"\r
 \n
+password_command      ""\r
+\n
 prompt1               "%S%N%m%/%R%# "\r
 \n
 prompt2               "%S%N%m%/%R%# "\r

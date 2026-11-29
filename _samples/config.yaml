@@ -7,6 +7,9 @@
 usql:
   on_error_stop: off
   syntax_hl_style: onedark
+  # the command that writes the password of a connection whose URL has none,
+  # unless the connection names its own password_command
+  #password_command: pass show databases/default
 
 # the display formatting settings (\pset)
 print:
@@ -40,6 +43,14 @@ connections:
     hostname: localhost
     port: 1521
     database: free
+  # the first line that the command writes is the password
+  ora-prod:
+    protocol: oracle
+    username: system
+    hostname: ora-prod.example.com
+    port: 1521
+    database: free
+    password_command: op read op://Databases/ora-prod/password
   mss: sqlserver://sa:Adm1nP@ssw0rd@localhost
   mym: mysql://root:P4ssw0rd@localhost
   #ora: oracle://system:P4ssw0rd@localhost/free

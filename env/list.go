@@ -297,6 +297,10 @@ var settingNames = []Entry{
 		`name of external pager program`,
 	},
 	{
+		`password_command`,
+		`command whose first line of output is the password of a connection that has none`,
+	},
+	{
 		`prompt1`,
 		`specifies the standard ` + text.CommandName + ` prompt`,
 	},

@@ -93,6 +93,8 @@ type Handler struct {
 	charts billy.Filesystem
 	// nopw indicates not asking for password.
 	nopw bool
+	// pwTimeout is how long a password command can run.
+	pwTimeout time.Duration
 	// timing of every command executed.
 	timing bool
 	// singleLineMode is single line mode.
@@ -160,13 +162,14 @@ type Handler struct {
 // shows a prompt, completes, and reads whole entries.
 func New(l *rline.Prompt, r feed.LineReader, user *user.User, wd string, charts billy.Filesystem, nopw bool) (*Handler, error) {
 	h := &Handler{
-		l:       l,
-		stdin:   r == feed.LineReader(l),
-		iactive: l.Interactive() && r == feed.LineReader(l),
-		user:    user,
-		wd:      wd,
-		charts:  charts,
-		nopw:    nopw,
+		l:         l,
+		stdin:     r == feed.LineReader(l),
+		iactive:   l.Interactive() && r == feed.LineReader(l),
+		user:      user,
+		wd:        wd,
+		charts:    charts,
+		nopw:      nopw,
+		pwTimeout: passwordSeconds * time.Second,
 	}
 	var prompt func() string
 	if h.iactive {
@@ -1282,6 +1285,8 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 	if h.tx != nil {
 		return text.ErrPreviousTransactionExists
 	}
+	// name is the name of a named connection, or the URL
+	name := params[0]
 	if len(params) == 1 {
 		if v, ok := env.Vars().GetConn(params[0]); ok {
 			params = v
@@ -1294,6 +1299,9 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 	var fwdURL *dburl.URL
 	var fwd *dbfwd.Forward
 	if len(params) < 2 {
+		// a URL with no password takes the password that the password
+		// command gives
+		h.CommandPassword(ctx, name, u)
 		// a URL such as k+cnpg://pg.prod/app opens through a forward. The
 		// current connection stays when the forward cannot start.
 		if dbfwd.Handles(u) {
@@ -1393,29 +1401,148 @@ func (h *Handler) forceParams(u *dburl.URL) {
 // Password collects a password from input, and returns a modified DSN
 // including the collected password.
 func (h *Handler) Password(dsn string) (string, error) {
-	dsn, err := passwordDSN(dsn)
+	u, err := passwordURL(dsn)
 	if err != nil {
 		return "", err
 	}
-	u, err := dburl.Parse(dsn)
+	return h.askPassword(u)
+}
+
+// ForcePassword returns dsn with a password, as -W asks for one. A URL with no
+// password takes the password that the password command gives. When the
+// command gives none, or the URL has a password, it asks for the password.
+func (h *Handler) ForcePassword(ctx context.Context, dsn string) (string, error) {
+	u, err := passwordURL(dsn)
 	if err != nil {
 		return "", err
 	}
-	if dbfwd.Handles(u) {
-		return "", text.ErrPasswordForward
+	if !hasPassword(u) {
+		if h.CommandPassword(ctx, dsn, u); hasPassword(u) {
+			return u.String(), nil
+		}
 	}
-	user := h.user.Username
-	if u.User != nil {
-		user = u.User.Username()
-	}
+	return h.askPassword(u)
+}
+
+// askPassword asks for a password, and returns u with it as the text of a
+// URL. The user is the user of u, or else the user of the system.
+func (h *Handler) askPassword(u *dburl.URL) (string, error) {
 	// the output so far goes out before the question
 	h.endPage()
 	pass, err := h.readPassword(text.EnterPassword)
 	if err != nil {
 		return "", err
 	}
-	u.User = url.UserPassword(user, pass)
+	u.User = url.UserPassword(h.urlUser(u), pass)
 	return u.String(), nil
+}
+
+// urlUser returns the user of u, or else the user of the system, which a
+// password goes with.
+func (h *Handler) urlUser(u *dburl.URL) string {
+	switch {
+	case u.User != nil:
+		return u.User.Username()
+	case h.user != nil:
+		return h.user.Username
+	}
+	return ""
+}
+
+// passwordSeconds is the number of seconds that a password command can run
+// before usql stops it. The README states it, and TestDocNumbers checks it.
+const passwordSeconds = 10
+
+// CommandPassword adds to u the password that the password command of the
+// connection gives, when u has no password. name is the name of the named
+// connection that u comes from, or the text of the URL. The command of a
+// named connection wins over the setting password_command.
+//
+// No command runs for a URL that cannot hold a password, such as the path of
+// a SQLite file, or for a URL that dbfwd opens, which reads its password
+// where the database runs. An error of the command goes to standard error,
+// and u stays as it is. The password is never printed.
+func (h *Handler) CommandPassword(ctx context.Context, name string, u *dburl.URL) {
+	command := env.Vars().PasswordCommand(name)
+	switch conn, ok := env.Vars().GetConn(name); {
+	case command == "", hasPassword(u), u.Opaque != "", dbfwd.Handles(u):
+		return
+	case ok && len(conn) != 1:
+		// a driver and its parameters hold no URL to add a password to
+		return
+	}
+	user := h.urlUser(u)
+	// the output so far goes out before the command, which can ask
+	// questions on the terminal
+	h.endPage()
+	pass, err := env.ReadPassword(ctx, command, passwordInput(u, user), h.l.Stderr(), h.pwTimeout)
+	switch {
+	case err != nil:
+		fmt.Fprintln(h.l.Stderr(), "error:", err)
+		return
+	case pass == "":
+		return
+	}
+	// dburl builds the DSN of the driver again, with the password. The
+	// error of the parse can hold the URL, and so the password, and is not
+	// shown.
+	prev := u.User
+	u.User = url.UserPassword(user, pass)
+	z, err := dburl.Parse(u.String())
+	if err != nil {
+		u.User = prev
+		fmt.Fprintln(h.l.Stderr(), "error:", fmt.Sprintf(text.PasswordCommandUnusable, command))
+		return
+	}
+	*u = *z
+}
+
+// hasPassword reports whether u has a password.
+func hasPassword(u *dburl.URL) bool {
+	if u.User == nil {
+		return false
+	}
+	_, ok := u.User.Password()
+	return ok
+}
+
+// passwordInput returns the standard input of a password command for u. It
+// has one line of KEY=VALUE for each of protocol, host, port, database and
+// username, as git gives its credential helpers. The values are those that
+// dburl normalizes from u, so the protocol is the full name of the scheme.
+// The username is user. A key whose value is empty, or that holds a line
+// break, is left out.
+func passwordInput(u *dburl.URL, user string) []byte {
+	values := strings.Split(u.Normalize("\x00", "", 0), "\x00")
+	if len(values) != 5 {
+		return nil
+	}
+	values[4] = user
+	var b bytes.Buffer
+	for i, key := range []string{"protocol", "host", "port", "database", "username"} {
+		if values[i] == "" || strings.ContainsAny(values[i], "\r\n") {
+			continue
+		}
+		b.WriteString(key + "=" + values[i] + "\n")
+	}
+	return b.Bytes()
+}
+
+// passwordURL returns the URL that a password is asked for: dsn, or the URL
+// of the named connection dsn.
+func passwordURL(dsn string) (*dburl.URL, error) {
+	dsn, err := passwordDSN(dsn)
+	if err != nil {
+		return nil, err
+	}
+	u, err := dburl.Parse(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if dbfwd.Handles(u) {
+		return nil, text.ErrPasswordForward
+	}
+	return u, nil
 }
 
 // readPassword asks for a password with the prompt. The end of the input

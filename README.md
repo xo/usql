@@ -1108,6 +1108,55 @@ Type "help" for help.
 or:system@localhost/free=>
 ```
 
+##### Password Commands
+
+A password command is a command that writes the password of a connection, such
+as a command of a password manager. `usql` runs it when it opens a connection
+whose URL has no password. Put `password_command` in the map of a named
+connection, or set `usql.password_command` for every connection:
+
+```yaml
+usql:
+  password_command: pass show databases/default
+connections:
+  ora-prod:
+    protocol: oracle
+    username: system
+    hostname: ora-prod.example.com
+    port: 1521
+    database: free
+    password_command: op read op://Databases/ora-prod/password
+```
+
+The command of a named connection wins over `usql.password_command`. `usql`
+runs the command through the shell, as it runs `\!`. The command reads the
+parts of the URL on its standard input, with one `KEY=VALUE` line for each
+part, as git gives them to its credential helpers:
+
+```text
+protocol=oracle
+host=ora-prod.example.com
+port=1521
+database=free
+username=system
+```
+
+`protocol` is the full name of the driver. A key with no value is left out.
+When the URL has no user name, `username` is the user of the system.
+
+The first line of the standard output of the command is the password. The
+standard error of the command goes to the standard error of `usql`. When the
+command exits with a status other than 0, or writes nothing, `usql` connects
+with no password, and `-W` asks for one. When the command runs for more than 10
+seconds, `usql` stops it, writes an error that names the command, and connects
+with no password. `usql` does not show the password, and does not put it in a
+variable.
+
+`\connect`, `\copy` and `-W` run the command. `usql` runs no command for a URL
+that has a password, for a database file such as a SQLite file, for a named
+connection of a driver and its parameters, or for a connection that
+[`dbfwd`][dbfwd] forwards.
+
 ##### `env:`
 
 The settings of `env` are added to the environment of each command that `usql`

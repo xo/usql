@@ -30,6 +30,9 @@ type Variables struct {
 	prnt map[string]string
 	// conn holds connection variables.
 	conn map[string][]string
+	// passcmd holds the password commands of the named connections of the
+	// configuration file.
+	passcmd map[string]string
 	// charts holds the settings of \chart.
 	charts map[string]string
 	// env holds the variables that the programs of usql get in their
@@ -48,6 +51,7 @@ func NewVars() *Variables {
 		uset:     make(map[string]string),
 		prnt:     make(map[string]string),
 		conn:     make(map[string][]string),
+		passcmd:  make(map[string]string),
 		charts:   map[string]string{"path": "charts"},
 		env:      make(map[string]string),
 		envUnset: make(map[string]bool),
@@ -122,6 +126,7 @@ func NewDefaultVars() *Variables {
 			"sslmode":               sslmode,
 			"term_graphics":         "none",
 			"encoding":              feed.UTF8,
+			"password_command":      "",
 		},
 		prnt: map[string]string{
 			"border":                   "1",
@@ -153,6 +158,7 @@ func NewDefaultVars() *Variables {
 			"xheader_width":            "full",
 		},
 		conn:     make(map[string][]string),
+		passcmd:  make(map[string]string),
 		charts:   map[string]string{"path": "charts"},
 		env:      make(map[string]string),
 		envUnset: make(map[string]bool),
@@ -425,7 +431,7 @@ func (v *Variables) SettingText(name string) string {
 func (v *Variables) settingText(name string) string {
 	val := v.uset[name]
 	switch name {
-	case "editor", "pager", "prompt1", "prompt2", "prompt3":
+	case "editor", "pager", "password_command", "prompt1", "prompt2", "prompt3":
 		return strconv.QuoteToASCII(val)
 	}
 	return val
@@ -659,12 +665,35 @@ func (v *Variables) SetConn(name string, vals ...string) error {
 		return err
 	}
 	// Empty values remove an existing profile; non-empty values replace it with an isolated copy.
+	// The password command belongs to the connection that it replaces.
+	delete(v.passcmd, name)
 	if _, ok := v.conn[name]; len(vals) == 0 || vals[0] == "" && ok {
 		delete(v.conn, name)
 	} else {
 		v.conn[name] = slices.Clone(vals)
 	}
 	return nil
+}
+
+// SetConnPasswordCommand sets the password command of the named connection
+// name. Only the configuration file sets it, after it sets the connection.
+// Setting the connection again removes it.
+func (v *Variables) SetConnPasswordCommand(name, command string) {
+	if _, ok := v.conn[name]; !ok || command == "" {
+		delete(v.passcmd, name)
+		return
+	}
+	v.passcmd[name] = command
+}
+
+// PasswordCommand returns the password command of a connection: the password
+// command of the named connection name, or else the setting
+// password_command. name is empty for a connection that has no name.
+func (v *Variables) PasswordCommand(name string) string {
+	if command, ok := v.passcmd[name]; ok {
+		return command
+	}
+	return v.uset["password_command"]
 }
 
 // GetConn returns a connection variable.

@@ -67,6 +67,9 @@ type Handler interface {
 	Bind([]interface{})
 	// Open opens a database connection.
 	Open(context.Context, ...string) error
+	// CommandPassword adds the password that the password command of a
+	// connection gives to its URL, when the URL has no password.
+	CommandPassword(context.Context, string, *dburl.URL)
 	// Close closes the current database connection.
 	Close() error
 	// ChangePassword changes the password for a user.

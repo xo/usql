@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -359,6 +360,42 @@ func Exec(s string) (string, error) {
 	buf = bytes.TrimSuffix(buf, lineend)
 	buf = bytes.TrimSuffix(buf, []byte{'\r'})
 	return string(buf), nil
+}
+
+// ReadPassword runs command, a password command, through the shell, and
+// returns the first line that the command writes to its standard output,
+// which is the password. The command reads input on its standard input, and
+// its standard error goes to stderr. A command that exits with a status other
+// than 0, or that writes nothing, gives no password, and that is not an
+// error. A command that runs for longer than timeout is stopped, and that is
+// an error that names the command.
+func ReadPassword(ctx context.Context, command string, input []byte, stderr io.Writer, timeout time.Duration) (string, error) {
+	shell, param := Getshell()
+	if shell == "" {
+		return "", text.ErrNoShellAvailable
+	}
+	tctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(tctx, shell, param, command)
+	cmd.Stdin, cmd.Stderr, cmd.Env = bytes.NewReader(input), stderr, vars.Environ()
+	// a program that the command started, and that keeps the output of the
+	// command open, does not keep usql waiting after the command ends
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		switch {
+		case ctx.Err() != nil:
+			return "", ctx.Err()
+		case tctx.Err() != nil:
+			return "", fmt.Errorf(text.PasswordCommandTimeout, command, timeout)
+		case errors.As(err, &ee):
+			return "", nil
+		}
+		return "", fmt.Errorf(text.PasswordCommandFailed, command, err)
+	}
+	line, _, _ := bytes.Cut(out, lineend)
+	return string(bytes.TrimSuffix(line, []byte{'\r'})), nil
 }
 
 // Unquote unquotes a string.

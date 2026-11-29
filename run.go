@@ -143,10 +143,10 @@ func Run(ctx context.Context, args *Args) error {
 		}
 		h.SetOutput(f)
 	}
-	// force password
+	// -W asks for the password, unless the password command gives one
 	dsn := args.DSN
 	if args.ForcePassword {
-		if dsn, err = h.Password(dsn); err != nil {
+		if dsn, err = h.ForcePassword(ctx, dsn); err != nil {
 			return err
 		}
 	}

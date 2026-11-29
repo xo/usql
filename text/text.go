@@ -69,6 +69,9 @@ var (
 	NewPassword               = `Enter new password: `
 	ConfirmPassword           = `Confirm password: `
 	PasswordChangeFailed      = `\password for %q failed: %v`
+	PasswordCommandTimeout    = `the password command %q did not end in %v, so it was stopped`
+	PasswordCommandFailed     = `the password command %q did not run: %w`
+	PasswordCommandUnusable   = `the password command %q gave a password that the URL cannot hold`
 	CouldNotSetVariable       = `could not set variable %q`
 	FileDoesNotExist          = `%s does not exist: to create it, name its driver, as in %s:%s`
 	ChartParseFailed          = `\chart: invalid argument for %q: %v`

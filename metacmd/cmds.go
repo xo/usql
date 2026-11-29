@@ -809,6 +809,10 @@ func Copy(p *Params) error {
 		return err
 	}
 	ctx := context.Background()
+	// a URL with no password takes the password that the password command
+	// gives
+	p.Handler.CommandPassword(ctx, srcstr, src)
+	p.Handler.CommandPassword(ctx, deststr, dest)
 	stdout := p.Handler.Stdout
 	stderr := p.Handler.IO().Stderr
 	srcDb, err := drivers.Open(ctx, src, stdout, stderr)

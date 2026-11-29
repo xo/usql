@@ -138,6 +138,13 @@ func TestDocNumbers(t *testing.T) {
 				" handler.maxAliasDepth is %d", n, depth)
 		}
 	})
+	t.Run("time of a password command", func(t *testing.T) {
+		n := docNumber(t, "README.md", `When the command runs for more than (\d+) seconds,`)
+		if seconds := intConst(t, filepath.Join("handler", "handler.go"), "passwordSeconds"); n != seconds {
+			t.Errorf("README.md says a password command runs for at most %d seconds."+
+				" handler.passwordSeconds is %d", n, seconds)
+		}
+	})
 	t.Run("dialects with types", func(t *testing.T) {
 		name := filepath.Join("docs", "RELEASE.md")
 		n := docNumber(t, name, `dbmeta records the types of (\d+) dialects\.`)
