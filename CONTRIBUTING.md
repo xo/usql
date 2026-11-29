@@ -85,7 +85,7 @@ usql's. It is written for anyone working on the tree, including coding agents,
 because the judgement it describes is easy to get wrong in the direction of
 keeping something that has to go.
 
-usql links more than fifty drivers into one process. A driver is therefore
+usql links more than 50 drivers into one process. A driver is therefore
 not judged on whether it works on its own. It is judged on whether it can share
 a process with all the others and with a command line tool whose standard
 output is the data.
@@ -363,7 +363,7 @@ limit and the rules for a server that another session started.
 ## Tests against a database
 
 The tests in `drivers/dbrun_test.go` and `drivers/dump_test.go` run against a
-database that dbrun started. They read two variables:
+database that dbrun started. They read 2 variables:
 
 - `USQL_TEST_URL` is the URL of the database. It is the field `url` that
   `dbrun dsn --json` prints. When it is not set, the tests skip.
@@ -375,7 +375,7 @@ connection string of the Go driver, which for MySQL and for an embedded
 database is not a URL. usql takes only URLs, so its tests read a URL of their
 own.
 
-There are four tests:
+There are 5 tests that connect to the database of `USQL_TEST_URL`:
 
 - `TestConnect` connects and reads the version of the server. It needs no
   fixture, so it runs on every database.
@@ -386,6 +386,9 @@ There are four tests:
 - `TestCopy` copies `books` with `\copy` into a new SQLite database, and from
   there into a new table of the database under test. Each copy must arrive
   whole.
+- `TestCopyFromStdin` runs a script that loads rows with `COPY ... FROM
+  STDIN`, as pg_dump writes it, once with the driver of the URL and once with
+  lib/pq. It runs only on PostgreSQL.
 - `TestDump` loads the fixture of the dialect in `drivers/testdata/dump` into
   a new database, dumps it with `--dump`, and loads the dump into another new
   database. The two dumps must be the same text. It also loads a dump of
@@ -488,7 +491,7 @@ database answers goes to dbmeta.
 
 # Agent skills
 
-The repository carries two agent skills. A skill is a set of instructions that
+The repository carries 2 agent skills. A skill is a set of instructions that
 a coding agent loads for a task. `simple-english` sets how prose is written,
 and `go-pedantry` sets how Go is written. The standing rules in
 [AGENTS.md](AGENTS.md) say when to load each.

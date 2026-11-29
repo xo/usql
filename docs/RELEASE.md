@@ -521,10 +521,11 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 - A column is aligned by its database type, as psql aligns it (dbmeta
   v0.18.0, its D245). Numbers, money and numeric identifiers such as oid go
   to the right, and every other type goes to the left. A money column now
-  goes to the right in PostgreSQL. dbmeta records the types of 34 dialects.
+  goes to the right in PostgreSQL. dbmeta records the types of 35 dialects.
   For a type that dbmeta does not record, usql aligns the column by its
-  values, as before. Athena, Cosmos, Databricks, MaxCompute, Redshift,
-  Snowflake, Spanner, Tablestore, Impala and InfluxQL record no types yet.
+  values, as before. ArangoDB, Athena, Cosmos, Databricks, InfluxQL,
+  MaxCompute, Neo4j, Redshift, Snowflake, Spanner, SurrealDB and Tablestore
+  record no types yet.
 - Cassandra moves to `github.com/xo/cassandra`, and its scheme is
   `cassandra`, with `cql` as an alias (W45).
 - Couchbase and Databend move to `github.com/xo/dbimp`.
@@ -673,7 +674,7 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - A dump goes to a temporary file first, and its destination gets it only
   when it is complete, so standard output and a command after `|` get a whole
   script or nothing. When the database fails to read the rows, the dump waits
-  and starts again in a new transaction, at most three times, and says so on
+  and starts again in a new transaction, at most 3 times, and says so on
   standard error. A value that the dump cannot write stops it at once. Oracle refuses with ORA-01466 to read a table that was made a few
   seconds before the transaction started. Inside a transaction that `\begin`
   started, `\dump` writes as it reads, and does not start again.

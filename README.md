@@ -517,9 +517,9 @@ scheme documentation][dburl-schemes] for a list of all supported aliases.
 
 ##### Short Aliases
 
-All database drivers have a two character short form that is usually the first
-two letters of the database driver. For example, `pg` for `postgres`, `my` for
-`mysql`, `ms` for `sqlserver`, `or` for `oracle`, or `sq` for `sqlite3`.
+All database drivers have a short form of 2 characters, which is usually the
+first 2 letters of the database driver. For example, `pg` for `postgres`, `my`
+for `mysql`, `ms` for `sqlserver`, `or` for `oracle`, or `sq` for `sqlite3`.
 
 #### Passing Driver Options
 
@@ -1597,7 +1597,7 @@ Outside such a transaction, the dump goes to a temporary file that only its
 owner can read, and its destination gets the dump only when it is complete. So
 standard output or a command gets a whole script or nothing. When the database
 fails to read the rows, the dump waits and starts again in a new transaction,
-at most three times. A value that the dump cannot write stops it at once. Oracle refuses to read a table that was made a few seconds before the
+at most 3 times. A value that the dump cannot write stops it at once. Oracle refuses to read a table that was made a few seconds before the
 transaction started, and a new try a little later reads it. A file is written
 whole or not at all, and only its owner can read it. `--dump` runs
 no `init.sql`. Neither form reads its options from `config.yaml`, `-O` or a

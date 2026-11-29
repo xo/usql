@@ -33,7 +33,7 @@ yours. Report what you found and wait.
 
 ## Step 1. The pre-flight gate
 
-Answer five questions before you add the driver. Record the answers in the
+Answer 5 questions before you add the driver. Record the answers in the
 comment above its entry in `plainDrivers` in `gen.go`, or in its package
 comment, and in the commit message, so that a later reader can see what was
 checked and when.
@@ -147,7 +147,7 @@ A database that reads a file rather than connecting to a host needs a
 
     RegisterFileType("duckdb", isDuckdbHeader, `(?i)\.duckdb$`)
 
-The three arguments are the driver name, a header function, and an extension
+The 3 arguments are the driver name, a header function, and an extension
 pattern. Register the scheme with `Opaque: true`.
 
 The header and the extension are consulted in different situations, and this
@@ -227,7 +227,7 @@ usql. dbmeta holds it, keyed by the dialect: the comment and quoting forms
 the lexer allows, what happens to a trailing semicolon, the statements that
 open and close a batch, whether a password change needs the old password, and
 how the database folds the case of a name. D5 records this. A database with
-no dbmeta model gets only block comments. W28 holds the four drivers whose
+no dbmeta model gets only block comments. W28 holds the 4 drivers whose
 statement handling waits for dbmeta.
 
 A driver that cannot compile everywhere gives a constraint in the `Build`
@@ -267,7 +267,7 @@ Keep the `// DRIVER` comment on the driver import. The `See:` line must be the
 URL that dburl records for the scheme, and `TestDriverSeeMatchesDburl` checks
 it.
 
-`gen.go` reads two other lines of the package comment. A `Build:` line gives a
+`gen.go` reads 2 other lines of the package comment. A `Build:` line gives a
 constraint, as the `Build` field of `plainDrivers` does:
 
     // Build: !(linux && arm)
