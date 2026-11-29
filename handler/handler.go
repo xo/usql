@@ -515,7 +515,14 @@ func (h *Handler) Execute(ctx context.Context, w io.Writer, opt metacmd.Option, 
 	if lost := h.forwardLost(); err != nil && lost != nil {
 		return lost
 	}
-	if err = drivers.WrapErr(h.u.SchemeName, err); err != nil {
+	// an error of the meta command itself, such as an argument of \chart
+	// that is not valid, does not come from the driver, so it does not carry
+	// the name of the driver, as in psql
+	var ce *cmdError
+	if !errors.As(err, &ce) {
+		err = drivers.WrapErr(h.u.SchemeName, err)
+	}
+	if err != nil {
 		h.lastErr, h.lastErrQuery = err, sqlstr
 	}
 	return err
@@ -1377,7 +1384,7 @@ func (h *Handler) doExecDescribe(ctx context.Context, w io.Writer, _ metacmd.Opt
 	cols, err := drivers.Describe(ctx, h.u, db, conn, sqlstr)
 	switch {
 	case errors.Is(err, drivers.ErrDescribeNotSupported):
-		return fmt.Errorf(`\gdesc: %w`, err)
+		return &cmdError{fmt.Errorf(`\gdesc: %w`, err)}
 	case err != nil:
 		return err
 	case len(cols) == 0:
@@ -1419,11 +1426,7 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	// and no argument can make \chart work, and reporting the terminal first
 	// would name the wrong cause.
 	if !charts.Available() {
-		return text.ErrChartsNotSupported
-	}
-	enc := env.TermGraphics().Encoder()
-	if enc == nil {
-		return text.ErrGraphicsNotSupported
+		return &cmdError{text.ErrChartsNotSupported}
 	}
 	if _, ok := opt.Params["help"]; ok {
 		fmt.Fprintln(stdout, text.ChartUsage)
@@ -1431,7 +1434,13 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	}
 	cfg, err := charts.ParseArgs(opt.Params)
 	if err != nil {
-		return err
+		return &cmdError{err}
+	}
+	// a chart written to a file is not drawn in the terminal, so only a
+	// chart for the terminal needs its graphics
+	enc := env.TermGraphics().Encoder()
+	if cfg.File == "" && enc == nil {
+		return &cmdError{text.ErrGraphicsNotSupported}
 	}
 	start := time.Now()
 	// query
@@ -1457,33 +1466,41 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 			transposed[i] = append(transposed[i], row[i])
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	// display
 	c, err := charts.MakeChart(cfg, cols, transposed)
 	if err != nil {
-		return err
+		return &cmdError{err}
 	}
 	spec, err := c.ToVegaLite(cfg.W, cfg.H)
 	if err != nil {
-		return err
+		return chartError(err)
 	}
 	if cfg.File != "" {
 		res, err := charts.SVG(ctx, spec)
 		if err != nil {
-			return err
+			return chartError(err)
 		}
-		fmt.Println("writing to", cfg.File)
-		return os.WriteFile(cfg.File, res, 0o644)
-	}
-	img, err := charts.Image(ctx, spec)
-	if err != nil {
-		return err
-	}
-	// the chart is drawn over the background
-	bg := image.NewRGBA(img.Bounds())
-	draw.Draw(bg, bg.Bounds(), image.NewUniform(cfg.Background), image.Point{}, draw.Src)
-	draw.Draw(bg, bg.Bounds(), img, img.Bounds().Min, draw.Over)
-	if err := enc.Encode(stdout, bg); err != nil {
-		return err
+		if err := os.WriteFile(cfg.File, res, 0o644); err != nil {
+			return chartError(err)
+		}
+		// the message comes after the file is written, so that it never
+		// stands before an error
+		h.Print(text.ChartWritten, cfg.File)
+	} else {
+		img, err := charts.Image(ctx, spec)
+		if err != nil {
+			return chartError(err)
+		}
+		// the chart is drawn over the background
+		bg := image.NewRGBA(img.Bounds())
+		draw.Draw(bg, bg.Bounds(), image.NewUniform(cfg.Background), image.Point{}, draw.Src)
+		draw.Draw(bg, bg.Bounds(), img, img.Bounds().Min, draw.Over)
+		if err := enc.Encode(stdout, bg); err != nil {
+			return chartError(err)
+		}
 	}
 	if h.timing {
 		d := time.Since(start)
@@ -1498,6 +1515,12 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 		fmt.Fprintln(h.l, fmt.Sprintf(s, v...))
 	}
 	return nil
+}
+
+// chartError returns err as an error of \chart itself, with the name of the
+// command before it.
+func chartError(err error) error {
+	return &cmdError{fmt.Errorf(`\chart: %w`, err)}
 }
 
 // doExecSingle executes a single query against the database based on its query type.
@@ -1566,20 +1589,20 @@ func (h *Handler) doExecSet(ctx context.Context, w io.Writer, opt metacmd.Option
 	}
 	switch {
 	case i == 0:
-		return text.ErrNoRowsGset
+		return &cmdError{text.ErrNoRowsGset}
 	case i > 1:
-		return text.ErrTooManyRows
+		return &cmdError{text.ErrTooManyRows}
 	}
 	// set vars
 	for i, c := range cols {
 		n := opt.Params["prefix"] + c
 		if err = env.ValidIdentifier(n); err != nil {
-			return fmt.Errorf(text.CouldNotSetVariable, n)
+			return &cmdError{fmt.Errorf(text.CouldNotSetVariable, n)}
 		}
 		// a setting of usql, such as pager, is not a variable, and \gset
 		// fails on it as psql fails on a variable it cannot set
 		if err = env.Vars().Set(n, row[i]); err != nil {
-			return err
+			return &cmdError{err}
 		}
 	}
 	return nil
@@ -2187,6 +2210,23 @@ func (h *Handler) SetOutput(o io.WriteCloser) {
 
 // FS is the filesystem interface.
 type FS interface{}
+
+// cmdError is an error of a meta command itself, not of the database, such as
+// an argument of \chart that is not valid. Execute does not put the name of
+// the driver before it.
+type cmdError struct {
+	err error
+}
+
+// Error satisfies the [error] interface.
+func (e *cmdError) Error() string {
+	return e.err.Error()
+}
+
+// Unwrap returns the original error.
+func (e *cmdError) Unwrap() error {
+	return e.err
+}
 
 // Error wraps handler errors.
 type Error struct {

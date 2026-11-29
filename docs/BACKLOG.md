@@ -649,7 +649,12 @@ the same effect as `-rdynamic`. Removing it took a build with every driver from
 260.2 MB to 215.7 MB. duckdb still carries the same cost through `-rdynamic`.
 
 
-## W12. `\chart file=NAME` should not need terminal graphics
+## W12. `\chart file=NAME` should not need terminal graphics: Done
+
+Status: done on 2026-11-29. `doExecChart` checks for graphics only when no
+file is given, and prints `Wrote chart to file "NAME".` after it wrote the
+file. `TestChartFile` and `TestChartErrors` in `handler/chart_test.go` check
+it.
 
 `doExecChart` in `handler/handler.go` returns `text.ErrGraphicsNotSupported`
 before it reads its arguments. When `file` is set the chart is written to a file

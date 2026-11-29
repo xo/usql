@@ -971,6 +971,14 @@ wrong. Each fix has a test.
 - `\chart bg=` sets the background of the chart. Before, it did nothing.
 - A NULL in a column of numbers is a gap in its series. Before, the whole
   column was left out of the chart.
+- `\chart file=NAME` writes the chart to a file as SVG without terminal
+  graphics, so it works with `TERM_GRAPHICS=none` and in a pipe. Before, it
+  reported that the terminal did not support graphics (W12). usql prints
+  `Wrote chart to file "NAME".` only after it wrote the file. Before, it
+  printed `writing to NAME` and then the error.
+- An error of a meta command itself, such as `\chart` or `\gset`, has no
+  driver name before it, as in psql: `error: \chart: graphics not supported
+  in terminal`. An error of the database keeps the name of the driver.
 - A `file:` URL of a missing file with a database extension, as in
   `file:/abs/dir/new.sqlite3`, opens the driver of the extension. Before, it
   opened the directory above the file as the socket of PostgreSQL. The fix is

@@ -72,6 +72,7 @@ var (
 	CouldNotSetVariable       = `could not set variable %q`
 	FileDoesNotExist          = `%s does not exist: to create it, name its driver, as in %s:%s`
 	ChartParseFailed          = `\chart: invalid argument for %q: %v`
+	ChartWritten              = `Wrote chart to file "%s".`
 	CommandIgnoredUseEndIf    = `\%s command ignored; use \endif or Ctrl-C to exit current \if block`
 	QueryIgnoredUseEndIf      = `query ignored; use \endif or Ctrl-C to exit current \if block`
 	UnrecognizedValueForCond  = `unrecognized value %q for "\%s expression": Boolean expected`

@@ -1802,7 +1802,8 @@ directly in the terminal:
   <img src="https://raw.githubusercontent.com/xo/usql-logo/main/chart-example.png" height="120">
 </div>
 
-At a terminal with graphics, `\chart help` lists the charts and their options.
+`\chart help` lists the charts and their options. `\chart file=NAME` writes
+the chart to a file as SVG, and does not need a terminal with graphics.
 See [`_samples/chart.sql`](_samples/chart.sql) for a sample that makes a
 PostgreSQL table and draws it.
 
