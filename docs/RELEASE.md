@@ -51,7 +51,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.51.1, dburl v0.59.0, ox v0.7.1,
+usql requires dbfwd v0.3.2, dbmeta v0.51.1, dburl v0.59.1, ox v0.7.1,
 tblfmt v0.24.0, transit v0.7.8, rline v0.14.0, rasterm v0.3.1 and zuzu
 v0.11.1, all in `go.mod`.
 It builds with no `go.work`.
@@ -722,6 +722,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
 
 ### Other
 
+- On PostgreSQL, CockroachDB, CrateDB and Redshift, usql names itself as the
+  application, as psql does: the server shows `usql` in
+  `pg_stat_activity` and `\dconfig` (W46). An `application_name` in the URL
+  wins. dburl v0.59.1 adds it.
 - `--dump`, or `-D`, writes the connected database as a usql script, to
   standard output or to the file of `-o`, and `usql -f` loads it. It works
   for each database that dbmeta can dump, and dbmeta builds every statement
@@ -1180,7 +1184,9 @@ more than a few at a time.
 ### Connecting and the banner
 
 For every driver in the build, check that it connects, and that the banner
-names the database and its release. Check that `usql URL -c 'select 1' >
+names the database and its release. On PostgreSQL, check that
+`select application_name from pg_stat_activity where pid = pg_backend_pid()`
+prints `usql`. Check that `usql URL -c 'select 1' >
 out.txt` and `usql URL -D > dump.sql`, run at a terminal, write no banner
 into the file. For the new drivers, check one query and
 one error, and a wrong password:

@@ -103,3 +103,35 @@ func TestURLDriverParamsString(t *testing.T) {
 		}
 	}
 }
+
+// TestURLApplicationName checks that a URL of PostgreSQL names usql as the
+// application, as psql names psql, and that a name in the URL wins.
+func TestURLApplicationName(t *testing.T) {
+	tests := []struct {
+		urlstr, want string
+	}{
+		{"postgres://user@localhost/db", "application_name=usql"},
+		{"pgx://user@localhost/db", "application_name=usql"},
+		{"postgres://user@localhost/db?application_name=mine", "application_name=mine"},
+	}
+	for _, test := range tests {
+		u, err := URL(test.urlstr)
+		if err != nil {
+			t.Fatalf("URL(%q): %v", test.urlstr, err)
+		}
+		if !strings.Contains(u.DSN, test.want) {
+			t.Errorf("URL(%q).DSN = %q, want it to hold %q", test.urlstr, u.DSN, test.want)
+		}
+		if strings.Contains(u.DSN, "application_name=usql") && strings.Contains(test.want, "mine") {
+			t.Errorf("URL(%q).DSN = %q, holds usql as well", test.urlstr, u.DSN)
+		}
+	}
+	// a database that takes no application name gets none
+	u, err := URL("mysql://user@localhost/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(u.DSN, "application_name") {
+		t.Errorf("mysql DSN = %q, want no application_name", u.DSN)
+	}
+}

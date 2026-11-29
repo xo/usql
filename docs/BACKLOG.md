@@ -3102,8 +3102,13 @@ as psql does. Left: psql sets `application_name` to `psql`, which
 
 Decided on 2026-11-29: usql sets `application_name=usql` on PostgreSQL. A
 dburl option sets it, and applies only when the URL names no
-`application_name`. usql asked dburl for the option, and the maintainer of
-dburl must approve its API first. The prefix of an error stays `error:`.
+`application_name`. The prefix of an error stays `error:`.
+
+Done on 2026-11-29 with dburl v0.59.1. `drivers.ParseURL` parses every URL
+of a connection with `dburl.WithApplicationName("usql")`, which adds
+`application_name=usql` to the DSN of postgres, pgx, pq, cockroachdb,
+cratedb and redshift when the URL names none. `TestURLApplicationName`
+checks it. dburl leaves out questdb, because its server was not checked.
 
 Moved here from W31 on 2026-11-29: the second pattern of `\dAc` and `\dAf`
 matches the name of the class or family, where psql matches the input type.

@@ -25,7 +25,14 @@ func URL(params ...string) (*dburl.URL, error) {
 	return driverURL(params[0], strings.Join(params[1:], " ")), nil
 }
 
-// parseURL parses urlstr as dburl.Parse does. A path on disk that names no
+// ParseURL parses urlstr with dburl. To a server that takes the name of the
+// application, such as PostgreSQL, the connection names usql, as psql names
+// psql. A name that the URL gives wins.
+func ParseURL(urlstr string) (*dburl.URL, error) {
+	return dburl.Parse(urlstr, dburl.WithApplicationName(text.CommandName))
+}
+
+// parseURL parses urlstr as ParseURL does. A path on disk that names no
 // driver must exist. For a path that does not exist, dburl picks the driver
 // of a file by its extension, and the driver then creates an empty database,
 // or it opens the directory above the path as the socket of postgres. A
@@ -33,15 +40,15 @@ func URL(params ...string) (*dburl.URL, error) {
 func parseURL(urlstr string) (*dburl.URL, error) {
 	v, err := url.Parse(urlstr)
 	if err != nil || v.Scheme != "" || !dburl.ResolveSchemeType {
-		return dburl.Parse(urlstr)
+		return ParseURL(urlstr)
 	}
 	// a path that exists, such as a file, a directory or a socket, opens as
 	// dburl finds it
 	if _, err := dburl.Stat(urlstr); err == nil {
-		return dburl.Parse(urlstr)
+		return ParseURL(urlstr)
 	}
 	if _, err := dburl.Stat(v.Path); err == nil {
-		return dburl.Parse(urlstr)
+		return ParseURL(urlstr)
 	}
 	// the name alone, so that dburl looks at its extension and not at the
 	// directories above it
@@ -49,7 +56,7 @@ func parseURL(urlstr string) (*dburl.URL, error) {
 	if err == nil && slices.Contains(dburl.FileTypes(), typ) {
 		return nil, fmt.Errorf(text.FileDoesNotExist, urlstr, dburl.ShortAlias(typ), urlstr)
 	}
-	return dburl.Parse(urlstr)
+	return ParseURL(urlstr)
 }
 
 // driverURL returns the URL that opens dsn with the driver of name, a scheme

@@ -1394,7 +1394,7 @@ func (h *Handler) connStrings() []string {
 func (h *Handler) forceParams(u *dburl.URL) {
 	drivers.ForceParams(u)
 	// copy back to u
-	z, _ := dburl.Parse(u.String())
+	z, _ := drivers.ParseURL(u.String())
 	*u = *z
 }
 
@@ -1488,7 +1488,7 @@ func (h *Handler) CommandPassword(ctx context.Context, name string, u *dburl.URL
 	// shown.
 	prev := u.User
 	u.User = url.UserPassword(user, pass)
-	z, err := dburl.Parse(u.String())
+	z, err := drivers.ParseURL(u.String())
 	if err != nil {
 		u.User = prev
 		fmt.Fprintln(h.l.Stderr(), "error:", fmt.Sprintf(text.PasswordCommandUnusable, command))
@@ -1535,7 +1535,7 @@ func passwordURL(dsn string) (*dburl.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	u, err := dburl.Parse(dsn)
+	u, err := drivers.ParseURL(dsn)
 	if err != nil {
 		return nil, err
 	}
