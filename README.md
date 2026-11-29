@@ -1814,6 +1814,45 @@ Every build has it, unless its build tags leave it out. The tag `no_charts`
 leaves it out, and so does `no_drivers` unless the tag `charts` is also given.
 A build without it reports that it has no chart renderer.
 
+##### Charts from a Vega-Lite File
+
+`\chart spec=NAME` draws a [Vega-Lite][vega-lite] spec that you write, with
+the rows of the query as its data. usql reads the file `NAME`, `NAME.json` or
+`NAME.vl.json`, in that order, in the directory of the setting `charts.path`.
+That directory is `charts` in the directory of the configuration file, unless
+the setting names another.
+
+usql sets the `data` of the spec to the rows, with one object for each row
+and the column names as the keys. A column of numbers gives numbers, and a
+NULL in it gives `null`. Every other column gives strings, and a NULL in it
+gives an empty string. `size` and `bg` apply only when the spec has no
+`width`, `height` or `background`. `title`, `subtitle` and `type` cannot be
+used with `spec`. `file` and the terminal graphics work as for any chart.
+
+For example, put this spec in `charts/bars.json`:
+
+```json
+{
+  "mark": "bar",
+  "encoding": {
+    "x": {"field": "fruit", "type": "nominal"},
+    "y": {"field": "sold", "type": "quantitative"}
+  }
+}
+```
+
+Then this query writes a bar chart to `out.svg`:
+
+```sql
+select 'Apples' as fruit, 28 as sold union all select 'Figs', 81
+\chart spec=bars file=out.svg
+```
+
+zuzu draws the marks `bar`, `line`, `area`, `point`, `circle`, `square`,
+`tick`, `rect`, `rule`, `text`, `arc` and `trail`, and the composite marks
+`boxplot`, `errorbar` and `errorband`. It leaves out a feature of the spec that
+it does not support, and usql does not report it.
+
 ##### Enabling/Disabling Terminal Graphics
 
 Terminal graphics can be forced enabled or disabled by setting the
@@ -2046,6 +2085,7 @@ requests. For [technical details, see CONTRIBUTING.md](CONTRIBUTING.md).
 [config]: #configuration "Configuration"
 [commands]: #backslash-commands "Backslash Commands"
 [zuzu]: https://github.com/xo/zuzu "zuzu"
+[vega-lite]: https://vega.github.io/vega-lite/ "Vega-Lite"
 [completion]: #context-completion "Context Completion"
 [connecting]: #connecting-to-databases "Connecting to Databases"
 [contributing]: #contributing "Contributing"

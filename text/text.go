@@ -73,6 +73,12 @@ var (
 	FileDoesNotExist          = `%s does not exist: to create it, name its driver, as in %s:%s`
 	ChartParseFailed          = `\chart: invalid argument for %q: %v`
 	ChartWritten              = `Wrote chart to file "%s".`
+	ChartSpecConflict         = `\chart: %q cannot be used with "spec"`
+	ChartSpecNotLocal         = `\chart: spec %q is not a file name in charts.path`
+	ChartSpecNotFound         = `\chart: no spec %q in charts.path: tried %s`
+	ChartSpecReadFailed       = `\chart: reading spec %s: %w`
+	ChartSpecInvalid          = `\chart: spec %s is not a Vega-Lite spec: %w`
+	ChartSpecFillFailed       = `\chart: filling spec %s: %w`
 	CommandIgnoredUseEndIf    = `\%s command ignored; use \endif or Ctrl-C to exit current \if block`
 	QueryIgnoredUseEndIf      = `query ignored; use \endif or Ctrl-C to exit current \if block`
 	UnrecognizedValueForCond  = `unrecognized value %q for "\%s expression": Boolean expected`
@@ -219,7 +225,14 @@ size     NxN         chart size (width x height)
 bg       [color]     chart background color
 type     [bar|line]  chart type
 prec     [num]       data decimal precision
-file     [path]      write chart to file (svg)`
+file     [path]      write chart to file (svg)
+spec     [name]      draw the Vega-Lite spec in charts.path
+
+spec reads the file NAME, NAME.json or NAME.vl.json in the directory of
+charts.path. usql sets the data of the spec to the rows of the query, one
+object for each row, with the column names as the keys. size and bg apply
+only when the spec has no width, height or background. title, subtitle and
+type cannot be used with spec.`
 
 	// CopyIntro and CopyPrompt are what psql writes when the rows of a COPY
 	// ... FROM STDIN are typed at a terminal.

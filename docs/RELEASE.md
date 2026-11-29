@@ -924,6 +924,12 @@ the XDG Base Directory specification on Linux and other Unix systems.
   bit arm on each push. Scheduled workflows keep the Homebrew formula and the
   AUR packages `usql` and `usql-bin` at the latest published release, and
   Announce Release only posts to Discord.
+- `\chart spec=NAME` draws a Vega-Lite spec from the directory of
+  `charts.path`, with the rows of the query as its data. usql reads `NAME`,
+  `NAME.json` or `NAME.vl.json`, and refuses a name that leaves the directory.
+  `size` and `bg` apply only when the spec has no `width`, `height` or
+  `background`, and `title`, `subtitle` and `type` are an error with `spec`.
+  Before, usql read `charts.path` but no command used it.
 - usql exports the facts of its help for the reference pages of usql.app.
   Package `cmdline` defines the options of the command line, which package
   main uses, and `cmdline.Options` lists them. `help.Sections` of package
@@ -1257,6 +1263,8 @@ Run each meta command in `\?` once, with its options. Check the commands
 that read their arguments in a new way most: `\set`, `\echo`, `\o`, `\g`,
 `\copy`, `\c`, `\cset`, `\prompt`, `\!` and `\setenv`. Run `\conninfo` and
 `\conninfo -password` on pgx, on libpq and on SQLite, and inside a transaction.
+Run `\chart spec=NAME` with a spec in the directory of `charts.path`, in a
+terminal with graphics and with `file=`.
 
 ### Column alignment
 

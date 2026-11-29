@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-git/go-billy/v5/util"
 	"github.com/xo/usql/env"
 	_ "github.com/xo/usql/metacmd/charts/zuzu"
 )
@@ -33,6 +34,64 @@ func TestChartFile(t *testing.T) {
 	}
 	if got, want := stdout.String(), `Wrote chart to file "`+file+`".`+"\n"; got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
+// TestChartSpec checks that \chart spec=NAME draws the Vega-Lite spec of the
+// name in the directory of charts.path, with the rows of the query as its
+// data, and that a spec that cannot be read is an error that names it and
+// writes no file.
+func TestChartSpec(t *testing.T) {
+	h, stdout, stderr := newChartHandler(t)
+	spec := `{
+  "mark": "bar",
+  "encoding": {
+    "x": {"field": "fruit", "type": "nominal"},
+    "y": {"field": "sold", "type": "quantitative"}
+  }
+}`
+	if err := util.WriteFile(h.charts, "bars.vl.json", []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := util.WriteFile(h.charts, "broken.json", []byte(`{"mark":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := filepath.ToSlash(filepath.Join(dir, "out.svg"))
+	query := `select 'Quinces' as fruit, 42 as sold union all select 'Medlars', 17`
+	if err := h.RunCommand(query + ` \chart spec=bars file=` + file); err != nil {
+		t.Fatalf("\\chart spec=bars: %v (stderr %q)", err, stderr.String())
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<svg", "Quinces", "Medlars"} {
+		if !bytes.Contains(b, []byte(want)) {
+			t.Errorf("%s holds no %q: %.80q", file, want, b)
+		}
+	}
+	if got, want := stdout.String(), `Wrote chart to file "`+file+`".`+"\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	missing := filepath.ToSlash(filepath.Join(dir, "missing.svg"))
+	tests := []struct {
+		args string
+		want string
+	}{
+		{`spec=nope`, `\chart: no spec "nope" in charts.path: tried nope, nope.json, nope.vl.json`},
+		{`spec=../bars`, `\chart: spec "../bars" is not a file name in charts.path`},
+		{`spec=broken`, `\chart: spec broken.json is not a Vega-Lite spec: `},
+		{`spec=bars type=line`, `\chart: "type" cannot be used with "spec"`},
+	}
+	for _, test := range tests {
+		err := h.RunCommand(query + ` \chart ` + test.args + ` file=` + missing)
+		if err == nil || !strings.HasPrefix(err.Error(), test.want) {
+			t.Errorf("\\chart %s = %v, want an error that starts with %q", test.args, err, test.want)
+		}
+	}
+	if _, err := os.Stat(missing); err == nil {
+		t.Errorf("%s exists, want no file", missing)
 	}
 }
 

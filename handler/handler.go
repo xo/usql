@@ -1475,6 +1475,15 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	if cfg.File == "" && enc == nil {
 		return &cmdError{text.ErrGraphicsNotSupported}
 	}
+	// a spec is read before the query, so that a spec that cannot be read
+	// does not run the query
+	var specFile string
+	var specSrc []byte
+	if cfg.Spec != "" {
+		if specFile, specSrc, err = charts.ReadSpec(h.charts, cfg.Spec); err != nil {
+			return &cmdError{err}
+		}
+	}
 	start := time.Now()
 	// query
 	rows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
@@ -1503,18 +1512,29 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 		return err
 	}
 	// display
-	c, err := charts.MakeChart(cfg, cols, transposed)
-	if err != nil {
-		return &cmdError{err}
-	}
-	spec, err := c.ToVegaLite(cfg.W, cfg.H)
-	if err != nil {
-		return chartError(err)
+	var spec []byte
+	drawError := chartError
+	if specSrc != nil {
+		if spec, err = charts.FillSpec(specFile, specSrc, cfg, cols, transposed); err != nil {
+			return &cmdError{err}
+		}
+		// an error of the renderer names the file of the spec
+		drawError = func(err error) error {
+			return chartError(fmt.Errorf("spec %s: %w", specFile, err))
+		}
+	} else {
+		c, err := charts.MakeChart(cfg, cols, transposed)
+		if err != nil {
+			return &cmdError{err}
+		}
+		if spec, err = c.ToVegaLite(cfg.W, cfg.H); err != nil {
+			return chartError(err)
+		}
 	}
 	if cfg.File != "" {
 		res, err := charts.SVG(ctx, spec)
 		if err != nil {
-			return chartError(err)
+			return drawError(err)
 		}
 		if err := os.WriteFile(cfg.File, res, 0o644); err != nil {
 			return chartError(err)
@@ -1525,7 +1545,7 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	} else {
 		img, err := charts.Image(ctx, spec)
 		if err != nil {
-			return chartError(err)
+			return drawError(err)
 		}
 		// the chart is drawn over the background
 		bg := image.NewRGBA(img.Bounds())

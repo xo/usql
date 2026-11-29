@@ -20,6 +20,9 @@ type ChartConfig struct {
 	Type       string
 	Prec       int
 
+	// Spec is the name of a Vega-Lite spec in the directory of charts.path,
+	// or empty for a chart that usql makes from the columns.
+	Spec string
 	File string
 }
 
@@ -63,6 +66,19 @@ func ParseArgs(opts map[string]string) (ChartConfig, error) {
 	}
 	if file, ok := opts["file"]; ok {
 		cfg.File = file
+	}
+	if spec, ok := opts["spec"]; ok {
+		if spec == "" {
+			return ChartConfig{}, fmt.Errorf(text.ChartParseFailed, "spec", "provide the name of a file in charts.path")
+		}
+		// these options shape the chart that usql makes, and a spec
+		// already says how to draw the chart
+		for _, k := range []string{"title", "subtitle", "type"} {
+			if _, ok := opts[k]; ok {
+				return ChartConfig{}, fmt.Errorf(text.ChartSpecConflict, k)
+			}
+		}
+		cfg.Spec = spec
 	}
 	return cfg, nil
 }
