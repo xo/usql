@@ -428,6 +428,9 @@ General options:
       --help=variables     list variables and settings, then exit
 
 Input and output options:
+  -a, --echo-all           echo all input from script
+  -b, --echo-errors        echo failed commands
+  -e, --echo-queries       echo commands sent to server
   -E, --echo-hidden        display queries that internal commands generate
   -o, --output=FILE        send query results to file
   -q, --quiet              run quietly (no messages, only query output)
@@ -1003,7 +1006,12 @@ Border style is 2.
 (not connected)=> \config print.border
 print.border 2
 (not connected)=> \config vars
-vars.FOO 'bar'
+vars.FOO                 'bar'
+vars.LAST_ERROR_MESSAGE  ''
+vars.LAST_ERROR_SQLSTATE '00000'
+vars.VERSION             'usql 0.0.0-dev on linux/amd64, compiled by go1.27.4'
+vars.VERSION_NAME        '0.0.0-dev'
+vars.VERSION_NUM         '0'
 (not connected)=>
 ```
 
@@ -1134,6 +1142,11 @@ Script variables can be displayed with `\set`:
 ```sh
 (not connected)=> \set
 FOO = 'bar'
+LAST_ERROR_MESSAGE = ''
+LAST_ERROR_SQLSTATE = '00000'
+VERSION = 'usql 0.0.0-dev on linux/amd64, compiled by go1.27.4'
+VERSION_NAME = '0.0.0-dev'
+VERSION_NUM = '0'
 (not connected)=>
 ```
 
@@ -1291,6 +1304,7 @@ pager is "less -R"
 (not connected)=> \uset on_error_stop on
 on_error_stop is on
 (not connected)=> \uset
+echo                  none
 echo_hidden           off
 editor                ""
 encoding              utf-8
@@ -1299,6 +1313,7 @@ on_error_stop         on
 pager                 "less -R"
 prompt1               "%S%N%m%/%R%# "
 prompt2               "%S%N%m%/%R%# "
+prompt3               ">> "
 quiet                 off
 show_host_information true
 sslmode               retry
@@ -1357,7 +1372,14 @@ Welcome user -- running on: ( Linux )
 ```sh
 (not connected)=> \set MYVAR `uname -s`
 (not connected)=> \set
+LAST_ERROR_MESSAGE = ''
+LAST_ERROR_SQLSTATE = '00000'
 MYVAR = 'Linux'
+SHELL_ERROR = 'false'
+SHELL_EXIT_CODE = '0'
+VERSION = 'usql 0.0.0-dev on linux/amd64, compiled by go1.27.4'
+VERSION_NAME = '0.0.0-dev'
+VERSION_NUM = '0'
 (not connected)=> \echo :MYVAR
 Linux
 (not connected)=>
