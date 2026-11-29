@@ -186,6 +186,10 @@ package and the `stmt` package (W36).
 - rline v0.14.0 does not draw a line again when Enter accepts it, as readline
   does (its D89). The recordings of `TestCLI` lost the second drawing of
   each line.
+- The text of `\echo -n` and `\warn -n` stays on the row, and the next
+  prompt starts after it, as in psql. The line editor drew the prompt over
+  it. rline v0.6.0 starts the line in the column that the output left the
+  cursor in (its D67). `TestEchoNoNewline` checks it. This closes issue 215.
 - Tab completes a meta command after a statement too, as in `select 1 \g` or
   `select 1\gx`, as psql does. It completed one only at the start of an
   entry.
@@ -1134,6 +1138,8 @@ At a terminal:
   editing-mode vi`
 - `\prompt`, `\prompt -password`, `\password` and a password prompt at
   connect
+- `\echo -n foo` and `\warn -n foo`, which each show `foo(not connected)=> `,
+  and keep `foo` while you type at the prompt
 - `\e` and `\e FILE`, with editor set, and Ctrl-C in `\! sleep 10`
 - help, quit and exit as the first word of an entry
 - a terminal that is resized while an entry is open

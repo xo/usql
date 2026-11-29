@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -397,6 +398,96 @@ func TestEndOfTypedInput(t *testing.T) {
 			t.Errorf("quiet on: the output %q has \\q", out)
 		}
 	}
+}
+
+// TestEchoNoNewline checks that the text of \echo -n and \warn -n stays on
+// the row, and that the prompt after it starts in the column after the text,
+// as in psql (W5). A key typed at that prompt makes rline draw the line again.
+// The prompt must start in that column each time, and not at the left edge,
+// where it would draw over the text.
+func TestEchoNoNewline(t *testing.T) {
+	const prompt = "(not connected)=> "
+	for _, cmd := range []string{"echo", "warn"} {
+		// The keys run the command, type x, erase it, and end the input.
+		term := &terminal{in: strings.NewReader(`\` + cmd + " -n foo\rx\x7f\x04")}
+		l, err := rline.New(
+			rline.WithTerminal(term),
+			rline.WithStderr(&term.out),
+			rline.WithColor(false),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := New(l, l, &user.User{}, ".", memfs.New(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Run(); err != nil {
+			t.Fatalf("\\%s: Run: %v", cmd, err)
+		}
+		l.Close()
+		out := term.out.String()
+		i := strings.Index(out, "\nfoo")
+		if i == -1 {
+			t.Fatalf("\\%s: the output %q has no row that starts with foo", cmd, out)
+		}
+		cols := promptColumns(out[i+1:], prompt)
+		if len(cols) < 2 {
+			t.Fatalf("\\%s: the prompt is not drawn again after foo in %q", cmd, out[i:])
+		}
+		for _, col := range cols {
+			if col != len("foo") {
+				t.Errorf("\\%s: a prompt starts in column %d, not %d, in %q", cmd, col, len("foo"), out[i:])
+			}
+		}
+	}
+}
+
+// promptColumns returns the column of the cursor at each place where prompt
+// starts in out. out must start at the left edge. It follows only what rline
+// writes here: text of one column for each byte, the carriage return, the
+// line end, and the control sequences that move the cursor along the row.
+// Other control sequences take no column.
+func promptColumns(out, prompt string) []int {
+	var cols []int
+	col := 0
+	for i := 0; i < len(out); i++ {
+		switch {
+		case strings.HasPrefix(out[i:], prompt):
+			cols = append(cols, col)
+			col += len(prompt)
+			i += len(prompt) - 1
+		case out[i] == '\r' || out[i] == '\n':
+			col = 0
+		case out[i] == '\b':
+			col = max(col-1, 0)
+		case out[i] == '\x1b' && i+1 < len(out) && out[i+1] == '[':
+			// The final byte of the sequence is in @ to ~.
+			j := i + 2
+			for j < len(out) && (out[j] < '@' || out[j] > '~') {
+				j++
+			}
+			if j == len(out) {
+				return cols
+			}
+			n, err := strconv.Atoi(out[i+2 : j])
+			if err != nil {
+				n = 1
+			}
+			switch out[j] {
+			case 'C':
+				col += n
+			case 'D':
+				col = max(col-n, 0)
+			case 'G':
+				col = n - 1
+			}
+			i = j
+		case out[i] >= ' ':
+			col++
+		}
+	}
+	return cols
 }
 
 // terminal is a terminal for rline that reads keys from in and keeps what

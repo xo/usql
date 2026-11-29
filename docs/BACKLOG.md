@@ -324,7 +324,13 @@ requests 596, 524, 570, 360, 573 and 565. This corrects the subsections above:
   statements. 469's unused `queries:` stub is gone from the sample.
 
 
-## W5. `\echo -n` and `\warn -n` are erased by the line editor
+## W5. `\echo -n` and `\warn -n` are erased by the line editor: Done
+
+Status: fixed in rline v0.6.0 by its D67, with no change to usql. rline starts
+the line in the column that the output left the cursor in. On 2026-11-29 a
+run in a pseudo terminal showed `foo(not connected)=> ` with rline v0.14.0.
+`TestEchoNoNewline` in `handler/handler_test.go` checks it. Issue 215 can be
+closed.
 
 Issue 215, which stays open as an issue because it is a defect rather than a
 plan. Tier 1.
