@@ -172,18 +172,20 @@ func Run(ctx context.Context, args *Args) error {
 	if !args.NoInit {
 		if name := env.InitFile(u); name != "" {
 			// a statement of init.sql that fails writes its error where it
-			// runs, and usql goes on, unless on_error_stop stopped the file
-			var written *handler.Error
+			// runs, and usql goes on. The file fails only when on_error_stop
+			// stops it, or when it cannot be read.
 			switch err = h.Include(name, false); {
 			case err == nil, err == text.ErrNoSuchFileOrDirectory:
-			case errors.As(err, &written) && env.Setting("on_error_stop") != "on":
 			default:
 				return err
 			}
 		}
 	}
-	// setup runner
-	f := h.Run
+	// setup runner. Input from a pipe stops only when on_error_stop stops
+	// it, and then usql exits as it does for a file of -f.
+	f := func() error {
+		return stopped(h.Run())
+	}
 	if len(args.CommandOrFiles) != 0 {
 		f = runCommandOrFiles(h, args.CommandOrFiles)
 	}
@@ -365,20 +367,66 @@ func dsnFromEnv() string {
 	return dsn
 }
 
-// runCommandOrFiles processes all the supplied commands or files.
+// runCommandOrFiles runs each -c and -f in the order given, as psql does. One
+// that fails does not stop the ones after it, unless on_error_stop is on. The
+// last one sets the exit status. A -c fails when any of its entries fails. A
+// file of -f fails only when on_error_stop stops it, or when it cannot be
+// read.
 func runCommandOrFiles(h *handler.Handler, commandsOrFiles []CommandOrFile) func() error {
 	return func() error {
+		var err error
 		for _, c := range commandsOrFiles {
 			if c.Command {
-				if err := h.RunCommand(c.Value); err != nil {
-					return err
-				}
+				err = h.RunCommand(c.Value)
 			} else {
-				if err := h.Include(c.Value, false); err != nil {
-					return err
-				}
+				err = stopped(h.Include(c.Value, false))
+			}
+			if err == nil {
+				continue
+			}
+			if env.Setting("on_error_stop") == "on" {
+				return err
+			}
+			// an error that the handler did not write out, such as a file
+			// that does not exist, is written now, because the next -c or -f
+			// runs
+			var written *handler.Error
+			if !errors.As(err, &written) {
+				fmt.Fprintln(h.IO().Stderr(), "error:", err)
+				err = handler.WrapErr("", err)
 			}
 		}
-		return nil
+		return err
 	}
+}
+
+// exitStopped is the exit status of usql when on_error_stop stops a file of
+// -f or the input from a pipe. psql exits with the same status.
+const exitStopped = 3
+
+// exitError is an error that sets the exit status of usql.
+type exitError struct {
+	code int
+	err  error
+}
+
+// Error satisfies the [error] interface.
+func (e *exitError) Error() string {
+	return e.err.Error()
+}
+
+// Unwrap returns the original error.
+func (e *exitError) Unwrap() error {
+	return e.err
+}
+
+// stopped returns err of a file, or of the input from a pipe, with the exit
+// status of exitStopped when on_error_stop stopped the input. The input
+// stopped on a *handler.Error, which it wrote out.
+func stopped(err error) error {
+	var written *handler.Error
+	if errors.As(err, &written) {
+		return &exitError{code: exitStopped, err: err}
+	}
+	return err
 }

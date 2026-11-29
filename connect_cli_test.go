@@ -72,19 +72,29 @@ func TestConnectMissingFile(t *testing.T) {
 	}
 }
 
-// TestGsetSettingFails exits with an error when \gset names a setting of usql,
-// as a script that fails in SQL does.
+// TestGsetSettingFails fails \gset when it names a setting of usql, as a
+// statement that fails in SQL does. A -c that ends with it exits with 1. A
+// file of -f exits with 3 when on_error_stop stops it there, as in psql.
 func TestGsetSettingFails(t *testing.T) {
 	if usqlPath == "" {
 		t.Skip("TestMain builds usql on Linux and macOS only")
 	}
 	dir := t.TempDir()
+	gset := `select 'more' as pager \gset`
 	script := filepath.Join(dir, "gset.sql")
-	if err := os.WriteFile(script, []byte("select 'more' as pager \\gset\n"), 0o600); err != nil {
+	if err := os.WriteFile(script, []byte(gset+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr, err := runUsql(t, dir, nil, "-X", "sq:g.db", "-f", script)
-	if err == nil || !strings.Contains(stderr, `use \uset pager`) {
-		t.Errorf("usql -f gset.sql: %v, stderr %q, want the error of \\set", err, stderr)
+	for _, test := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{"-c", gset}, 1},
+		{[]string{"--uset=on_error_stop=on", "-f", script}, 3},
+	} {
+		_, stderr, err := runUsql(t, dir, nil, append([]string{"-X", "sq:g.db"}, test.args...)...)
+		if code := exitCode(t, err); code != test.code || !strings.Contains(stderr, `use \uset pager`) {
+			t.Errorf("usql %v: exit status %d, stderr %q, want %d and the error of \\set", test.args, code, stderr, test.code)
+		}
 	}
 }

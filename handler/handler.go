@@ -130,6 +130,9 @@ type Handler struct {
 	tx *sql.Tx
 	// out file or pipe
 	out io.WriteCloser
+	// include is set on the handler of a file of \i. It shares out with the
+	// handler that runs the file, so a \q in the file does not close out.
+	include bool
 	// page is where the entry that runs now writes its output. Stdout makes it
 	// the first time an entry writes, and endPage closes it when the entry
 	// ends.
@@ -231,7 +234,10 @@ func (h *Handler) SetTiming(timing bool) {
 }
 
 // Run reads the input, and runs each statement and meta command in turn, until
-// the input ends.
+// the input ends. As in psql, an entry that fails does not make Run fail. Run
+// returns an error only when the input stops on it: on_error_stop stops input
+// that is not typed at the first entry that fails, and an error of reading
+// stops any input.
 func (h *Handler) Run() error {
 	// display welcome info
 	if h.iactive && env.Setting("quiet") == "off" {
@@ -245,17 +251,23 @@ func (h *Handler) Run() error {
 		fmt.Fprintln(h.l, text.WelcomeDesc)
 		fmt.Fprintln(h.l)
 	}
-	return h.loop()
+	if stopped, err := h.loop(); stopped {
+		return err
+	}
+	return nil
 }
 
 // loop reads the input, and runs each statement and meta command in turn,
-// until the input ends.
-func (h *Handler) loop() error {
+// until the input ends. It returns the error of the last entry that failed,
+// and reports whether the input stopped on it. A failed entry does not reset
+// the error. The error of an entry is a *Error, which loop has written out.
+// Any other error stopped the input, and is not written out.
+func (h *Handler) loop() (bool, error) {
 	stderr := h.l.Stderr()
 	// the output of the last entry goes to the pager or the terminal before
 	// the handler stops
 	defer h.endPage()
-	var lastErr error
+	var failed error
 	for {
 		// the pager of the last entry must exit before the next line is read
 		h.endPage()
@@ -290,10 +302,10 @@ func (h *Handler) loop() error {
 			if (h.singleLineMode || !h.iactive) && h.aliasDepth == 0 && !h.buf.Empty() && h.cond.active() {
 				stop, err := h.send(h.Stdout(), stderr, metacmd.Option{})
 				if err != nil {
-					lastErr = err
+					failed = err
 				}
 				if stop {
-					return err
+					return true, err
 				}
 			}
 			// each input closes its own \if blocks. psql reports the error
@@ -301,12 +313,12 @@ func (h *Handler) loop() error {
 			if len(h.cond) != 0 {
 				fmt.Fprintln(stderr, "error:", text.ErrUnclosedIf)
 				if env.Setting("on_error_stop") == "on" && !h.iactive {
-					return WrapErr("", text.ErrUnclosedIf)
+					return true, WrapErr("", text.ErrUnclosedIf)
 				}
 			}
-			return lastErr
+			return false, failed
 		case err != nil:
-			return err
+			return true, err
 		}
 		var opt metacmd.Option
 		switch it.Kind {
@@ -316,7 +328,7 @@ func (h *Handler) loop() error {
 					fmt.Fprintln(h.Stdout(), text.HelpDesc)
 					continue
 				}
-				return nil
+				return false, failed
 			}
 			// a branch that does not run drops its statements, so they do
 			// not join the query buffer, and their variables are not
@@ -333,29 +345,39 @@ func (h *Handler) loop() error {
 			}
 		case feed.Command:
 			var cont bool
-			opt, cont, lastErr = h.apply(h.Stdout(), stderr, it)
+			opt, cont, err = h.apply(h.Stdout(), stderr, it)
+			if err != nil {
+				failed = err
+				// on_error_stop stops at a meta command that fails, as it
+				// stops at a statement, as in psql
+				if env.Setting("on_error_stop") == "on" && !h.iactive {
+					return true, err
+				}
+			}
 			switch {
 			case cont:
 				continue
 			case opt.Quit:
 				if h.aliasDepth != 0 {
 					h.quit = true
-					return nil
+					return false, failed
 				}
-				if h.out != nil {
+				// \q in a file of \i ends only the file, and the output of
+				// \o stays open, as in psql
+				if h.out != nil && !h.include {
 					h.out.Close()
 				}
-				return nil
+				return false, failed
 			case opt.Exec == metacmd.ExecNone:
 				continue
 			}
 		}
 		stop, err := h.send(h.Stdout(), stderr, opt)
 		if err != nil {
-			lastErr = err
+			failed = err
 		}
 		if stop {
-			return err
+			return true, err
 		}
 	}
 }
@@ -453,13 +475,10 @@ func (h *Handler) apply(stdout, stderr io.Writer, it feed.Item) (metacmd.Option,
 	var written *Error
 	switch {
 	case err == nil, errors.Is(err, rline.ErrInterrupted):
-	case errors.As(err, &written) && env.Setting("on_error_stop") != "on":
-		// the file of \i wrote the error of its statement where the
-		// statement ran. The file ran to its end, so \i did not fail, as in
-		// psql.
-		return metacmd.Option{}, true, nil
 	case errors.As(err, &written):
-		// on_error_stop stopped the file of \i, which wrote the error
+		// on_error_stop stopped the file of \i, which wrote the error where
+		// it happened. A file that runs to its end does not fail, as in
+		// psql.
 		return metacmd.Option{}, true, err
 	default:
 		// the error goes after the output, not into the middle of it
@@ -609,7 +628,8 @@ func (h *Handler) Lookup(name string) (string, bool) {
 }
 
 // RunCommand runs the text of -c, as its own input. A statement left in the
-// buffer at the end of the text is sent.
+// buffer at the end of the text is sent. The text fails when any of its
+// entries fails, as a -c of psql fails when its statement fails.
 func (h *Handler) RunCommand(text string) error {
 	single := h.singleLineMode
 	h.singleLineMode = true
@@ -641,7 +661,7 @@ func (h *Handler) runAlias(stderr io.Writer, body string, it feed.Item) error {
 }
 
 // runText runs s as its own input, which has \if blocks of its own, as a
-// file has.
+// file has. It returns the error of the last entry that failed.
 func (h *Handler) runText(s string) error {
 	src, cond := h.src, h.cond
 	defer func() { h.src, h.cond = src, cond }()
@@ -650,7 +670,8 @@ func (h *Handler) runText(s string) error {
 	if h.src, err = feed.NewSource(feed.NewLines(strings.NewReader(s)), drivers.Language(h.u), nil); err != nil {
 		return err
 	}
-	return h.loop()
+	_, err = h.loop()
+	return err
 }
 
 // Bind sets the bind parameters for the next query execution.
@@ -2050,8 +2071,14 @@ func (h *Handler) EndIf() error {
 
 // IncludeReader includes the content of rdr, as \i does. A handler of its
 // own reads rdr, on the same connection, and the connection it ends with is
-// kept, so that a \c in the file applies after it. \timing is kept the same
-// way, so that a \timing in init.sql or in a file of \i applies after it.
+// kept, so that a \c in the file applies after it. \timing and the output of
+// \o are kept the same way, so that a \timing or a \o in init.sql or in a
+// file of \i applies after it.
+//
+// As in psql, IncludeReader does not fail when an entry of the file fails. It
+// returns the *Error of the entry that on_error_stop stopped the file at, or
+// an error that stopped the file before its end, such as an error of
+// reading.
 //
 // rdr is decoded from the encoding setting, or from the byte order mark at
 // its start (see feed.Decode).
@@ -2067,6 +2094,9 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	p.db, p.conn, p.tx, p.u, p.meta = h.db, h.conn, h.tx, h.u, h.meta
 	p.fwd, p.fwdURL, p.fwdDSN = h.fwd, h.fwdURL, h.fwdDSN
 	p.restrictKey, p.timing = h.restrictKey, h.timing
+	// the file writes to the output of \o, and a \o in the file stays after
+	// it, as in psql
+	p.out, p.include = h.out, true
 	if err := p.src.SetLanguage(drivers.Language(p.u)); err != nil {
 		return err
 	}
@@ -2077,6 +2107,7 @@ func (h *Handler) IncludeReader(rdr io.Reader, path string) error {
 	h.db, h.conn, h.tx, h.u, h.meta = p.db, p.conn, p.tx, p.u, p.meta
 	h.fwd, h.fwdURL, h.fwdDSN = p.fwd, p.fwdURL, p.fwdDSN
 	h.restrictKey, h.timing = p.restrictKey, p.timing
+	h.out = p.out
 	if lerr := h.setLanguage(); err == nil {
 		err = lerr
 	}

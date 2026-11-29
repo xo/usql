@@ -63,6 +63,11 @@ func main() {
 		if IsUsageError(err) {
 			fmt.Fprintln(os.Stderr, text.CommandHelpHint)
 		}
-		os.Exit(1)
+		code := 1
+		var ee *exitError
+		if errors.As(err, &ee) {
+			code = ee.code
+		}
+		os.Exit(code)
 	}
 }

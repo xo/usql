@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,7 +66,6 @@ func TestScriptCLI(t *testing.T) {
 			args:   []string{"-X", "-f", failing, db},
 			want:   []string{" a "},
 			errors: 1,
-			fail:   true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -85,6 +86,73 @@ func TestScriptCLI(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestExitStatusCLI checks the exit status of usql after a statement or a
+// meta command fails, against what psql 18 does with the same arguments. A
+// file of -f does not change the exit status, unless on_error_stop stops it,
+// and then usql exits with 3. Each -c sets the exit status, and a -c that
+// fails does not stop the next one, unless on_error_stop is on.
+func TestExitStatusCLI(t *testing.T) {
+	if usqlPath == "" {
+		t.Skip("TestMain builds usql on Linux and macOS only")
+	}
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		name = filepath.Join(dir, name)
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	db := "sq::memory:"
+	stop := "--uset=on_error_stop=on"
+	echo := write("echo.sql", "select nope;\n\\echo done\n")
+	last := write("last.sql", "select nope;\n")
+	include := write("include.sql", "\\i "+last+"\n\\echo done\n")
+	for _, test := range []struct {
+		name string
+		args []string
+		code int
+		// want is in stdout, and wantNot is not
+		want, wantNot string
+	}{
+		{"-f with a meta command after a failed statement", []string{"-f", echo}, 0, "done", ""},
+		{"-f whose last statement fails", []string{"-f", last}, 0, "", ""},
+		{"-c after a -c that fails", []string{"-c", "select nope", "-c", "select 1 as next"}, 0, "next", ""},
+		{"-c that fails after a -c", []string{"-c", "select 1 as first", "-c", "select nope"}, 1, "first", ""},
+		{"-c with a meta command after a failed statement", []string{"-c", `select nope; \echo done`}, 1, "done", ""},
+		{"-c after a -f that fails", []string{"-f", last, "-c", "select 1 as next"}, 0, "next", ""},
+		{"-c after a missing -f", []string{"-f", filepath.Join(dir, "nosuch.sql"), "-c", "select 1 as next"}, 0, "next", ""},
+		{"-f stopped at a statement", []string{stop, "-f", echo, "-c", "select 1 as next"}, 3, "", "done"},
+		{"-f stopped at \\i", []string{stop, "-f", include, "-c", "select 1 as next"}, 3, "", "done"},
+		{"-c stopped", []string{stop, "-c", "select nope", "-c", "select 1 as next"}, 1, "", "next"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stdout, stderr, err := runUsql(t, dir, nil, append(append([]string{"-X"}, test.args...), db)...)
+			if code := exitCode(t, err); code != test.code {
+				t.Errorf("exit status %d, want %d\n%s", code, test.code, stderr)
+			}
+			if !strings.Contains(stdout, test.want) || (test.wantNot != "" && strings.Contains(stdout, test.wantNot)) {
+				t.Errorf("stdout = %q, want %q and not %q", stdout, test.want, test.wantNot)
+			}
+		})
+	}
+}
+
+// exitCode returns the exit status of the usql that runUsql ran, which
+// returned err.
+func exitCode(t *testing.T, err error) int {
+	t.Helper()
+	var exitErr *exec.ExitError
+	switch {
+	case errors.As(err, &exitErr):
+		return exitErr.ExitCode()
+	case err != nil:
+		t.Fatal(err)
+	}
+	return 0
 }
 
 // TestRowCountCLI prints a count only after a statement that changes rows.
@@ -112,14 +180,15 @@ func TestRowCountCLI(t *testing.T) {
 }
 
 // TestBeginReadOnlyCLI refuses \begin -read-only on SQLite, whose driver
-// would begin a transaction that writes.
+// would begin a transaction that writes. on_error_stop stops usql at the
+// failed -c, as in psql, so the INSERT does not run.
 func TestBeginReadOnlyCLI(t *testing.T) {
 	if usqlPath == "" {
 		t.Skip("TestMain builds usql on Linux and macOS only")
 	}
 	dir := t.TempDir()
 	db := "sq:" + filepath.Join(dir, "r.db")
-	stdout, stderr, err := runUsql(t, dir, nil, "-X", "-c", "create table t (a int)", "-c", `\begin -read-only`, "-c", "insert into t values (1)", db)
+	stdout, stderr, err := runUsql(t, dir, nil, "-X", "--uset=on_error_stop=on", "-c", "create table t (a int)", "-c", `\begin -read-only`, "-c", "insert into t values (1)", db)
 	if err == nil {
 		t.Errorf("no error, want one\n%s", stdout)
 	}

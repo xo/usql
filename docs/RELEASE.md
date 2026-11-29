@@ -945,8 +945,8 @@ wrong. Each fix has a test.
   `ON_ERROR_STOP`, and point to `\uset`, as they do for `pager`. So
   `-v ON_ERROR_STOP=1` fails at startup.
 - The error of `\pset format` names `vertical`.
-- `\gset` fails when a column names a setting of usql, and a script that ends
-  with it exits with an error.
+- `\gset` fails when a column names a setting of usql, and a `-c` that ends
+  with it exits with 1.
 - The prompt escape `%x` shows the state of the transaction, as in psql. It
   reads the state from PostgreSQL and SQLite, and other drivers show `*` only
   inside `\begin`.
@@ -979,6 +979,24 @@ wrong. Each fix has a test.
 - An error of a meta command itself, such as `\chart` or `\gset`, has no
   driver name before it, as in psql: `error: \chart: graphics not supported
   in terminal`. An error of the database keeps the name of the driver.
+- A statement or a meta command that fails does not change the exit status
+  of a file of `-f`, of a file of `\i` or of input from a pipe, as in psql.
+  usql exits with 0, unless `on_error_stop` stops the file. Then usql exits
+  with 3, as psql does. Before, the last statement of a file set the exit
+  status, and a meta command after a failed statement set it back to 0.
+  Typed input that ends after a failed statement also exits with 0.
+- Each `-c` sets the exit status, as in psql. A `-c` fails when any of its
+  statements or meta commands fails. A `-c` or a `-f` that fails does not
+  stop the ones after it, unless `on_error_stop` is on. Before, the first
+  one that failed stopped usql.
+- `on_error_stop` stops a file at a meta command that fails, as in psql.
+  This includes a `\i` whose file it stopped. Before, it stopped a file only
+  at a statement.
+- `-1` with a file of `-f` that has a failed statement sends COMMIT when
+  `on_error_stop` is off, as psql does. Before, it rolled back.
+- A `\o` in a file of `\i` stays on after the file ends, as in psql. A file
+  of `\i` writes to the output that `\o` set before it, and a `\q` in the
+  file ends only the file. Before, the output went back to standard output.
 - A `file:` URL of a missing file with a database extension, as in
   `file:/abs/dir/new.sqlite3`, opens the driver of the extension. Before, it
   opened the directory above the file as the socket of PostgreSQL. The fix is
