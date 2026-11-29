@@ -1,0 +1,61 @@
+# What usql prints for the describe commands on oracle-26ai, with dbrun's
+# fixture examples. TestDescribe in drivers/dbrun_test.go writes this file.
+# Do not edit it. Run the test with -update, and read the diff.
+
+-- \dt authors
+          List of tables
+ Schema |  Name   | Type  | Owner  
+--------+---------+-------+--------
+ SYSTEM | AUTHORS | table | SYSTEM
+(1 row)
+
+
+-- \dt books
+         List of tables
+ Schema | Name  | Type  | Owner  
+--------+-------+-------+--------
+ SYSTEM | BOOKS | table | SYSTEM
+(1 row)
+
+
+-- \d authors
+                     Table "SYSTEM.AUTHORS"
+  Column   |     Type      |   Collation    | Nullable | Default 
+-----------+---------------+----------------+----------+---------
+ AUTHOR_ID | NUMBER(*,0)   |                | not null | 
+ NAME      | VARCHAR2(100) | USING_NLS_COMP | not null | 
+Indexes:
+    "SYS_CXXXXXX" PRIMARY KEY, normal (AUTHOR_ID)
+Referenced by:
+    TABLE "BOOKS" CONSTRAINT "SYS_CXXXXXX" FOREIGN KEY (AUTHOR_ID) REFERENCES AUTHORS(AUTHOR_ID)
+
+
+-- \d books
+                      Table "SYSTEM.BOOKS"
+  Column   |     Type      |   Collation    | Nullable | Default 
+-----------+---------------+----------------+----------+---------
+ BOOK_ID   | NUMBER(*,0)   |                | not null | 
+ AUTHOR_ID | NUMBER(*,0)   |                |          | 
+ TITLE     | VARCHAR2(200) | USING_NLS_COMP | not null | 
+Indexes:
+    "SYS_CXXXXXX" PRIMARY KEY, normal (BOOK_ID)
+Foreign-key constraints:
+    "SYS_CXXXXXX" FOREIGN KEY (AUTHOR_ID) REFERENCES AUTHORS(AUTHOR_ID)
+
+
+-- \di *authors*
+Did not find any indexes named "*authors*".
+
+-- \di *books*
+Did not find any indexes named "*books*".
+
+-- SELECT book_id, author_id, title FROM books ORDER BY book_id;
+ book_id | author_id |   title    
+---------+-----------+------------
+       1 |         1 | Foundation
+       2 |         1 | I, Robot
+       3 |         2 | Carrie
+       4 |         2 | Cujo
+(4 rows)
+
+

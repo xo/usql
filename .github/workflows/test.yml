@@ -226,6 +226,7 @@ jobs:
           - postgres-18
           - sqlserver-2025
           - mysql-26.7
+          - oracle-26ai
           - sqlite3
           - duckdb
     env:

@@ -442,12 +442,12 @@ If you change what the describe commands print, record the output again with
 
 Read the diff before you keep it. A recording holds what usql prints today,
 and that is not yet what psql prints (W46). The test replaces the password,
-and the names that SQL Server makes up for a constraint, so a recording does
-not change from one run to the next.
+and the names that SQL Server and Oracle make up for a constraint, so a
+recording does not change from one run to the next.
 
 CI runs the same tests, in the workflow `test.yml`, on each push. It tests
 only the main databases: `postgres-18`, `sqlserver-2025`, `mysql-26.7`,
-`sqlite3` and `duckdb`, which the workflow names. Test every other database
+`oracle-26ai`, `sqlite3` and `duckdb`, which the workflow names. Test every other database
 locally with dbrun, as above. dbrun is built from the release of dbmeta that
 `go.mod` pins.
 

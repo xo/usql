@@ -217,13 +217,21 @@ var describeScript = []string{
 // the fixture.
 var randomNameRE = regexp.MustCompile(`\b((?:PK|FK|UQ|DF|CK)__[A-Za-z0-9_]+?__)([0-9A-F]{8}(?:[0-9A-F]{8})?)\b`)
 
+// systemNameRE matches the names that Oracle gives to a constraint that the
+// statement did not name, such as SYS_C008924. The number comes from a counter
+// of the database, so it grows on each load of the fixture.
+var systemNameRE = regexp.MustCompile(`\b(SYS_C)([0-9]+)\b`)
+
 // scrub replaces what changes between two runs against the same release. A
 // name keeps its length, so that the columns of a table stay aligned.
 func scrub(s string) string {
-	return randomNameRE.ReplaceAllStringFunc(s, func(m string) string {
-		sub := randomNameRE.FindStringSubmatch(m)
-		return sub[1] + strings.Repeat("X", len(sub[2]))
-	})
+	for _, re := range []*regexp.Regexp{randomNameRE, systemNameRE} {
+		s = re.ReplaceAllStringFunc(s, func(m string) string {
+			sub := re.FindStringSubmatch(m)
+			return sub[1] + strings.Repeat("X", len(sub[2]))
+		})
+	}
+	return s
 }
 
 // TestDescribe runs the describe commands against the database of the
