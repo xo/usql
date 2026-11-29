@@ -35,9 +35,4 @@ a `D` number.
 
 ## Open questions
 
-1. W80, the configuration model: does an alias take arguments, and how?
-   For example, the words after `\NAME` could be added to the end of its
-   text, or be read as `:1` and `:2`. The maintainer settled the other
-   questions of W80 on 2026-11-09, and W80 records the answers. W80 is built.
-   Until this question is answered, an alias that is given an argument fails
-   with "an alias takes no arguments".
+No question is open for the maintainers.

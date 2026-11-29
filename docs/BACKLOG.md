@@ -70,6 +70,9 @@ Status: done, closed on 2026-11-29. Each part below is finished or gone:
 Oracle is not in CI. It is tested locally with dbrun, as every other database
 that CI does not start is (W38).
 
+Decided on 2026-11-29: Oracle joins the database matrix of CI. The
+maintainer decided it after this item closed, and the work is in progress.
+
 The text below is from before the item closed.
 
 Make the unit tests work on every system, and against the databases that can
@@ -136,6 +139,33 @@ does not test for a superuser. Issue 467 was the user-facing report for `%/`,
 which showed the database named in the connection URL instead of the database
 in use after a `\c` command or a `USE` statement. W73 fixed it.
 
+Progress, 2026-11-29. These parts are done:
+
+- psql's automatic variables. After each query, usql sets `ERROR`,
+  `SQLSTATE`, `LAST_ERROR_MESSAGE` and `LAST_ERROR_SQLSTATE`. After `\!` and
+  a backtick, it sets `SHELL_ERROR` and `SHELL_EXIT_CODE`. On connect, it
+  sets `DBNAME`, `HOST`, `PORT`, `USER` and `SERVER_VERSION_NAME`, and it
+  unsets them on disconnect. At start, it sets `VERSION`, `VERSION_NAME` and
+  `VERSION_NUM`. `SQLSTATE` is empty for a driver that gives none, such as
+  SQLite and SQL Server. `SERVER_VERSION_NUM` waits on a fact of dbmeta.
+- `\prompt` in a file of `\i`, `-f` or `init.sql` no longer reads the next
+  line of the file as its answer. It reads the terminal, or standard input
+  with `-f`, as in psql. This closes issue 53.
+- The prompt escapes `%w`, `%~`, `%:name:`, `` %`command` ``, `%[` and `%]`
+  work as in psql, and `%0xNN` gives the byte with the hexadecimal code NN
+  (W26). `%x` was fixed before, while usql.app was written.
+
+Open: `%l`, and the tests of the quoting of issues 165 and 166. `%p` shows the
+base name of the path of the URL, and not the process ID of the server.
+
+Decided on 2026-11-29: the prompt escape `%#` takes psql's meaning. It shows
+`#` for a superuser and `>` otherwise. A fact of dbmeta says whether the user
+is a superuser, and `%#` shows `>` until dbmeta has it.
+
+Decided on 2026-11-29: psql's extended query protocol and its pipeline
+commands, in point 9 below, are declined. They work only on PostgreSQL, as
+`\lo_*` and `\encoding` were declined on 2026-11-08.
+
 ### The meta commands that usql lacks, against psql 18.6
 
 Compared on 2026-11-08, from `psql --help=commands` and psql's long aliases,
@@ -178,7 +208,8 @@ Operating System and Variables sections, except these:
 9. The extended query protocol and pipelines of PostgreSQL: `\parse`,
    `\bind_named`, `\close_prepared`, `\startpipeline`, `\syncpipeline`,
    `\sendpipeline`, `\endpipeline`, `\flush`, `\flushrequest` and `\getresults`.
-   usql has `\bind`.
+   usql has `\bind`. The maintainer decided on 2026-11-29 not to add them,
+   because they work only on PostgreSQL.
 10. Patterns after the first: `\df` takes argument types, as in `\df FUNCPTRN
     [TYPEPTRN ...]`, and `\do` takes operand types. usql reads one pattern for
     each. The maintainer asked for it on 2026-11-08. dbmeta proposed
@@ -573,6 +604,10 @@ can be generated and submitted from the same job that drafts the release.
 This became more worthwhile once duckdb started building on Windows, because
 the Windows binary now carries the same driver set as the others.
 
+Decided on 2026-11-29: the identifier of the winget package is `usql.usql`. A
+workflow submits each release to `microsoft/winget-pkgs`. It runs after the
+maintainer forks `microsoft/winget-pkgs` and adds a token for it.
+
 
 ## W11. Report the three size defects upstream
 
@@ -889,7 +924,9 @@ the old `rline` package is gone.
 
 165, the special `\\` separator. psql accepts an escaped backslash as a
 statement separator, and only the first one: `\x \\ select 1; \\ select * from
-foo;` runs the first two and then reports `invalid command \`. W3.
+foo;` runs the first two and then reports `invalid command \`. W3. Since
+2026-11-29, `\\` separates a meta command from what follows it on the line,
+as in psql (W35). The tests of this issue are still open in W3.
 
 166, quoted string processing and variable interpolation in metacmds. The
 issue carries a full side-by-side of psql against usql covering `:{?name}`,
@@ -921,12 +958,22 @@ That was wrong.
 160, `\errverbose`, to show the detailed error information a driver can give
 beyond the message. Done on 2026-11-08 (41e1991).
 
-161, the `--echo-*` command line flags.
+161, the `--echo-*` command line flags. Done on 2026-11-29. `-a` or
+`--echo-all`, `-b` or `--echo-errors`, and `-e` or `--echo-queries` set the
+new setting `echo` to `all`, `errors` or `queries`, as psql's `ECHO`. `all`
+writes each line of a script or of `-c` before it runs. `queries` writes each
+query before it runs. `errors` writes `STATEMENT:` and the failed query to
+standard error. `\uset echo VALUE` sets it. `\set ECHO` is refused, as for
+the other settings (D6).
 
 374, document prompt formatting. The prompt escapes are W3. This is the
 documentation half.
 
 ### Proposals, not scheduled
+
+Decided on 2026-11-29: the proposals 144, 146, 154, 157, 162, 216, 217 and
+267 move to GitHub Discussions. Each stays in this item until it is posted
+there.
 
 144, a shared buffer pool for table output. Recorded as needing a large
 overhaul of tblfmt, which now has its own session, so this is a question to put
@@ -962,6 +1009,12 @@ evaluation syntax.
 ## W17. A password command hook
 
 Issue 422, accepted by the maintainer in the thread and moved here. Not started.
+
+Decided on 2026-11-29: the hook is a key `password_command` on a named
+connection, with a global key as the fallback. usql gives the command the
+protocol, host, port, database and username as `key=value` lines on standard
+input. The first line of the output of the command is the
+password.
 
 Let a user point usql at a command that returns a password, so a password
 manager can be the source instead of a plaintext `.usqlpass`. The reporter has
@@ -1047,7 +1100,21 @@ reader with no capabilities, when the handle is not a `*sql.DB`. It is
 deliberate, but impala is the only driver that can lose all metadata support
 without reporting anything.
 
-## W19. Guard the numbers that documentation states
+## W19. Guard the numbers that documentation states: Done
+
+Status: done on 2026-11-29. `TestDocNumbers` in `docs_test.go` checks 12
+numbers that the documents state against the code. Each pattern holds the
+unit of its number, and a pattern that matches no sentence fails the test.
+It found three wrong figures:
+
+- CONTRIBUTING.md said that there were four tests against a database. There
+  are 5.
+- RELEASE.md said that dbmeta records the types of 34 dialects. It records
+  them for 35.
+- RELEASE.md named the dialects that record no types. The list named Impala,
+  which records them, and left out ArangoDB, Neo4j and SurrealDB.
+
+The text below is from before the item closed.
 
 Source: an exchange with the dbmeta session on 2026-09-26, in which four
 separate figures across the two projects turned out to be wrong.
@@ -1088,7 +1155,21 @@ Put the unit inside the sentence the test searches, so that changing the unit
 breaks the test. Match `(\d+) registered names with a reader` rather than
 `(\d+) drivers`.
 
-## W20. Test that no driver writes global process state
+## W20. Test that no driver writes global process state: Done
+
+Status: done on 2026-11-29, with the cheap version at the end of this item.
+`TestNoDriverWritesProcessState` in `globalstate_test.go` reads the global
+process state after the init function of every driver has run. It fails when
+any of these differs from what Go starts with: the defaults of slog and of
+log, `flag.CommandLine`, `http.DefaultClient` and `http.DefaultTransport`,
+`net.DefaultResolver`, `time.Local`, the standard descriptors, the
+environment, the settings of the garbage collector, and the debug pages on
+`http.DefaultServeMux`. It cannot see a call to `signal.Notify`.
+
+It found five drivers that write global process state: voltdb, saphana,
+chai, ydb and flightsql. W89 holds them.
+
+The text below is from before the item closed.
 
 Source: proposed by the dbmeta session on 2026-09-26, while writing
 [DRIVER.md](DRIVER.md).
@@ -1365,7 +1446,14 @@ that string to `dburl.Parse`, so that one code path handles both cases.
 Variables in general are getting a clean up, and this fix belongs inside it
 rather than ahead of it. Doing it piecemeal means touching `\copy` twice.
 
-## W24. Read a command or a script from standard input
+## W24. Read a command or a script from standard input: Done
+
+Status: done on 2026-11-29. `usql -f -` reads the whole script from standard
+input, as psql does. An error names the input `<stdin>`. A second `-f -`
+runs nothing, because standard input is already read. `-c -` runs the text
+`-`, as in psql, so the first line below asks for more than psql does.
+
+The text below is from before the item closed.
 
 Source: pull request 479, triaged 2026-09-26. Planned for the next major
 release.
@@ -1409,6 +1497,20 @@ pull request 418 that is worth having regardless of which editor wins, and it
 means W8 does not have to change the driver API.
 
 ## W26. Prompt formatting: PROMPT2, PROMPT3 and the documentation
+
+Progress, 2026-11-29: all of this item is done except two escapes. `%R`
+cannot show the state of each row until rline has a prompt for each row
+(rline's backlog item 33), and `%l` is not written. What is done:
+
+- The new setting `prompt3`, with the default `>> ` as in psql, is the prompt
+  for each row of a `COPY ... FROM STDIN` that is typed at a terminal. Its
+  `%R` shows nothing.
+- The escapes `%w`, `%~`, `%:name:`, `` %`command` ``, `%[` and `%]` work as
+  in psql. `%w` counts terminal columns and not bytes, and does not count
+  the text between `%[` and `%]`.
+- `%0xNN` gives the byte with the hexadecimal code NN. Before, a code with a
+  letter, such as `%0x1b`, did not work.
+- The comment above `Prompt` in `handler/handler.go` lists every escape.
 
 Source: pull requests 577 and 578, closed 2026-09-26. To be done differently.
 
@@ -1530,16 +1632,25 @@ now says that every driver is in the one build. h2, which went to `bad` as
 triage, is removed, and so is gizmosql, the other driver in `bad`. dburl
 v0.56.0 drops both schemes. Everything else above was already done.
 
-## W28. Statement handling for ODBC, csvq, Athena and Cosmos
+## W28. Statement handling for ODBC, csvq, Athena and Cosmos: Done
+
+Status: done on 2026-11-29. The maintainer decided the two parts that were
+open:
+
+- ODBC's `usql_trim` is dropped for good. usql ignores the key, and
+  `dburl.OdbcIgnoreQueryPrefixes` still keeps it out of the DSN.
+- csvq's `SHOW` prints nothing, because csvq prints its answer and returns
+  no rows. usql does not change it, and RELEASE.md says so under "Known
+  gaps".
+
+Athena and Cosmos were done before. dbmeta sets `TerminatorStripped` in its
+`athena` and `cosmos` models, and `drivers.Process` in `drivers/drivers.go`
+removes the trailing semicolon for it, with no code for either database.
+
+The text below is from before the item closed.
 
 Source: requested on 2026-09-30, while dbmeta took over the grammar of each
 database as its D143.
-
-Update, 2026-11-29: Athena and Cosmos are done. dbmeta sets
-`TerminatorStripped` in its `athena` and `cosmos` models, and
-`drivers.Process` in `drivers/drivers.go` removes the trailing semicolon for
-it, with no code for either database. ODBC's `usql_trim` and csvq's `SHOW`
-are still open.
 
 Four drivers changed a statement before usql ran it, through the `Process` field
 of `drivers.Driver`. The maintainer removed those hooks. What a database does
@@ -1575,6 +1686,10 @@ discussion.
 - No code in usql changes a statement's text for one database.
 
 ## W29. Move the SQL of \copy into dbmeta
+
+Decided on 2026-11-29: `\copy` builds its INSERT with the `Loader` of
+dbmeta's package `dump`, from the target table. `\copy` refuses a database
+that dbmeta does not model.
 
 Source: requested on 2026-09-30. After the metadata readers went to dbmeta (D4),
 the `Copy` hook of `drivers.Driver` holds the last SQL that usql writes for one
@@ -1811,7 +1926,12 @@ Things to read the tables by:
   use. A build tag for each grammar, or a grammar that follows the driver, is a
   question for a maintainer.
 
-## W33. Make the README a landing page
+## W33. Make the README a landing page: Dropped
+
+Dropped on 2026-11-29. The maintainer decided that the README stays full.
+usql.app also documents usql (W9).
+
+The text below is from before the item was dropped.
 
 Source: requested on 2026-10-01, after a review with Gemini and DeepSeek.
 
@@ -1844,6 +1964,12 @@ generator writes the README sections, docs/ and the man pages of W34 from one
 source.
 
 ## W34. Man pages for usql
+
+Decided on 2026-11-29: W70 merges into this item. The release generates the
+man page with the package `metadoc` of ox, and ships it in the archives.
+Nothing is committed under `man/`. So the points below that commit the pages
+under `man/`, test them against the generator, and set the date of a
+committed page no longer apply.
 
 Source: requested on 2026-10-01, after a review with Gemini and DeepSeek. The
 man pages are generated from code, a person can edit their prose, and every
@@ -1911,10 +2037,21 @@ placeholders of the same length. Each meta command is one node, with a name
 and typed arguments that usql maps to the kinds it completes. `\if` and its
 branches are flat commands, as in psql.
 
+Progress, 2026-11-29. The first point is done. `\\` separates a meta command
+from a meta command or a statement after it on the same line, as in psql. So
+`\echo a \\ \echo b` prints two lines. Before, usql printed `Invalid command
+\`.
+
+The second point is open. transit's grammar lacks 16 of usql's meta
+commands: `\errverbose`, `\gdesc`, `\ef`, `\ev`, `\s`, `\hist`, `\history`,
+`\list`, `\k`, `\kube`, `\config`, `\html`, `\uset`, `\dump`, `\restrict` and
+`\unrestrict`. usql asked transit to add them.
+
 ## W36. Read input through rline and the usql grammar: Done
 
 Status: done, closed on 2026-11-29. Items 1 to 5 of "What is left" in
-[PROGRESS.md](PROGRESS.md) are done. The `stmt` package and usql's own
+[PROGRESS.md](PROGRESS.md) are done. PROGRESS.md no longer holds that list,
+because W36 was the work that it followed. The `stmt` package and usql's own
 `rline` package are deleted, and `gohxs/readline` and chroma are out of
 `go.mod`. Of the three points that waited for rline:
 
@@ -2863,6 +3000,11 @@ as psql does. Left: psql sets `application_name` to `psql`, which
 `\dconfig` lists. And usql writes an error as `error:` where psql writes
 `ERROR:`, with the same text.
 
+Decided on 2026-11-29: usql sets `application_name=usql` on PostgreSQL. A
+dburl option sets it, and applies only when the URL names no
+`application_name`. usql asked dburl for the option, and the maintainer of
+dburl must approve its API first. The prefix of an error stays `error:`.
+
 Moved here from W31 on 2026-11-29: the second pattern of `\dAc` and `\dAf`
 matches the name of the class or family, where psql matches the input type.
 It needs a field of `dbmeta.Args` that dbmeta binds to the `type` parameter of
@@ -3337,6 +3479,22 @@ A DATE prints as a timestamp at midnight (`2026-10-10T00:00:00Z`) in all three,
 where psql prints `2026-10-10`: tblfmt or the driver formats it, and the goal
 is that a date column prints as a date.
 
+Decided on 2026-11-29. This item holds three changes to how a date and a
+time print. Each is the default on every database where it applies, and none
+waits for a mode:
+
+1. A DATE column prints as a bare date, such as `2026-11-29`.
+2. A timestamp prints with no `T` and no `Z`, such as `2026-11-29 14:48:35`,
+   as psql prints it. This moved here from W62.
+3. A timestamptz prints in the time zone of the session, with its offset, as
+   psql prints it. This moved here from W62. W62 records how pgx and libpq
+   differ for it today.
+
+usql cannot tell a date from a timestamp by the Go value, because a driver
+gives a `time.Time` for both. usql asked dbmeta for a fact that gives the
+kind of a column: a date, a time, or a timestamp, each with or without a
+time zone.
+
 
 ## W61. Move the settings of usql from \set to \uset: Done
 
@@ -3373,7 +3531,19 @@ scripts follow. A session of `testdata/cli` records `\uset`.
 What a setting is not: it is not a variable, so `:pager` no longer interpolates.
 `ROW_COUNT` stays a script variable, because usql sets it for scripts.
 
-## W62. A compatibility mode for the output of psql and of the old usql
+## W62. A compatibility mode for the output of psql and of the old usql: Dropped
+
+Dropped on 2026-11-29. The maintainer decided that usql has no compatibility
+mode. An output style of psql becomes the default of usql only where the
+maintainer approves it:
+
+- Approved: a timestamp prints with no `T` and no `Z`, and a timestamptz
+  prints in the time zone of the session with its offset, as psql prints
+  them. Both moved to W60, which holds all three changes to dates and times.
+- Not approved: a bool as `t` and `f`, and `ERROR:` before an error of the
+  database. usql keeps `true` and `false`, and `error:`.
+
+The text below is from before the item was dropped.
 
 Source: requested on 2026-10-22, from the comparison of W63. When the overhaul
 of the input (rline, transit) is done, a setting of `\uset` turns on a strict
@@ -3481,7 +3651,16 @@ Open:
   are not compared, because PostgreSQL takes no literal of them.
 - JSON is not compared, because psql has no JSON output.
 
-## W64. Page all output through usql's own pager
+## W64. Page all output through usql's own pager: Done
+
+Status: done on 2026-11-29. The point that was open at the end of this item
+is fixed. When the shell cannot run the pager command, usql writes the output
+of the entry to the terminal and reports the error of the pager once. The
+shell exits with 127 when it does not find the command and with 126 when the
+command is not executable, and `pager/pager.go` reads both. Before, the
+output was lost.
+
+The text below is from before the item closed.
 
 Source: requested on 2026-10-28 and 2026-10-29. The pager did not work. tblfmt
 started it with `exec.Command(pagerCmd)`, so `PAGER="less -S"` failed. Its
@@ -3761,7 +3940,18 @@ more as a driver and its DSN. The maintainer decided against copying psql's
 form, and the design is open. Changing the fields of a URL is dburl's work (hard
 rule 2). Discussion: https://github.com/xo/usql/discussions/598
 
-## W70. A man page
+Decided on 2026-11-29: `\c` takes a partial URL, such as `//otherhost` or
+`/otherdb`. A new function of dburl merges it over the current URL. dburl
+has proposed `Merge(base *URL, partial string) (*URL, error)`, which waits
+for the approval of its maintainer.
+
+## W70. A man page: Superseded by W34
+
+Superseded on 2026-11-29. The maintainer merged this item into W34, which
+holds the decision: the release generates the man page with ox's `metadoc`,
+ships it in the archives, and commits nothing under `man/`.
+
+The text below is from before the item was merged.
 
 Source: pull request 521, and the maintainer on 2026-11-04. usql will ship a man
 page, but not now. The page in the pull request was written by hand and already
@@ -3871,6 +4061,8 @@ Done on 2026-11-08 on dbfwd v0.3.0. Checked against PostgreSQL 18 in a kind
 cluster from dbrun.
 
 ## W77. Dump a database, and copy between connections
+
+Decided on 2026-11-29: `\dump` and `--dump` take `-format sql|json|yaml`.
 
 Source: requested on 2026-11-08. At first nothing was to be built until a
 maintainer approved a design. Step 3 records the design that the maintainer
@@ -4173,7 +4365,14 @@ new `\copy`, and are decided with it.
    - None of the new databases has run through a usql dump yet. RELEASE.md
      holds the check for Trino and InfluxQL.
 
-## W78. SQL*Plus's slash line on Oracle
+## W78. SQL*Plus's slash line on Oracle: Dropped
+
+Dropped on 2026-11-29. The maintainer decided that a line with only `/` stays
+statement text on every database, as transit's D138 says. usql does not end
+or run a statement at such a line. RELEASE.md says so under "Input", and a
+script for Oracle ends each statement with `;`.
+
+The text below is from before the item was dropped.
 
 Source: found on 2026-11-08, while checking `\errverbose` on Oracle 21c. The
 maintainer asked for this item.
@@ -4234,8 +4433,12 @@ statement and waits on its own standard input, and where the data lines go.
 
 Source: the maintainer asked for this plan on 2026-11-09, and answered its
 questions the same day. It was built on 2026-11-09, and D6 records the model.
-One question is still open in [PLAN.md](PLAN.md): how an alias takes arguments.
-Until a maintainer answers it, an alias takes none, and an argument is an error.
+One question stayed open in [PLAN.md](PLAN.md): how an alias takes arguments.
+Until it is built, an alias takes none, and an argument is an error.
+
+Decided on 2026-11-29: an alias takes arguments. While the alias runs, usql
+sets them as the variables `arg1`, `arg2` and so on. This answers the
+question of PLAN.md, which no longer holds it.
 
 ### How it was built
 
@@ -4444,7 +4647,18 @@ xheader_width` writes psql's messages, and Tab after it offers `full`,
 `column` and `page`. `TestXheaderWidth` compares the output of each value
 with the recordings of psql 18.6 above, for borders 0, 1 and 2.
 
-## W82. A dump fixture with the hard objects of each product
+## W82. A dump fixture with the hard objects of each product: Done
+
+Status: done on 2026-11-29. dbmeta built the fixture on 2026-11-10 (its
+D291). usql ran the round trip on it five times, and "First results" to
+"Fifth results" below record each round. In the fifth, the round trip had no
+error on SQLite, DuckDB, PostgreSQL 17, MariaDB 10.6, MySQL 8.4, SQL Server
+2022 and Oracle 21c, and the second dump equaled the first. The faults that
+remain belong to dbmeta, and RELEASE.md lists those that change data under
+"Known gaps". The test that this item left undecided is W88: a usql test of
+the round trip on the fixture.
+
+The text below is from before the item closed.
 
 Source: asked by the maintainer on 2026-11-10, for W77. The maintainer agreed
 the specification below on the same day, after a review by three other
@@ -4824,6 +5038,13 @@ The `--help` example of the README was generated again on 2026-11-27 with
 
 ## W84. A browser build of usql
 
+Progress, 2026-11-29: the code of usql builds for `GOOS=js`, and the tests of
+`drivers`, `handler` and the root package pass under `-tags sqlite3wasm`.
+Two things are open. tblfmt imports consolesize-go, which stops the js build
+until tblfmt releases its fix. The program that starts usql in a browser
+waits on the shared repository below. "What is left" under "The driver" has
+the details.
+
 Source: notes from the hail session on 2026-11-28. hail
 (`github.com/xo/hail`) is a shell in pure Go that uses ox, rline and
 transit. It will have a build that runs in a browser, so that a reader can
@@ -4929,13 +5150,12 @@ What is left:
 1. `drivers/sqlite3wasm` takes sqlite3wasm v0.1.0, from 2026-11-29, with
    the hooks `Err`, `ConvertBytes` and `TxStatus`. Its error writes
    `\errverbose` itself. `go build -tags sqlite3wasm` links it in place of
-   `sqlite3` and `moderncsqlite`, and wazero runs SQLite. The tests of usql
-   do not pass under the tag yet. They assume that `sq:` opens `sqlite3` or
-   `moderncsqlite`, that the handler tests link `moderncsqlite`, and that
-   SQLite reads files on disk, which sqlite3wasm does not. The failing tests
-   are in `drivers/url_test.go`, the handler tests, and
-   `TestRegistryIsKeyedByScheme` and `TestDriverSeeMatchesDburl` in
-   `driverdoc_test.go`.
+   `sqlite3` and `moderncsqlite`, and wazero runs SQLite. Done on
+   2026-11-29: the tests of the packages `drivers` and `handler` and of the
+   root package pass under `-tags sqlite3wasm`. Before, they assumed that
+   `sq:` opens `sqlite3` or `moderncsqlite`, that the handler tests link
+   `moderncsqlite`, and that SQLite reads files on disk, which sqlite3wasm
+   does not.
 2. The tutorial loads a database that the page fetched with
    `sqlite3wasm.Preload(name, data)`, which the maintainers chose on
    2026-11-29 (sqlite3wasm's D9). The program that starts usql in the
@@ -4947,7 +5167,11 @@ What is left:
    `-tags no_drivers`, two packages failed: tblfmt v0.24.0 imports
    `github.com/nathan-fiscaletti/consolesize-go`, which has no files for js,
    and `run.go` calls `osfs.WithBoundOS` of go-billy, which js does not
-   have. Every other package compiled.
+   have. Every other package compiled. The code of usql itself builds for
+   `GOOS=js` since the same day. `configfs_js.go` gives the configuration
+   directory a file system in memory, and `configfs.go` keeps
+   `osfs.WithBoundOS` for every other system. tblfmt still stops the build.
+   tblfmt has a fix staged for its next release, likely v0.24.1.
 
 ### Open question for a maintainer
 
@@ -4957,7 +5181,17 @@ and DeepSeek preferred. hail ships a TinyGo build, and usql builds with
 standard Go. The maintainer chose on 2026-11-28 to decide this when both
 browser builds exist and their sizes can be measured.
 
-## W85. A one-character answer to `\prompt` deletes a line of the history
+## W85. A one-character answer to `\prompt` deletes a line of the history: Done
+
+Status: done on 2026-11-29. `readUnrecorded` in `handler/handler.go` reads
+the answer to `\prompt` and a row of a copy typed at a terminal. It keeps a
+copy of the history before the read, and puts the history back from the copy
+when the read changed it. So neither removes an entry from the history any
+more. Before, a one-character answer such as `y` removed the entry before
+it, and an answer equal to an earlier entry removed that entry, because rline
+moves an earlier copy of a line to the newest place.
+
+The text below is from before the item closed.
 
 Source: found on 2026-11-29 by the agent that fixed W79.
 
@@ -4982,6 +5216,26 @@ with apt, and that apt upgrades it:
       | sudo tee /etc/apt/sources.list.d/usql.list
     sudo apt update
     sudo apt install usql
+
+### Status
+
+Built on 2026-11-29, and not yet turned on. `.github/workflows/apt.yml` and
+`.github/apt/nfpm.yaml` exist. The workflow builds a package with nFPM from
+each `usql_static` archive. It writes the index with apt-ftparchive from the
+last three releases, and signs it. It publishes `usql.gpg` from the signing
+key, and uploads the repository to R2. So it uses apt-ftparchive and not
+aptly or reprepro, as the steps below suggested.
+
+The workflow does nothing until the repository variable `APT_ENABLED` is
+`true`. Before a maintainer sets it, a maintainer makes the bucket, connects
+`apt.usql.app` to it, and adds these secrets to `xo/usql`:
+
+- `APT_GPG_PRIVATE_KEY`
+- `APT_GPG_PASSPHRASE`
+- `R2_ACCOUNT_ID`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- `R2_BUCKET`
 
 ### Build the package from the static binary
 
@@ -5034,8 +5288,8 @@ that finds the repository current changes nothing. For a new release, it:
 1. Make the R2 bucket, and connect `apt.usql.app` to it.
 2. Make a signing key for the repository only, with no other use. Store the
    private key and the R2 credentials as secrets of `xo/usql`.
-3. Publish the public key as `usql.gpg` in the bucket, and write its
-   fingerprint on the install page of usql.app.
+3. Write the fingerprint of the key on the install page of usql.app. The
+   workflow publishes the public key as `usql.gpg`.
 
 ### Other hosts
 
@@ -5045,6 +5299,18 @@ account. A Launchpad PPA serves Ubuntu only. It builds from source with no
 network, so it needs the Go modules vendored.
 
 ## W87. Answer scanner reports with govulncheck, OpenVEX and a security policy
+
+Progress, 2026-11-29: parts 1 and 2 below are done.
+
+- `.github/workflows/vuln.yml` runs `govulncheck` on each push, on each pull
+  request and once a day. It fails only for a known vulnerability in code
+  that usql calls. It found none on 2026-11-29.
+- Each release attaches `usql-VERSION.vex.json`, an OpenVEX document that
+  `govulncheck` writes in `.github/workflows/release.yml`.
+
+Decided on 2026-11-29: the security policy of part 3 goes in
+`docs/SECURITY.md`, and a report goes through the private vulnerability
+reporting of GitHub.
 
 Source: W4b, carried over when W4 closed on 2026-11-29.
 
@@ -5070,3 +5336,44 @@ dropped, because issues are switched off on `xo/usql`.
 
 Keep taking the updates of the dependencies. They clear most scanners with no
 further work.
+
+## W88. Test the dump round trip on dbmeta's dump fixture
+
+Source: the maintainer decided on 2026-11-29, when W82 closed. W82 left open
+where the test of the round trip lives.
+
+usql gets a test that runs the round trip of W82 on dbmeta's dump fixture.
+It loads the fixture, dumps it with usql, loads the dump into an empty
+database, and compares the two. It compares the values of the rows and
+dbmeta's snapshots of the two databases, and not the count of the rows of
+each table, which `TestDump` in `drivers/dump_test.go` compares today.
+
+The test is opt in. It reads the URL of the database from `USQL_TEST_URL`,
+as the tests of `drivers/dbrun_test.go` do, and skips when it is not set
+(hard rule 6). It starts no database. `dbrun fixture dump <selector>` builds
+the fixture (hard rule 7).
+
+## W89. Drivers that write global process state leave the default build
+
+Source: the maintainer decided on 2026-11-29. `TestNoDriverWritesProcessState`
+of W20 found five drivers that write global process state from `init()`,
+which hard rule 9 of AGENTS.md forbids.
+
+| Driver | What its `init()` does |
+| --- | --- |
+| voltdb | `github.com/VoltDB/voltdb-client-go/voltdbclient` calls `log.SetFlags(log.Lshortfile)`, which changes the flags of the standard logger. |
+| saphana | `github.com/SAP/go-hdb/driver` defines the flags `-hdb.protTrace` and `-hdb.sqlTrace` on `flag.CommandLine`. |
+| chai | It imports pebble, which imports `github.com/prometheus/client_golang`, which imports `expvar`. `expvar` adds the route `/debug/vars` to `http.DefaultServeMux`. |
+| ydb | It imports `google.golang.org/grpc`, which imports `golang.org/x/net/trace`. That package adds the routes `/debug/requests` and `/debug/events` to `http.DefaultServeMux`. The build tag `grpcnotrace` removes them. |
+| flightsql | The same as ydb, through `google.golang.org/grpc`. |
+
+What the maintainer decided:
+
+1. Each of the five leaves the default build and the release. Only its own
+   build tag links it.
+2. Each problem is reported to the upstream project of the driver.
+3. If the problem of a driver is not fixed by 2027-02-28, the driver is
+   removed from usql. Its scheme is then removed from dburl.
+
+Until a driver leaves the default build, `processStateExemptions` in
+`globalstate_test.go` holds its findings.

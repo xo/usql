@@ -14,9 +14,16 @@ file, not here. When a check finds a fault, record it in
 Read these first. Some of them can stop the release.
 
 - `%R` in a prompt shows only `=`, `@` or `-`, because rline draws one prompt
-  for an entry. rline's backlog item 33 holds a prompt for each row.
-- ODBC no longer reads `usql_trim`, and csvq's `SHOW` prints nothing. W28
-  holds them.
+  for an entry. rline's backlog item 33 holds a prompt for each row. The
+  prompt escape `%l` is not written (W26).
+- ODBC no longer reads `usql_trim`, and the key is dropped for good. csvq's
+  `SHOW` prints nothing, because csvq prints its answer and returns no rows.
+  The maintainer decided both on 2026-11-29 (W28).
+- A binary value on SQLite and DuckDB, through the drivers sqlite3,
+  moderncsqlite and duckdb, prints as `\x00\xffA` and not as `\x00ff41`.
+  dbmeta says which columns are binary only for cassandra, hana, mysql,
+  oracle, postgres, presto, sqlserver, trino and vertica. usql asked dbmeta
+  for the others.
 - With libpq, an xid8 column is aligned to the left, where psql aligns it to
   the right. lib/pq gives the column no database type name, so usql cannot
   find its type (W63).
@@ -242,6 +249,16 @@ package and the `stmt` package (W36).
   `END` of a PL/SQL unit. It now also keeps the `;` after `END name;`, which
   ends a package and a package body. Write each `;` inside a package, and
   inside the declarations of a unit before its `BEGIN`, as `\;`, as in psql.
+- `\\` separates a meta command from a meta command or a statement after it
+  on the same line, as in psql, so `\echo a \\ \echo b` prints two lines
+  (W35). Before, usql printed `Invalid command \`.
+- `\prompt` in a file of `\i`, `-f` or `init.sql` reads its answer from the
+  terminal, or from standard input with `-f`, as in psql (W3). Before, it
+  read the next line of the file as its answer.
+- The answer to `\prompt` and a row of a copy typed at a terminal no longer
+  remove an entry from the history (W85). Before, a one-character answer
+  such as `y` removed the entry before it, and an answer equal to an earlier
+  entry removed that entry.
 
 ### Metadata: dbmeta and psql's describe commands
 
@@ -317,12 +334,29 @@ It has no metadata query of its own (D3, D4).
 usql's own settings left `\set` for the new `\uset`, which works as `\pset` does
 (W61). `\set` is only for script variables, and its `:name` interpolation.
 
-- The settings are echo_hidden, editor, encoding, fetch_count, on_error_stop,
-  pager, prompt1, prompt2, quiet, show_host_information, sslmode, syntax_hl,
-  syntax_hl_format, syntax_hl_override_bg, syntax_hl_style and term_graphics.
+- The settings are echo, echo_hidden, editor, encoding, fetch_count,
+  on_error_stop, pager, prompt1, prompt2, prompt3, quiet,
+  show_host_information, sslmode, syntax_hl, syntax_hl_format,
+  syntax_hl_override_bg, syntax_hl_style and term_graphics.
 - prompt2 is the prompt of the rows after the first in an entry. Its default
   is the same as prompt1's, and its `%R` shows `-`, so a continued statement
   shows `pg:user@host/db-> ` as psql does.
+- prompt3 is new. It is the prompt for each row of a `COPY ... FROM STDIN`
+  that is typed at a terminal, with the default `>> `, as psql's PROMPT3.
+  Its `%R` shows nothing.
+- echo is new, and works as psql's ECHO. `-a` or `--echo-all`, `-b` or
+  `--echo-errors`, and `-e` or `--echo-queries` set it to `all`, `errors` or
+  `queries`, and its default is `none`. `all` writes each line of a script
+  or of `-c` before it runs. `queries` writes each query before it runs.
+  `errors` writes `STATEMENT:` and the failed query to standard error. Set
+  it with `\uset echo VALUE`. `\set ECHO` is refused, as for the other
+  settings (D6).
+- The prompt escapes `%w`, `%~`, `%:name:`, `` %`command` ``, `%[` and `%]`
+  work as in psql (W26). `%w` gives spaces as wide as the last row of the
+  last prompt1, so that prompt2 and prompt3 line up with it. A prompt escape
+  `%0xNN` gives the byte with the hexadecimal code NN. Before, a code with a
+  letter, such as `%0x1b`, did not work. `%#` does not yet show `#` for a
+  superuser (W3).
 - `\uset` shows every setting as a table, `\uset NAME` shows one, and `\uset NAME
   VALUE` sets it and says so. A value is read as an argument of any meta command.
 - `\set pager less` and `\unset quiet` are errors that say to use `\uset`, so a
@@ -420,6 +454,10 @@ commands, `\?`, `\drivers`, `\echo`, and the listings of `\config`, `\set`,
   usql keeps running. Ctrl-Z stops both. The editor of `\e` and the shell of
   `\!` run the same way, so Ctrl-C in them no longer ends usql.
 - An error goes after the output of its entry, not into the middle of it.
+- When the shell cannot run the pager command, usql writes the output of the
+  entry to the terminal and reports the error of the pager once. The shell
+  exits with 127 when it does not find the command, and with 126 when the
+  command is not executable. Before, the output was lost.
 
 ### The fields of a driver
 
@@ -454,6 +492,10 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   drivers (W84). It is for usql in a browser. Every database is in memory,
   so a name such as `books.db` reads and writes no file. The README has no row
   for it, because dburl v0.59.0 defines its scheme only under the same tag.
+  The tests of `drivers`, `handler` and the root package pass under the tag.
+  The code of usql builds for `GOOS=js`, where the configuration directory
+  is a file system in memory. The whole build for `GOOS=js` still fails,
+  because tblfmt v0.24.0 imports consolesize-go, which has no files for js.
 - postgres:// opens through pgx. lib/pq is the libpq driver. A build with
   libpq and no pgx gives postgres:// and its aliases to libpq, as a build
   with moderncsqlite and no sqlite3 does for sqlite3. The README lists pgx and
@@ -477,11 +519,13 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   columns and no rows has its header, and expanded, html and asciidoc output
   match psql. `\pset format` takes wrapped, latex, latex-longtable and
   troff-ms.
-- A binary value prints as psql prints a bytea, on every database: `\x` and
-  lower case hex, and `\x` alone for an empty value. dbmeta v0.27.0 says
-  which column types are binary (its D258), and tblfmt v0.21.1 writes the
-  text in every format. usql printed a binary value with Go escapes before,
-  as in `"\x15\x1C/\x00"`. An Oracle
+- A binary value prints as psql prints a bytea, on each database where
+  dbmeta says which column types are binary: `\x` and lower case hex, and
+  `\x` alone for an empty value. dbmeta says it since v0.27.0 (its D258),
+  and v0.51.1 says it for Cassandra, SAP HANA, MySQL, Oracle, PostgreSQL,
+  Presto, SQL Server, Trino and Vertica. tblfmt v0.21.1 writes the text in
+  every format. "Known gaps" says what SQLite and DuckDB print. usql printed
+  a binary value with Go escapes before, as in `"\x15\x1C/\x00"`. An Oracle
   `RAW(16)` whose column name holds `id`, in any case, such as `staff_id`
   or `GUID`, is how Oracle stores a GUID, and prints as a lower case UUID,
   as a PostgreSQL uuid and a SQL Server uniqueidentifier print (dbmeta
@@ -950,6 +994,31 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `env.HelpEnviron` lists the variables of the environment. None of these
   packages links a driver, the handler, rline or the chart renderer. The help
   that usql writes is the same as before.
+- `usql -f -` reads the script from standard input, as psql does (W24). An
+  error names the input `<stdin>`. A second `-f -` runs nothing. `-c -`
+  runs the text `-`, as in psql.
+- usql sets psql's automatic variables (W3). After each query it sets
+  `ERROR`, `SQLSTATE`, `LAST_ERROR_MESSAGE` and `LAST_ERROR_SQLSTATE`. After
+  `\!` and a backtick it sets `SHELL_ERROR` and `SHELL_EXIT_CODE`. On
+  connect it sets `DBNAME`, `HOST`, `PORT`, `USER` and
+  `SERVER_VERSION_NAME`, and it unsets them on disconnect. At start it sets
+  `VERSION`, `VERSION_NAME` and `VERSION_NUM`. `SQLSTATE` is empty for a
+  driver that gives none, such as SQLite and SQL Server. usql does not set
+  `SERVER_VERSION_NUM` yet.
+- `TestNoDriverWritesProcessState` in `globalstate_test.go` fails when the
+  init function of a driver changes global process state, such as the
+  default logger, `flag.CommandLine` or `http.DefaultServeMux` (W20). It
+  found five drivers that do, and W89 holds them.
+- `TestDocNumbers` in `docs_test.go` checks the numbers that the documents
+  state against the code (W19).
+- `.github/workflows/vuln.yml` runs govulncheck on each push, on each pull
+  request and once a day. It fails only for a known vulnerability in code
+  that usql calls (W87).
+- Each release attaches `usql-VERSION.vex.json`, an OpenVEX document from
+  govulncheck. A scanner that reads it can stop reporting a vulnerability in
+  code that usql does not call (W87).
+- A new workflow, `.github/workflows/apt.yml`, publishes packages for Debian
+  and Ubuntu to apt.usql.app, once a maintainer enables it (W86).
 
 ### Fixes found while writing usql.app
 
@@ -1026,7 +1095,8 @@ wrong. Each fix has a test.
   does. Before, usql did not finish such a script, and had to be stopped. The
   pgx driver and the lib/pq driver both copy this way. When the copy fails,
   usql drops its rows and does not run them as statements. At a terminal,
-  usql asks for the rows with the prompt `>>`. dbmeta v0.51.0 decides which
+  usql asks for the rows with the prompt of the setting prompt3, `>> ` by
+  default. dbmeta v0.51.0 decides which
   statements are such a copy (its D307).
 - A `\o` in a file of `\i` stays on after the file ends, as in psql. A file
   of `\i` writes to the output that `\o` set before it, and a `\q` in the
