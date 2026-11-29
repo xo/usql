@@ -34,6 +34,7 @@ var (
 	Banner                    = `the universal command-line interface for SQL databases`
 	CommandHelpHint           = `hint: try "` + CommandName + ` --help" for more information.`
 	GoInstallHint             = "\nthis build of usql leaves out the %s driver. try:\n\n  go install github.com/xo/usql@%s\n\n"
+	GoInstallOptInHint        = "\nthe %s driver is opt-in: only a build of usql that names its tag includes it. try:\n\n  go install -tags %s github.com/xo/usql@%s\n\n"
 	NotConnected              = `(not connected)`
 	HelpPrefix                = `help`
 	QuitPrefix                = `quit`

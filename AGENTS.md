@@ -63,7 +63,9 @@ add a row for it or delete it.
    works, because only that build links every driver. A duplicate scheme or
    alias panics at registration time, which a build that leaves a driver out
    does not reach. Also build with `-tags 'no_drivers <tag>'`, which finds a
-   driver that compiles only beside another.
+   driver that compiles only beside another. The build with no tags does not
+   link an opt-in driver (rule 10). For a change to one, also build and test
+   with its tag and no other.
 
 5. Compilation is not evidence that a driver works. Nearly every field of
    `drivers.Driver` is optional, so a driver that cannot connect still
@@ -91,12 +93,22 @@ add a row for it or delete it.
     driver out, and `no_drivers` leaves out every driver that the build does
     not name by its tag. A driver that needs no hook gets no package under
     `drivers`. It gets an entry in `plainDrivers` in `gen.go`.
-    One exception exists. A driver in `tagOnlyDrivers` in `gen.go` is linked
+    Two exceptions exist. Do not add a driver to either of them without a
+    maintainer.
+    The first is a driver in `tagOnlyDrivers` in `gen.go`. It is linked
     only when the build names its tag, and in that build it replaces the
     drivers of its entry. dburl defines its scheme only under the same tag,
     so the README has no row for it. `sqlite3wasm`, for usql in a browser
-    (W84), is the only one. The maintainer decided it on 2026-11-29. Do not
-    add another without a maintainer.
+    (W84), is the only one. The maintainer decided it on 2026-11-29.
+    The second is an opt-in driver, which is a driver in `optInDrivers` in
+    `gen.go`. It is linked only when the build names its tag, with or
+    without `no_drivers`, and it replaces no driver. The default build and
+    the release builds do not link it. The README marks its row with ‡.
+    A driver is opt-in because it breaks hard rule 9, and its entry says
+    how. The maintainer decided it on 2026-11-29, for the drivers that
+    `TestNoDriverWritesProcessState` found. Each fault is reported
+    upstream. If the fault is not fixed by 2027-02-28, the driver leaves
+    usql. That test exempts a finding only for an opt-in driver.
 
 11. The repository root holds four documents: `README.md`, `AGENTS.md`,
     `CLAUDE.md` and `CONTRIBUTING.md`. Every other document goes under

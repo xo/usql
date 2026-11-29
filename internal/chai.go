@@ -1,4 +1,4 @@
-//go:build (!no_drivers || chai) && !no_chai
+//go:build chai && !no_chai
 
 package internal
 

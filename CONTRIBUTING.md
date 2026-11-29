@@ -35,9 +35,11 @@ of its package. `gen.go` adds that constraint to the file it generates in
 `internal`. The comment of the duckdb package has `Build: !(linux && arm)`,
 because its prebuilt library has no 32 bit arm build.
 
-usql has one build. A build with no tags has every driver. The tag `no_<tag>`
-leaves one driver out, and `no_drivers` leaves out every driver that the build
-does not name by its tag.
+usql has one build. A build with no tags has every driver except the opt-in
+drivers of `optInDrivers` in `gen.go`. The tag `no_<tag>` leaves one driver
+out, and `no_drivers` leaves out every driver that the build does not name by
+its tag. A build has an opt-in driver only when it names the tag of that
+driver.
 
 ## Building duckdb on Windows
 
@@ -97,6 +99,10 @@ driver in the tree and out of the build. A driver with any of these faults is
 fixed upstream first, or removed. Each is detectable rather than a matter of
 taste. Run the detection against the whole module, not only the driver
 package, because the fault is usually several levels down a transitive import.
+
+The one exception is an opt-in driver of `optInDrivers` in `gen.go`. It stays
+in the tree, out of the default build, for a fixed time while its upstream
+fixes the fault. Hard rule 10 of `AGENTS.md` describes it.
 
 Mutating process-global state from `init`. That covers the standard logger, the
 default slog logger, `os.Stdout` and `os.Stderr`, signal handling,
@@ -422,6 +428,11 @@ beside it:
 
 SQLite and DuckDB need no `start`. For an embedded database, `dbrun fixture`
 runs the `usql` on your PATH to load the fixture, so build usql first.
+
+The build with no tags does not link an opt-in driver of `optInDrivers` in
+`gen.go`. To test the database of an opt-in driver, add the tag of that driver
+to `go test`, as in `go test -tags ydb`. For an embedded database, build the
+usql on your PATH with the same tag.
 
 When `pg_dump` and `psql` are on the path for PostgreSQL, or `mysqldump` and
 `mysql` for MySQL, `TestDump` also compares with that tool. It loads a dump

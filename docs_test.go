@@ -253,13 +253,15 @@ func splitList(s string) []string {
 }
 
 // linkedByDefault returns the scheme name of each driver that the build with
-// no tags links. That is every known driver except the ones that only their
-// own tag links.
+// no tags links. That is every known driver except the tag-only and the
+// opt-in drivers, which only their own tag links.
 func linkedByDefault() map[string]bool {
 	names := make(map[string]bool)
-	tagOnly := internal.TagOnlyDrivers()
+	tagOnly, optIn := internal.TagOnlyDrivers(), internal.OptInDrivers()
 	for tag, name := range internal.KnownBuildTags() {
-		if _, ok := tagOnly[tag]; !ok {
+		_, isTagOnly := tagOnly[tag]
+		_, isOptIn := optIn[tag]
+		if !isTagOnly && !isOptIn {
 			names[name] = true
 		}
 	}

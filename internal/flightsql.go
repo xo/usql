@@ -1,4 +1,4 @@
-//go:build (!no_drivers || flightsql) && !no_flightsql
+//go:build flightsql && !no_flightsql
 
 package internal
 

@@ -22,6 +22,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xo/usql/internal"
 )
 
 // initState is the global process state as package initialization left it.
@@ -32,8 +34,9 @@ var initState = readProcessState()
 
 // exemption lets TestNoDriverWritesProcessState pass over one finding.
 type exemption struct {
-	// drivers are the scheme names of the drivers that cause the finding. The
-	// exemption holds only in a build that links one of them.
+	// drivers are the scheme names of the drivers that cause the finding. Each
+	// one must be an opt-in driver. The exemption holds only in a build that
+	// links one of them, which is a build that names its tag.
 	drivers []string
 	// reason says why the finding is allowed, or what it waits for.
 	reason string
@@ -44,6 +47,12 @@ type exemption struct {
 // prints it. Each entry needs a reason. An entry that the test no longer finds
 // in a build that links its drivers is an error, so that it is removed.
 //
+// Only an opt-in driver can have an entry. The maintainer decided on
+// 2026-11-29 that a driver that writes process state leaves the default build
+// and becomes opt-in, and that it leaves usql on the date in optInDrivers of
+// gen.go if its upstream does not fix it. So the default build needs no entry,
+// and a build that names the tags of the opt-in drivers checks the entries.
+//
 // The csvq driver calls csvq.SetStdout in its init function. That sets where
 // the csvq library writes its own output. It is state of that library, not of
 // the process, so the test does not see it and it needs no entry.
@@ -52,37 +61,39 @@ var processStateExemptions = map[string]exemption{
 		drivers: []string{"voltdb"},
 		reason: "github.com/VoltDB/voltdb-client-go/voltdbclient calls" +
 			" log.SetFlags(log.Lshortfile) in init. This breaks rule 9 of AGENTS.md." +
-			" Found on 2026-11-29. It waits for a maintainer to decide whether voltdb stays",
+			" Found on 2026-11-29. voltdb is opt-in until upstream fixes it",
 	},
 	"flag -hdb.protTrace": {
 		drivers: []string{"hdb"},
 		reason: "github.com/SAP/go-hdb/driver defines the flag on flag.CommandLine in init." +
 			" usql does not parse its command line with the flag package, so the flag has no" +
-			" effect. Found on 2026-11-29. It waits for a maintainer",
+			" effect. Found on 2026-11-29. saphana is opt-in until upstream fixes it",
 	},
 	"flag -hdb.sqlTrace": {
 		drivers: []string{"hdb"},
 		reason: "github.com/SAP/go-hdb/driver defines the flag on flag.CommandLine in init." +
 			" usql does not parse its command line with the flag package, so the flag has no" +
-			" effect. Found on 2026-11-29. It waits for a maintainer",
+			" effect. Found on 2026-11-29. saphana is opt-in until upstream fixes it",
 	},
 	"http.Handle /debug/requests": {
 		drivers: []string{"flightsql", "ydb"},
 		reason: "google.golang.org/grpc imports golang.org/x/net/trace, which adds the route" +
 			" in init. The build tag grpcnotrace removes it. usql serves nothing from" +
-			" http.DefaultServeMux. Found on 2026-11-29. It waits for a maintainer",
+			" http.DefaultServeMux. Found on 2026-11-29. flightsql and ydb are opt-in until" +
+			" upstream fixes it",
 	},
 	"http.Handle /debug/events": {
 		drivers: []string{"flightsql", "ydb"},
 		reason: "google.golang.org/grpc imports golang.org/x/net/trace, which adds the route" +
 			" in init. The build tag grpcnotrace removes it. usql serves nothing from" +
-			" http.DefaultServeMux. Found on 2026-11-29. It waits for a maintainer",
+			" http.DefaultServeMux. Found on 2026-11-29. flightsql and ydb are opt-in until" +
+			" upstream fixes it",
 	},
 	"http.Handle /debug/vars": {
 		drivers: []string{"chai"},
 		reason: "chai imports pebble, which imports github.com/prometheus/client_golang," +
 			" which imports expvar. expvar adds the route in init. usql serves nothing from" +
-			" http.DefaultServeMux. Found on 2026-11-29. It waits for a maintainer",
+			" http.DefaultServeMux. Found on 2026-11-29. chai is opt-in until upstream fixes it",
 	},
 }
 
@@ -179,7 +190,11 @@ func readProcessState() processState {
 // register itself with database/sql and do nothing else. This test is the
 // cheap version of W20. It reads the global process state after every package
 // is initialized, and compares it with the state that Go starts with. The
-// build that names no tag links every driver, so that build checks them all.
+// build that names no tag links every driver but the opt-in drivers, and finds
+// nothing. A build that names the tags of the opt-in drivers checks the
+// exemptions of processStateExemptions, as in:
+//
+//	go test -tags 'chai flightsql saphana voltdb ydb' -run TestNoDriverWritesProcessState .
 //
 // The test cannot see a call to signal.Notify, and it does not check
 // rand.Seed, which does nothing since Go 1.24.
@@ -241,6 +256,20 @@ func TestNoDriverWritesProcessState(t *testing.T) {
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.routes)) {
 		report("http.Handle "+path, "http.DefaultServeMux serves %s with the pattern %s", path, s.routes[path])
+	}
+	optIn := make(map[string]bool)
+	known := internal.KnownBuildTags()
+	for tag := range internal.OptInDrivers() {
+		optIn[known[tag]] = true
+	}
+	for _, name := range slices.Sorted(maps.Keys(processStateExemptions)) {
+		for _, driver := range processStateExemptions[name].drivers {
+			if !optIn[driver] {
+				t.Errorf("processStateExemptions has an entry for %s that names the driver %s,"+
+					" which is not opt-in. Only an opt-in driver can have an entry. See"+
+					" optInDrivers in gen.go and rule 10 of AGENTS.md.", name, driver)
+			}
+		}
 	}
 	linked := linkedDrivers(t)
 	applies := func(e exemption) bool {

@@ -1,4 +1,4 @@
-//go:build (!no_drivers || ydb) && !no_ydb
+//go:build ydb && !no_ydb
 
 package internal
 

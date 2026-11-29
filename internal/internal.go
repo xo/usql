@@ -77,3 +77,16 @@ func TagOnlyDrivers() map[string][]string {
 		"sqlite3wasm": {"sqlite3", "moderncsqlite"},
 	}
 }
+
+// OptInDrivers returns the drivers that a build links only when it names
+// their tag, keyed by the tag, each with the date on which it leaves usql.
+// They replace no other driver, and they are in KnownBuildTags.
+func OptInDrivers() map[string]string {
+	return map[string]string{
+		"chai":      "2027-02-28",
+		"flightsql": "2027-02-28",
+		"saphana":   "2027-02-28",
+		"voltdb":    "2027-02-28",
+		"ydb":       "2027-02-28",
+	}
+}

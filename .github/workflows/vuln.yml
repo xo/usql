@@ -41,6 +41,8 @@ jobs:
       # govulncheck reads the code with the Go that setup-go installs, which is
       # the latest stable release. An older govulncheck can fail to read the
       # code of a newer Go, so this takes the latest govulncheck too. A build
-      # with no tags links every driver, so this checks all of them
+      # with no tags links every driver that a release links, so this checks
+      # all of them. It does not check the opt-in drivers of gen.go, which no
+      # release links
       - name: Run govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest -show verbose ./...

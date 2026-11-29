@@ -1,4 +1,4 @@
-//go:build (!no_drivers || voltdb) && !no_voltdb
+//go:build voltdb && !no_voltdb
 
 package internal
 

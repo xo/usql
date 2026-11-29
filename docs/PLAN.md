@@ -23,6 +23,9 @@ a `D` number.
   drivers.
 - usql has one build, with every driver. `no_<tag>` leaves one driver out, and
   `no_drivers` leaves out every driver that the build does not name by its tag.
+  An opt-in driver, of `optInDrivers` in `gen.go`, is in a build only when the
+  build names its tag. Each one breaks hard rule 9 of `AGENTS.md`, and leaves
+  usql if its upstream does not fix it in time.
   A driver with no hooks has no package, and `gen.go` writes its import and its
   registration into `internal/` (W52).
 - What describes a database (the lexical forms, the placeholder of `\copy`, the

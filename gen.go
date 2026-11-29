@@ -71,6 +71,9 @@ func run(licenseStart int, licenseAuthor string) error {
 	if err := loadPlainDrivers(); err != nil {
 		return err
 	}
+	if err := markOptInDrivers(); err != nil {
+		return err
+	}
 	if err := loadCommands(filepath.Join(wd, "metacmd", "cmds.go")); err != nil {
 		return err
 	}
@@ -152,6 +155,25 @@ func loadPlainDrivers() error {
 	return nil
 }
 
+// markOptInDrivers marks each driver in optInDrivers as opt-in.
+func markOptInDrivers() error {
+	for _, tag := range slices.Sorted(maps.Keys(optInDrivers)) {
+		v, ok := allDrivers[tag]
+		switch {
+		case !ok:
+			return fmt.Errorf("opt-in driver %q is not a driver with a package under drivers or an entry in plainDrivers", tag)
+		case optInDrivers[tag].Reason == "":
+			return fmt.Errorf("opt-in driver %q has no reason", tag)
+		}
+		if _, err := time.Parse(time.DateOnly, optInDrivers[tag].Remove); err != nil {
+			return fmt.Errorf("opt-in driver %q has a removal date that is not YYYY-MM-DD: %w", tag, err)
+		}
+		v.OptIn = true
+		allDrivers[tag] = v
+	}
+	return nil
+}
+
 // loadCommands loads command descriptions.
 func loadCommands(name string) error {
 	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ParseComments)
@@ -227,7 +249,11 @@ func writeInternal(wd string) error {
 		}
 		tagOnlyStr += fmt.Sprintf("\n%q: {%s},", tag, strings.Join(names, ", "))
 	}
-	buf, err := format.Source([]byte(fmt.Sprintf(internalGo, knownStr, tagOnlyStr)))
+	var optInStr string
+	for _, tag := range slices.Sorted(maps.Keys(optInDrivers)) {
+		optInStr += fmt.Sprintf("\n%q: %q,", tag, optInDrivers[tag].Remove)
+	}
+	buf, err := format.Source([]byte(fmt.Sprintf(internalGo, knownStr, tagOnlyStr, optInStr)))
 	if err != nil {
 		return err
 	}
@@ -248,7 +274,7 @@ func writeInternal(wd string) error {
 				also = append(append(also, d.Tag), d.Tags...)
 			}
 		}
-		tags := buildConstraint(v.Tag, v.Tags, also, v.Build)
+		tags := buildConstraint(v.Tag, v.Tags, also, v.Build, v.OptIn)
 		// a driver that a tag-only driver replaces goes when its tag is set
 		for _, t := range slices.Sorted(maps.Keys(tagOnlyDrivers)) {
 			if slices.Contains(tagOnlyDrivers[t], v.Tag) {
@@ -282,7 +308,7 @@ func writeInternal(wd string) error {
 	// not drivers: they register no URL scheme and they are absent from
 	// KnownBuildTags and from the driver table in the README.
 	for _, v := range features {
-		tags := buildConstraint(v.Tag, nil, nil, v.Build)
+		tags := buildConstraint(v.Tag, nil, nil, v.Build, false)
 		buf, err := format.Source([]byte(fmt.Sprintf(internalFeatureGo, tags, v.Pkg, v.Desc)))
 		if err != nil {
 			return err
@@ -311,9 +337,15 @@ func writeInternal(wd string) error {
 // extra is a constraint of its own, taken from a Build: entry. A driver or a
 // feature that cannot compile everywhere states so there, and it is combined
 // here rather than in build.sh, so that `go build -tags ...` excludes it too.
-func buildConstraint(tag string, also, deps []string, extra string) string {
+//
+// optIn is whether the driver is in optInDrivers. A build links an opt-in
+// driver only when it names one of its tags, with or without no_drivers.
+func buildConstraint(tag string, also, deps []string, extra string, optIn bool) string {
 	names := strings.Join(append([]string{tag}, also...), " || ")
 	tags := "(!no_drivers || " + names + ")"
+	if optIn {
+		tags = "(" + names + ")"
+	}
 	for _, t := range append(append([]string{tag}, also...), deps...) {
 		tags += " && !no_" + t
 	}
@@ -454,6 +486,9 @@ type DriverInfo struct {
 	// Plain is whether the driver is in plainDrivers. It has no package under
 	// drivers, and its internal file imports Pkg and registers it.
 	Plain bool
+	// OptIn is whether the driver is in optInDrivers. A build links it only
+	// when the build names its tag.
+	OptIn bool
 }
 
 // Plain is a driver that usql registers with no hooks. It has no package under
@@ -484,6 +519,54 @@ var tagOnlyDrivers = map[string][]string{
 
 // tagOnlyFound are the tag-only drivers that have a package under drivers.
 var tagOnlyFound []string
+
+// OptIn is a driver that a build links only when it names the driver's tag.
+// It replaces no other driver, and dburl defines its scheme in every build,
+// so the README has a row for it, with a mark. The release builds name no
+// opt-in tag, so no release links an opt-in driver.
+type OptIn struct {
+	// Reason says what the packages of the driver do in init that hard rule 9
+	// of AGENTS.md forbids.
+	Reason string
+	// Remove is the date, as YYYY-MM-DD, on which the driver leaves usql if
+	// its upstream has not fixed the fault by then.
+	Remove string
+}
+
+// optInDrivers are the opt-in drivers, by build tag. Each one writes global
+// process state from init, which hard rule 9 of AGENTS.md forbids. The
+// maintainer decided on 2026-11-29 that each such driver leaves the default
+// build, that the fault is reported upstream, and that the driver leaves usql
+// on its removal date if the fault is not fixed. See the exception to hard
+// rule 10 in AGENTS.md, and TestNoDriverWritesProcessState.
+var optInDrivers = map[string]OptIn{
+	"chai": {
+		Reason: "chai imports github.com/cockroachdb/pebble, which imports" +
+			" github.com/prometheus/client_golang, which imports expvar. expvar adds" +
+			" /debug/vars to http.DefaultServeMux in init.",
+		Remove: "2027-02-28",
+	},
+	"flightsql": {
+		Reason: "google.golang.org/grpc imports golang.org/x/net/trace, which adds" +
+			" /debug/requests and /debug/events to http.DefaultServeMux in init.",
+		Remove: "2027-02-28",
+	},
+	"saphana": {
+		Reason: "github.com/SAP/go-hdb/driver defines the flags -hdb.protTrace and" +
+			" -hdb.sqlTrace on flag.CommandLine in init.",
+		Remove: "2027-02-28",
+	},
+	"voltdb": {
+		Reason: "github.com/VoltDB/voltdb-client-go/voltdbclient calls" +
+			" log.SetFlags(log.Lshortfile) in init.",
+		Remove: "2027-02-28",
+	},
+	"ydb": {
+		Reason: "google.golang.org/grpc imports golang.org/x/net/trace, which adds" +
+			" /debug/requests and /debug/events to http.DefaultServeMux in init.",
+		Remove: "2027-02-28",
+	},
+}
 
 // plainDrivers are the drivers that usql registers with no hooks, in the
 // order of their tags. A driver that needs a hook, such as Err or Version,
@@ -847,6 +930,9 @@ func buildRows(drivers []DriverInfo, widths []int) ([][]string, []int) {
 				notes += " <sup>[¶][f-hosted]</sup>"
 			}
 		}
+		if v.OptIn {
+			notes += " <sup>[‡][f-opt-in]</sup>"
+		}
 		rows = append(rows, []string{
 			v.Desc,
 			"`" + v.Tag + "`",
@@ -1145,6 +1231,14 @@ func KnownBuildTags() map[string]string{
 // defines the scheme of such a driver only under the same tag.
 func TagOnlyDrivers() map[string][]string{
 	return map[string][]string{%s
+	}
+}
+
+// OptInDrivers returns the drivers that a build links only when it names
+// their tag, keyed by the tag, each with the date on which it leaves usql.
+// They replace no other driver, and they are in KnownBuildTags.
+func OptInDrivers() map[string]string{
+	return map[string]string{%s
 	}
 }`
 

@@ -46,8 +46,8 @@ func main() {
 		}
 		var e *drivers.Error
 		if errors.As(err, &e) && e.Err == text.ErrDriverNotAvailable {
-			// a plain build has every driver that usql knows, so the hint is
-			// only for a driver that this build left out
+			// the hint is for a driver that usql knows and that this build
+			// left out
 			m := make(map[string]string, len(known))
 			for k, v := range known {
 				m[v] = k
@@ -57,7 +57,13 @@ func main() {
 				if text.CommandVersion == "0.0.0-dev" || strings.Contains(text.CommandVersion, "-") {
 					rev = "main"
 				}
-				fmt.Fprintf(os.Stderr, text.GoInstallHint, tag, rev)
+				// a build with no tags leaves out an opt-in driver, so the
+				// hint names its tag
+				if _, optIn := internal.OptInDrivers()[tag]; optIn {
+					fmt.Fprintf(os.Stderr, text.GoInstallOptInHint, tag, tag, rev)
+				} else {
+					fmt.Fprintf(os.Stderr, text.GoInstallHint, tag, rev)
+				}
 			}
 		}
 		if IsUsageError(err) {
