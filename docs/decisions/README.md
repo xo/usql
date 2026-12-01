@@ -25,5 +25,5 @@ reference to one of theirs names the repository, as in "dburl's D22".
 | [D3](D003-no-metadata-reader-is-written-in-usql.md) | No metadata reader is written in usql | Decided |
 | [D4](D004-usql-reads-all-metadata-from-dbmeta-at-once.md) | usql reads all metadata from dbmeta, at once | Decided |
 | [D5](D005-a-driver-field-that-describes-the-database-moves-to-dbmeta.md) | A driver field that describes the database moves to dbmeta | Decided |
-| [D6](D006-every-setting-has-a-section-and-one-way-to-set-it.md) | Every setting has a section, and one way to set it | Decided |
+| [D6](D006-every-setting-has-a-section-and-one-way-to-set-it.md) | Every setting has a section, and one way to set it | Decided. Amended on 2026-11-30 by W90 |
 | [D7](D007-a-release-builds-only-for-a-version-tag.md) | A release builds only for a version tag | Decided |

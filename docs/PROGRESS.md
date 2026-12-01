@@ -21,6 +21,9 @@ low-resource mode:
 
 ## Open in other repositories
 
+- rline: a module that holds the `history` and `editor` stanzas of
+  `config.yaml`, which usql and hail share, and the history behavior that
+  they need (W90).
 - dburl: `Merge`, which merges a partial URL over the current one for `\c`
   (W69). The maintainer put it on hold.
 

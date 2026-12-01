@@ -5985,3 +5985,80 @@ that dbmeta has no model for, `TestEveryDriverReadsThroughDbmeta` fails with
 "no driver reads through dbmeta, so this guards nothing". A build with
 `-tags 'no_drivers voltdb'` shows it, and so does one with
 `-tags 'no_drivers csvq'`.
+
+## W90. Share the history and editor stanzas of config.yaml with hail
+
+Source: the maintainer asked on 2026-11-30 that usql take the `history` and
+`editor` stanzas of hail's `config.yaml`, with the same keys and behavior, so
+that both projects agree on them. hail (`github.com/xo/hail`) is a shell in
+pure Go that uses rline and transit. Its keys are in its `env/config.go`, and
+its D27 and D33 record them.
+
+The keys:
+
+| Key | What it sets |
+| --- | --- |
+| `history.file` | The history file. usql's default is `history` in its state directory, and `USQL_HISTORY` still wins over it |
+| `history.size` | The lines kept in the history. A negative number keeps all of them, and 0 keeps none |
+| `history.file_size` | The lines kept in the history file, with the same meanings |
+| `history.control` | A list of `ignorespace`, `ignoredups`, `ignoreboth` and `erasedups`, as bash's HISTCONTROL |
+| `history.ignore` | A list of bash patterns, as bash's HISTIGNORE |
+| `editor.vi` | Edit in vi mode |
+| `editor.color` | Color the line as it is typed. The default is true |
+| `editor.style` | The style of the colors: the name of a style of transit, or the path of a style file in transit's JSON form. A relative path is relative to the directory of `config.yaml`. The default is onedark |
+| `editor.styles` | The style of one kind of word, by the capture name of the grammar, over `editor.style` |
+| `editor.bindings` | Key bindings, as the lines of an inputrc file, read after the inputrc file of the user |
+
+The maintainer decided on 2026-11-30:
+
+1. The code that both projects share is a module of rline, such as
+   `github.com/xo/rline/config`, with a go.mod of its own, so that the core of
+   rline does not import transit. It holds the types of the two stanzas,
+   their defaults and checks, the loading of a style by name or by path, and
+   the function that turns the stanzas into options of rline.
+2. rline builds the behavior of `history.control`, `history.ignore` and
+   `history.file_size`, because usql has no shell to apply them, as hail
+   does.
+3. `config.yaml` wins over the inputrc file of the user. `editor.vi` and
+   `editor.bindings` apply after it.
+4. `history` and `editor` are sections of D6. `\config` and `-O` set and
+   show their keys by the full name, such as `editor.style`. They get no meta
+   command of their own.
+5. usql removes the settings `syntax_hl`, `syntax_hl_style`,
+   `syntax_hl_format` and `syntax_hl_override_bg`. The release notes say
+   how each one moves. A setting with the old name gets the warning of a
+   setting that does not exist.
+6. `usql.editor` stays the external editor of `\e`, from `EDITOR`. The
+   documentation says how it differs from the section `editor`.
+7. psql's variables `HISTFILE`, `HISTSIZE` and `HISTCONTROL` stay plain
+   variables. Only the section `history` sets the history.
+8. `\? styles` stays, as help and not as a setting. Tab completes a style
+   after `\config editor.style`. usql adds no option such as hail's
+   `--list-styles`.
+
+The maintainer approved the request in rline on 2026-11-30, and chose:
+
+- The module `github.com/xo/rline/config` has a go.mod of its own, depends on
+  transit, and is released with tags of the form `config/vX.Y.Z`.
+- With no `history.control`, the history keeps every line, as bash does when
+  HISTCONTROL is not set. This applies to usql too. Today rline moves a line
+  that repeats to the end, so after the change a user who wants no repeats
+  under Up sets `ignoredups` or `erasedups`. psql also keeps every line when
+  HISTCONTROL is not set.
+- rline gets the option `WithInputrcLines`, which it reads after the inputrc
+  file of the user, and the module writes `editor.vi: true` as `set
+  editing-mode vi` at the end of those lines.
+- `history.ignore` waits for a package of bash's patterns that rline can
+  import without a second copy of the matching and without a loop of
+  imports. rline asked hail which of its packages fits.
+
+What is left:
+
+1. rline builds the module and the history behavior, and releases them. usql
+   asked rline on 2026-11-30.
+2. usql moves to the module. The output of `\p`, `\sv` and `\sf` and the
+   highlighting of the input take their colors from the section `editor`. The
+   depth of color that `syntax_hl_format` set comes from the terminal, as
+   rline finds it.
+3. The documents: the README, usqlrc(5), D6, the release notes, and the
+   examples of the README that show the old settings.

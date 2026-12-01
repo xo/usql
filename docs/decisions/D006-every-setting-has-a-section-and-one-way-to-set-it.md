@@ -1,6 +1,6 @@
 # D6. Every setting has a section, and one way to set it
 
-Status: Decided.
+Status: Decided. Amended on 2026-11-30 by W90.
 
 The maintainer decided on 2026-11-09 that every setting of usql has a full name,
 SECTION.NAME, and that one model sets them all. W80 in
@@ -8,8 +8,10 @@ SECTION.NAME, and that one model sets them all. W80 in
 
 ## The model
 
-- The sections are `usql`, `print`, `vars`, `charts`, `env`, `connections`
-  and `aliases`. `usql` holds the settings of `\uset`, `print` those of
+- The sections are `usql`, `print`, `vars`, `charts`, `env`, `connections`,
+  `aliases`, `history` and `editor`. The maintainer added `history` and
+  `editor` on 2026-11-30 (W90). They hold the keys of the line editor that
+  usql shares with hail, and no meta command of their own sets them. `usql` holds the settings of `\uset`, `print` those of
   `\pset`, `vars` the script variables of `\set`, `connections` the named
   connections of `\cset`, and `env` the variables of `\setenv`. `charts`
   holds the settings of `\chart`, which start with `charts.path`, because
