@@ -217,8 +217,8 @@ does not permit that. Each one leaves usql if its upstream project does not
 fix this.
 
 ```sh
-# build/install with every driver and the opt-in VoltDB driver
-$ go install -tags voltdb github.com/xo/usql@main
+# build/install with every driver and the opt-in chai driver
+$ go install -tags chai github.com/xo/usql@main
 
 # build/install with only the opt-in SAP HANA driver
 $ go install -tags 'no_drivers saphana' github.com/xo/usql@main
@@ -316,7 +316,7 @@ associated database, scheme / build tag, and scheme aliases:
 | Trino                | `trino`         | `tr`                                             | [github.com/xo/dbimp/trino][d-trino]                                                                 |
 | Vertica              | `vertica`       | `ve`                                             | [github.com/vertica/vertica-sql-go][d-vertica]                                                       |
 | Vitess Database      | `vitess`        | `vt`                                             | [github.com/go-sql-driver/mysql][d-vitess]                                                           |
-| VoltDB               | `voltdb`        | `vo`, `vdb`, `volt`                              | [github.com/VoltDB/voltdb-client-go/voltdbclient][d-voltdb] <sup>[‡][f-opt-in]</sup>                 |
+| VoltDB               | `voltdb`        | `vo`, `vdb`, `volt`                              | [github.com/VoltDB/voltdb-client-go/voltdbclient][d-voltdb]                                          |
 | YDB                  | `ydb`           | `yd`                                             | [github.com/ydb-platform/ydb-go-sdk/v3][d-ydb] <sup>[‡][f-opt-in]</sup>                              |
 |                      |                 |                                                  |                                                                                                      |
 | **NO DRIVERS**       | `no_drivers`    |                                                  | _leave out every driver that is not named by its tag_                                                |

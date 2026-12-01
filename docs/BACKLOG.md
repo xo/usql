@@ -5968,6 +5968,22 @@ The reports went to voltdb-client-go, go-hdb and client_golang on
 
 None goes to grpc.
 
+Status of the reports on 2026-12-02:
+
+- voltdb-client-go v1.0.19 fixed its fault. It no longer calls
+  `log.SetFlags`, and `TestNoDriverWritesProcessState` finds nothing in a
+  build that links it. usql moved `go.mod` to v1.0.19, and voltdb is in the
+  default build again.
+- go-hdb v1.23.2 marks the two flags as deprecated, but still defines them
+  by default until Go 1.28. Its build tag `go_hdb_compat_go1_28` leaves them
+  out, and a build of usql with `-tags 'saphana go_hdb_compat_go1_28'` finds
+  nothing. Its default build is not fixed. The maintainer decided on
+  2026-12-02 that saphana stays opt-in until Go 1.28, and then returns to
+  the default build. usql does not add the tag of go-hdb to its builds. If
+  Go 1.28 is not out by 2027-02-28, a maintainer decides what happens to
+  saphana on that date.
+- client_golang issue 2247 is open, with no reply.
+
 What is left:
 
 1. When an upstream release fixes a fault, move `go.mod` to that release.

@@ -86,7 +86,6 @@ func OptInDrivers() map[string]string {
 		"chai":      "2027-02-28",
 		"flightsql": "2027-02-28",
 		"saphana":   "2027-02-28",
-		"voltdb":    "2027-02-28",
 		"ydb":       "2027-02-28",
 	}
 }

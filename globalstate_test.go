@@ -57,12 +57,6 @@ type exemption struct {
 // the csvq library writes its own output. It is state of that library, not of
 // the process, so the test does not see it and it needs no entry.
 var processStateExemptions = map[string]exemption{
-	"log.SetFlags(16)": {
-		drivers: []string{"voltdb"},
-		reason: "github.com/VoltDB/voltdb-client-go/voltdbclient calls" +
-			" log.SetFlags(log.Lshortfile) in init. This breaks rule 9 of AGENTS.md." +
-			" Found on 2026-11-29. voltdb is opt-in until upstream fixes it",
-	},
 	"flag -hdb.protTrace": {
 		drivers: []string{"hdb"},
 		reason: "github.com/SAP/go-hdb/driver defines the flag on flag.CommandLine in init." +
@@ -194,7 +188,7 @@ func readProcessState() processState {
 // nothing. A build that names the tags of the opt-in drivers checks the
 // exemptions of processStateExemptions, as in:
 //
-//	go test -tags 'chai flightsql saphana voltdb ydb' -run TestNoDriverWritesProcessState .
+//	go test -tags 'chai flightsql saphana ydb' -run TestNoDriverWritesProcessState .
 //
 // The test cannot see a call to signal.Notify, and it does not check
 // rand.Seed, which does nothing since Go 1.24.

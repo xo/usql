@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
-tblfmt v0.24.1, transit v0.7.11, rline v0.15.2, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.7.11, rline v0.15.3, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -109,14 +109,16 @@ below. A release build is that build, with the features of SQLite that
   `go install github.com/xo/usql@<version>`, with no tags. It printed
   `-tags 'most <driver>'`, and the name of the branch was `master`, where it is
   `main`. A scheme that usql has no driver for prints no hint.
-- chai, flightsql, saphana, voltdb and ydb are opt-in (W89). A build links
-  one only when it names its tag, as in `-tags voltdb`, or
-  `-tags 'no_drivers voltdb'` for voltdb alone. The default build and the
-  release builds link none of them. Each one writes global process state
-  when it loads, which AGENTS.md forbids. The README marks their rows with ‡,
-  and a URL of one of them, such as `usql voltdb://...`, prints
-  `go install -tags voltdb`. A driver whose upstream project does not fix
-  this by 2027-02-28 leaves usql, and its scheme leaves dburl.
+- chai, flightsql, saphana and ydb are opt-in (W89). A build links one only
+  when it names its tag, as in `-tags chai`, or `-tags 'no_drivers chai'` for
+  chai alone. The default build and the release builds link none of them.
+  Each one writes global process state when it loads, which AGENTS.md
+  forbids. The README marks their rows with ‡, and a URL of one of them,
+  such as `usql chai://...`, prints `go install -tags chai`. voltdb was
+  opt-in too, until voltdb-client-go v1.0.19 stopped changing the flags of
+  the standard logger. It is in the default build again. A driver whose
+  upstream project does not fix this by 2027-02-28 leaves usql, and its
+  scheme leaves dburl.
 
 ### Input: rline and transit's usql grammar
 
@@ -233,7 +235,10 @@ package and the `stmt` package (W36).
   offered alone, with each combination of `S` and `+`.
 - usql reads the user's inputrc, as psql does through readline: `$INPUTRC`,
   or else `~/.inputrc`, or else `/etc/inputrc`. `$if usql` in the file tests
-  the name of usql. The file can bind Tab to something else.
+  the name of usql. The file can bind Tab to something else. Since rline
+  v0.15.3, which reads the file with inputrc v0.11.3, a line such as
+  `"\C-a" end-of-line`, with a space and no colon, binds the key as bash 5.3
+  does. Before, usql refused that line.
 - `\p` prints the query buffer in color, and `\sv` and `\sf` print the
   definition in color, when the input is highlighted and the output is the
   terminal. A pager shows the colors only if it passes them through, as
@@ -1662,10 +1667,10 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
   and `-tags no_sqlite3`, and `\drivers` of each: every driver of the README
   table that has no ‡, none, only sqlite3, and moderncsqlite in place of
   sqlite3
-- `go build -tags 'no_drivers voltdb'`, where `\drivers` lists only voltdb.
-  A build with no tags lists none of chai, flightsql, saphana, voltdb and
-  ydb, and `usql voltdb://localhost` prints the hint to build with
-  `-tags voltdb` (W89)
+- `go build -tags 'no_drivers chai'`, where `\drivers` lists only chai.
+  A build with no tags lists none of chai, flightsql, saphana and ydb, and
+  `usql chai://localhost` prints the hint to build with `-tags chai` (W89).
+  It lists voltdb
 - `man ./usql.1`, `man ./usql-commands.1` and `man ./usqlrc.5` from a
   release archive show the pages, the darwin universal archive too, and
   `usql pg` still reads `pg` as its DSN and connects (W34)

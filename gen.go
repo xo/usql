@@ -556,11 +556,6 @@ var optInDrivers = map[string]OptIn{
 			" -hdb.sqlTrace on flag.CommandLine in init.",
 		Remove: "2027-02-28",
 	},
-	"voltdb": {
-		Reason: "github.com/VoltDB/voltdb-client-go/voltdbclient calls" +
-			" log.SetFlags(log.Lshortfile) in init.",
-		Remove: "2027-02-28",
-	},
 	"ydb": {
 		Reason: "google.golang.org/grpc imports golang.org/x/net/trace, which adds" +
 			" /debug/requests and /debug/events to http.DefaultServeMux in init.",
