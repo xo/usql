@@ -2,14 +2,13 @@
 
 \set
 
-\uset syntax_hl_format terminal16m
-\uset syntax_hl true
+\config editor.color on
 
 \?
 
 \copyright
 
-\uset syntax_hl_style dracula
+\config editor.style dracula
 
 select 'test''
 ' \g
@@ -36,7 +35,7 @@ CREATE TYPE book_type AS ENUM (
 
 CREATE INDEX authors_name_idx ON authors(name);
 
-\uset syntax_hl_style paraiso-dark
+\config editor.style paraiso-dark
 
 CREATE TABLE books (
   /*

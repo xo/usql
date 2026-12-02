@@ -135,8 +135,8 @@ func TestStartVars(t *testing.T) {
 }
 
 // TestDocDefaults checks that DocDefaults gives a default for each setting
-// that the help lists in the sections usql, print and charts, and for no
-// other name. It also checks that each field of machine reaches the setting
+// that the help lists in the sections usql, print, charts, history and
+// editor, and for no other name. It also checks that each field of machine reaches the setting
 // that machine.settings names it for, so that usqlrc(5) says where the right
 // default comes from.
 func TestDocDefaults(t *testing.T) {
@@ -144,7 +144,7 @@ func TestDocDefaults(t *testing.T) {
 	listed := make(map[string]bool)
 	for _, s := range HelpSections() {
 		switch s.Name {
-		case SectionUsql, SectionPrint, SectionCharts:
+		case SectionUsql, SectionPrint, SectionCharts, SectionHistory, SectionEditor:
 		default:
 			continue
 		}
@@ -163,14 +163,12 @@ func TestDocDefaults(t *testing.T) {
 	}
 	// each field gets a value of its own
 	m := machine{
-		pager:          "m-pager",
-		editor:         "m-editor",
-		syntaxHL:       "m-syntax-hl",
-		syntaxHLFormat: "m-syntax-hl-format",
-		sslmode:        "m-sslmode",
-		termGraphics:   "m-term-graphics",
-		locale:         "m-locale",
-		printPager:     "m-print-pager",
+		pager:        "m-pager",
+		editor:       "m-editor",
+		sslmode:      "m-sslmode",
+		termGraphics: "m-term-graphics",
+		locale:       "m-locale",
+		printPager:   "m-print-pager",
 	}
 	settings := m.settings()
 	if n := reflect.TypeFor[machine]().NumField(); len(settings) != n {

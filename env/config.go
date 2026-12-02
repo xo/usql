@@ -39,6 +39,8 @@ var Sections = []string{
 	SectionCharts,
 	SectionEnv,
 	SectionConnections,
+	SectionHistory,
+	SectionEditor,
 	SectionAliases,
 }
 
@@ -72,6 +74,11 @@ func (v *Variables) home(name string) string {
 	if _, ok := v.charts[name]; ok {
 		return SectionCharts
 	}
+	for _, section := range []string{SectionHistory, SectionEditor} {
+		if isLineKey(section, name) {
+			return section
+		}
+	}
 	return ""
 }
 
@@ -101,6 +108,8 @@ func (v *Variables) SetConfig(name, value string) error {
 		return v.SetEnv(key, value)
 	case SectionConnections:
 		return v.SetConn(key, value)
+	case SectionHistory, SectionEditor:
+		return v.SetLine(section, key, value)
 	}
 	return text.ErrAliasConfigOnly
 }
@@ -138,6 +147,8 @@ func (v *Variables) SetOption(opt string) error {
 		return v.SetConn(key)
 	case section == SectionEnv:
 		return v.UnsetEnv(key)
+	case (section == SectionHistory || section == SectionEditor) && isLineBool(name):
+		return v.SetLine(section, key, "on")
 	}
 	return v.SetConfig(name, "")
 }
@@ -264,6 +275,8 @@ func (v *Variables) Config(section, name string, password bool) (string, bool) {
 		if value, ok := v.aliases[name]; ok {
 			return Quote(value), true
 		}
+	case SectionHistory, SectionEditor:
+		return v.lineText(section, name)
 	}
 	return "", false
 }
@@ -285,6 +298,8 @@ func (v *Variables) names(section string) []string {
 		return slices.Sorted(maps.Keys(v.conn))
 	case SectionAliases:
 		return slices.Sorted(maps.Keys(v.aliases))
+	case SectionHistory, SectionEditor:
+		return v.lineNames(section)
 	}
 	return nil
 }
@@ -368,6 +383,7 @@ func (v *Variables) LoadConfig(name string, isCommand func(string) bool) []error
 	if len(f.Docs) == 0 || f.Docs[0].Body == nil {
 		return nil
 	}
+	v.configDir = filepath.Dir(name)
 	l := &loader{v: v, file: name, isCommand: isCommand}
 	pairs, ok := mapping(f.Docs[0].Body)
 	if !ok {
@@ -429,6 +445,8 @@ func (l *loader) section(section string, node ast.Node) {
 			err = l.connection(key, pair.Value)
 		case SectionAliases:
 			err = l.alias(key, pair.Value)
+		case SectionHistory, SectionEditor:
+			err = l.line(section, key, pair.Value)
 		default:
 			var value string
 			if value, err = scalar(pair.Value); err == nil {
@@ -493,6 +511,44 @@ func passwordCommand(node ast.Node) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// line sets a key of the section history or editor. A list takes a sequence
+// or one value, and editor.styles takes a map of capture names and styles.
+func (l *loader) line(section, key string, node ast.Node) error {
+	switch n := unwrap(node).(type) {
+	case *ast.SequenceNode:
+		vals := make([]string, len(n.Values))
+		for i, value := range n.Values {
+			var err error
+			if vals[i], err = scalar(value); err != nil {
+				return err
+			}
+		}
+		if len(vals) == 0 {
+			vals = []string{""}
+		}
+		return l.v.SetLine(section, key, vals...)
+	case *ast.MappingNode, *ast.MappingValueNode:
+		if section != SectionEditor || key != "styles" {
+			return text.ErrConfigNotAValue
+		}
+		pairs, _ := mapping(n)
+		m := make(map[string]string, len(pairs))
+		for _, pair := range pairs {
+			value, err := scalar(pair.Value)
+			if err != nil {
+				return err
+			}
+			m[keyText(pair.Key)] = value
+		}
+		return l.v.SetLineStyles(m)
+	}
+	value, err := scalar(node)
+	if err != nil {
+		return err
+	}
+	return l.v.SetLine(section, key, value)
 }
 
 // alias sets an alias, which cannot take the name of a meta command.

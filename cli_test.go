@@ -168,12 +168,23 @@ func sessions() []capture.Session {
 		},
 		{
 			Name:  "highlighting",
-			About: "the line editor draws the input in the colors of the style, and syntax_hl turns the colors off",
-			Args:  args(memory, "--uset=syntax_hl_format=terminal256"),
+			About: "the line editor draws the input in the colors of the style, and editor.color turns the colors off",
+			Args:  args(memory),
 			Steps: []capture.Step{
 				{Send: `select 1 as n, 'two' as s; ` + capture.KeyEnter},
-				{Send: `\uset syntax_hl off` + capture.KeyEnter},
+				{Send: `\config editor.color off` + capture.KeyEnter},
 				{Send: `select 1 as n; ` + capture.KeyEnter},
+				{Send: `\q` + capture.KeyEnter},
+			},
+		},
+		{
+			Name:  "editor",
+			About: "a line of editor.bindings that rline cannot read is a warning, and \\config editor.bindings binds a key at once",
+			Args:  args(memory, `--option=editor.bindings=set editing-mode nothing`),
+			Steps: []capture.Step{
+				{Send: `\config editor.bindings '"\\C-o": "select 42 as bound;"'` + capture.KeyEnter},
+				{Send: "\x0f" + capture.KeyEnter},
+				{Send: `\config editor.bindings` + capture.KeyEnter},
 				{Send: `\q` + capture.KeyEnter},
 			},
 		},

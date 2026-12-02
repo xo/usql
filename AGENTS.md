@@ -165,6 +165,7 @@ usql belongs to a family of repositories, and requires most of them in
 | `xo/zuzu` and `xo/okage` | The chart renderer of `\chart`: zuzu draws a Vega-Lite spec in pure Go, and okage draws its image |
 | `xo/terminfo` | The color depth of the terminal |
 | `xo/ox` | The command line parser of usql (W83) |
+| `xo/hail` | A shell in pure Go. It reads the `history` and `editor` sections of `config.yaml` as usql does, and its `pattern` package matches `history.ignore` (W90) |
 
 usql records its own decisions as `D1`, `D2` and so on, one file each in
 `docs/decisions/`. `dburl` and `dbmeta` number theirs the same way, so a

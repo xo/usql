@@ -808,6 +808,28 @@ example, `set editing-mode vi` turns on vi mode, and
 that start with what is typed. Settings inside `$if usql` ... `$endif` apply
 only to `usql`.
 
+The section `editor` of [`config.yaml`][config] sets the line editor, with the
+same keys as the shell [hail][hail]. Its keys win over `~/.inputrc`:
+
+| Key               | Default   | Description                                                                            |
+| ----------------- | --------- | -------------------------------------------------------------------------------------- |
+| `editor.vi`       | `false`   | edits in vi mode                                                                       |
+| `editor.color`    | `true`    | colors the input, and the text of `\p`, `\sv` and `\sf`                                |
+| `editor.style`    | `onedark` | the style of the colors, as [Syntax Highlighting][highlighting] describes              |
+| `editor.styles`   |           | the style of one kind of word, by the capture name of the grammar                      |
+| `editor.bindings` |           | key bindings, as the lines of an inputrc file, read after the inputrc file of the user |
+
+```yaml
+editor:
+  vi: true
+  bindings:
+    - '"\C-o": "\\x on\n"'
+    - 'set completion-ignore-case on'
+```
+
+`editor.vi` and `editor.bindings` are not `usql.editor`, which names the
+external editor of `\e`.
+
 ### Backslash Commands
 
 `usql` supports interleaved backslash (`\`) meta commands to modify or alter
@@ -1025,6 +1047,8 @@ Every setting of `usql` has a name with a section in front of it, as in
 | `charts`      | the settings of `\chart`: `charts.path` names the directory of charts | `\config`  |
 | `env`         | variables of the environment of the commands that `usql` runs          | `\setenv`  |
 | `connections` | the [named connections][connection-vars]                               | `\cset`    |
+| `history`     | the [history][history] of the input, set when the line editor starts   |            |
+| `editor`      | the [line editor][line-editing], and the colors of the input           | `\config`  |
 | `aliases`     | meta commands of the user, set only in `config.yaml`                   |            |
 
 The `\config` [meta command][commands] shows and sets any setting by its full
@@ -1094,6 +1118,11 @@ connections:
     hostname: localhost
     port: 1521
     database: free
+history:
+  size: 10000
+  control: [ignoreboth, erasedups]
+editor:
+  style: dracula
 aliases:
   tables: '\dt+'
 ```
@@ -1429,10 +1458,6 @@ prompt3               ">> "
 quiet                 off
 show_host_information true
 sslmode               retry
-syntax_hl             true
-syntax_hl_format      terminal256
-syntax_hl_override_bg true
-syntax_hl_style       onedark
 term_graphics
 (not connected)=>
 ```
@@ -1766,29 +1791,41 @@ no `init.sql`. Neither form reads its options from `config.yaml`, `-O` or a
 Interactive input is highlighted as you type it. `usql` parses the input with
 the grammar of [transit][transit], and the SQL of each statement with the grammar
 of the dialect of the connection. The colors come from a [style][styles] of
-transit, which has the styles of Chroma. The [settings][settings] that control
-highlighting are:
+transit, which has the styles of Chroma. The section `editor` of
+[`config.yaml`][config] controls highlighting:
 
-| Setting                 | Default                         | Values                                           | Description                                              |
-| ----------------------- | ------------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
-| `syntax_hl`             | `true`                          | `true` or `false`                                | turns highlighting on and off                            |
-| `syntax_hl_format`      | _dependent on terminal support_ | `noop`, `terminal`, `terminal256`, `terminal16m` | the number of colors: none, 16, 256 or 24 bits           |
-| `syntax_hl_override_bg` | `true`                          | `true` or `false`                                | keeps the background of the terminal, and not the style's |
-| `syntax_hl_style`       | `onedark`                       | style name                                       | the [name of a style][styles]                            |
+| Key             | Default   | Description                                                                            |
+| --------------- | --------- | -------------------------------------------------------------------------------------- |
+| `editor.color`  | `true`    | turns highlighting on and off                                                          |
+| `editor.style`  | `onedark` | the [name of a style][styles], or the path of a style file of transit                  |
+| `editor.styles` |           | the style of one kind of word, by the capture name of the grammar, over `editor.style` |
 
-They are set with `\uset`. `\? styles` lists the names of the styles, and
-names the style in use. A terminal with no color, or a `NO_COLOR` variable,
-turns highlighting off by default:
+`\config` sets them in a session, and the change shows at once. `\? styles`
+lists the names of the styles, and names the style in use. A relative path of
+`editor.style` is relative to the directory of `config.yaml`. The terminal
+decides the depth of the colors, and a `NO_COLOR` variable turns them off.
+
+A value of `editor.styles` is a style of transit, such as `bold #c678dd`, or a
+style of [`rline`][rline], such as `bold ansi-fuchsia`. An empty value takes the
+color off. `\config editor.styles.NAME VALUE` sets one of them:
+
+```yaml
+editor:
+  style: dracula
+  styles:
+    keyword: 'bold #ff79c6'
+    comment: 'italic #6272a4'
+```
 
 <!-- EXAMPLE syntax-highlighting -->
 ```sh
 $ usql
 Type "help" for help.
 
-(not connected)=> \uset syntax_hl_style dracula
-syntax_hl_style is dracula
-(not connected)=> \uset syntax_hl off
-syntax_hl is false
+(not connected)=> \config editor.style dracula
+(not connected)=> \config editor.style
+editor.style "dracula"
+(not connected)=> \config editor.color off
 (not connected)=>
 ```
 
@@ -2090,7 +2127,7 @@ The file is commonly used to set [variables][variables] and settings:
 ```sh
 $ cat $HOME/.config/usql/init.sql
 \echo WELCOME TO THE JUNGLE `date`
-\uset syntax_hl_style paraiso-dark
+\config editor.style paraiso-dark
 
 -- set a color prompt (the default prompt is "%S%N%m%/%R%# ")
 \uset prompt1 "\033[32m%S%m%/%R%#\033[0m"
@@ -2098,8 +2135,8 @@ $ usql
 WELCOME TO THE JUNGLE Thu Jun 14 02:36:53 WIB 2018
 Type "help" for help.
 
-(not connected)=> \uset syntax_hl_style
-syntax_hl_style is "paraiso-dark"
+(not connected)=> \config editor.style
+editor.style "paraiso-dark"
 (not connected)=>
 ```
 
@@ -2129,6 +2166,31 @@ At a terminal, `usql` keeps the history of what was typed in the file
 The `USQL_HISTORY` environment variable names another file. `usql` prints a
 warning at startup when it cannot read the file, and then does not save the
 history. It does not read `$HOME/.usql_history`.
+
+The section `history` of [`config.yaml`][config] sets the history, with the
+meanings of the history variables of bash. The shell [hail][hail] reads the
+same keys. `usql` sets the history when the line editor starts, so these keys
+come from `config.yaml` or `-O`, and `\config` cannot change them in a session:
+
+| Key                 | Default                          | Description                                                                           |
+| ------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
+| `history.file`      | `history` in the state directory | the history file, as `HISTFILE`. `USQL_HISTORY` wins over it                          |
+| `history.size`      | `500`                            | the lines that the history holds, as `HISTSIZE`. A negative number holds all of them  |
+| `history.file_size` | the size of the history          | the lines that the history file holds, as `HISTFILESIZE`                              |
+| `history.control`   |                                  | a list of `ignorespace`, `ignoredups`, `ignoreboth` and `erasedups`, as `HISTCONTROL` |
+| `history.ignore`    |                                  | a list of patterns, as `HISTIGNORE`. A line that one matches stays out of the history |
+| `history.extglob`   | `false`                          | reads the forms of extglob in `history.ignore`, such as `@(a\|b)`                     |
+
+With no `history.control`, every line goes into the history, as in bash with
+`HISTCONTROL` unset. `psql`'s variables `HISTFILE`, `HISTSIZE` and
+`HISTCONTROL` are plain variables in `usql`, and do not set the history:
+
+```yaml
+history:
+  size: 10000
+  control: [ignoreboth, erasedups]
+  ignore: ['\\q', '\\x']
+```
 
 ## Additional Notes
 
@@ -2291,3 +2353,5 @@ requests. For [technical details, see CONTRIBUTING.md](CONTRIBUTING.md).
 [chart-command]: #charts-and-graphs "Charts and Graphs"
 [yaml]: https://yaml.org
 [rline]: https://github.com/xo/rline
+[hail]: https://github.com/xo/hail
+[line-editing]: #line-editing "Line editing"

@@ -3,6 +3,7 @@ package env
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -260,9 +261,18 @@ func TestDumpConfig(t *testing.T) {
 	if err := v.DumpConfig(&b, false, Sections...); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"vars.x        '1'", "env.E         'e'", `charts.path   "charts"`, "connections.c 'pg://u:xxxxx@h/d'", `aliases.a     '\\echo a'`} {
-		if !strings.Contains(b.String(), s+"\n") {
-			t.Errorf("DumpConfig of every section has no line %q:\n%s", s, b.String())
+	for _, s := range [][2]string{
+		{"vars.x", "'1'"},
+		{"env.E", "'e'"},
+		{"charts.path", `"charts"`},
+		{"connections.c", "'pg://u:xxxxx@h/d'"},
+		{"history.size", `""`},
+		{"editor.color", "true"},
+		{"aliases.a", `'\\echo a'`},
+	} {
+		// the longest name is history.file_size
+		if line := fmt.Sprintf("%-17s %s\n", s[0], s[1]); !strings.Contains(b.String(), line) {
+			t.Errorf("DumpConfig of every section has no line %q:\n%s", line, b.String())
 		}
 	}
 }

@@ -1,0 +1,87 @@
+# usql capture transcript v1
+session: editor
+about: a line of editor.bindings that rline cannot read is a warning, and \config editor.bindings binds a key at once
+term: xterm-256color
+size: 80x24
+
+## step 0
+send:
+
+recv:
+\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e_Ga=q,i=32,e=a\e\\\e[>0q\e[?1;1;0S\e[16t\e[cwarning: config.yaml: editor.bindings: line 1: editing-mode: could not set value to `nothing'\r
+\n
+\e[mConnected with driver sqlite3 (VERSION)\r
+\n
+Type "help" for help.\r
+\n
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 1
+send:
+\\config editor.bindings '"\\\\C-o": "select 42 as bound;"'\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\config\e[39m \e[38;5;249meditor.bindings\e[39m \e[38;5;108m'"\\\\C-o": "select 42 as bound;"'\e[39m\e[K\r
+\e[70C\r
+\e[70C\e[?2004l\r
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 2
+send:
+\x0f\r
+
+recv:
+\r
+\e[14C\e[38;5;176mselect\e[39m \e[38;5;173m42\e[39m \e[38;5;75mas\e[39m \e[38;5;249mbound;\e[39m\e[K\r
+\e[33C\r
+\e[33C\e[?2004l\r
+\r
+\n
+ bound \r
+\n
+-------\r
+\n
+    42\r
+\n
+(1 row)\r
+\n
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 3
+send:
+\\config editor.bindings\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\config\e[39m \e[38;5;249meditor.bindings\e[39m\e[K\r
+\e[37C\r
+\e[37C\e[?2004l\r
+\r
+\n
+editor.bindings ["\\"\\\\C-o\\": \\"select 42 as bound;\\""]\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 4
+send:
+\\q\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\q\e[39m\e[K\r
+\e[16C\r
+\e[16C\e[?2004l\r
+\r
+\n
+

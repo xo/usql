@@ -6,7 +6,6 @@
 # the settings of usql (\uset)
 usql:
   on_error_stop: off
-  syntax_hl_style: onedark
   # the command that writes the password of a connection whose URL has none,
   # unless the connection names its own password_command
   #password_command: pass show databases/default
@@ -29,6 +28,21 @@ charts:
 # the pager, the editor and \! (\setenv)
 env:
   PGAPPNAME: usql
+
+# the history of the input, with the meanings of bash's history variables
+history:
+  size: 10000
+  control: [ignoreboth, erasedups]
+
+# the line editor: the style of the colors, and key bindings as lines of an
+# inputrc file
+editor:
+  vi: false
+  style: onedark
+  #styles:
+  #  keyword: 'bold #c678dd'
+  #bindings:
+  #  - 'set completion-ignore-case on'
 
 # named connections (\cset)
 connections:

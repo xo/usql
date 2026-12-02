@@ -27,7 +27,10 @@ var (
 	ConfigNotSet              = `%s is not set`
 	DumpOptionNeedsValue      = `-%s needs a value: %s`
 	StylesTitle               = `Syntax highlighting styles:`
-	StylesCurrent             = "The style in use is %s.\nChange it with \\uset syntax_hl_style NAME, or \\config %s.syntax_hl_style NAME."
+	StylesCurrent             = "The style in use is %s.\nChange it with \\config editor.style NAME."
+	ConfigNotAList            = `%s takes one value, not a list`
+	ConfigStylesNeedsName     = `%s is a map: set one style with %[1]s.NAME`
+	HistoryAtStart            = `%s applies when the line editor starts: set it in ` + ConfigName + `.yaml or with -O`
 	InvalidEnvName            = `invalid name of an environment variable: %q`
 	AliasRuns                 = `runs %s`
 	AliasIsACommand           = `\%s is a meta command of ` + CommandName + `, so an alias cannot take the name`
@@ -102,8 +105,6 @@ var (
 	UnknownFormatFieldName  = `unknown option: %s`
 	UnknownSetting          = `unknown setting: %s`
 	SettingIs               = `%s is %s`
-	UnknownStyle            = `unknown style: %s`
-	UnknownFormatter        = `unknown format: %s (use one of %s)`
 	IsASetting              = `%s is a setting of %s, so it is not a variable: use \uset %s`
 	FormatFieldInvalid      = `unrecognized value %q for "%s"`
 	FormatFieldInvalidValue = `unrecognized value %q for "%s": %s expected`

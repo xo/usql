@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xo/rline/config"
 	"github.com/xo/transit/grammars/usql"
 	"github.com/xo/transit/styles"
 	"github.com/xo/usql/env"
@@ -129,26 +130,36 @@ func TestEdit(t *testing.T) {
 	}
 }
 
-func TestSpec(t *testing.T) {
-	s, ok := styles.Get("monokai")
-	if !ok {
-		t.Fatal("no style monokai")
+// testColors returns the colors of the style name, with the entries of
+// editor.styles in overrides.
+func testColors(t *testing.T, name string, overrides map[string]string) *colors {
+	t.Helper()
+	c := newColors(config.Editor{Color: true, Style: name, Styles: overrides}, config.Program{Lookup: styles.Get})
+	if c.styles == nil || c.styles.Style == nil {
+		t.Fatalf("no style %s", name)
 	}
+	return c
+}
+
+func TestSpec(t *testing.T) {
+	c := testColors(t, "monokai", map[string]string{
+		"string":   "bold #ff0000",
+		"constant": "bold ansi-fuchsia",
+	})
 	tests := []struct {
 		name    string
 		capture string
-		d       depth
-		keepBG  bool
 		want    string
 	}{
-		{"keyword rgb", "keyword", depthRGB, true, "color=#66d9ef"},
-		{"keyword 256", "keyword", depth256, true, "ansi-color=81"},
-		{"plain text keeps the terminal", "", depthRGB, true, ""},
-		{"plain text takes the background", "", depthRGB, false, "bgcolor=#272822"},
+		{"keyword", "keyword", "color=#66d9ef"},
+		{"plain text keeps the terminal", "", ""},
+		{"a style of transit in editor.styles", "string", "bold color=#ff0000"},
+		{"editor.styles covers a longer name", "string.special", "bold color=#ff0000"},
+		{"a style of rline in editor.styles", "constant", "bold ansi-fuchsia"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := spec(s, capture{name: tt.capture}, tt.d, tt.keepBG); got != tt.want {
+			if got := c.spec(capture{name: tt.capture}); got != tt.want {
 				t.Errorf("spec(%q) = %q, want %q", tt.capture, got, tt.want)
 			}
 		})
@@ -160,60 +171,59 @@ func TestSpec(t *testing.T) {
 // for that grammar. onedark colors the keywords of SQL apart from the
 // keywords of other languages (transit v0.8.0).
 func TestLanguage(t *testing.T) {
-	s, ok := styles.Get("onedark")
-	if !ok {
-		t.Fatal("no style onedark")
-	}
+	c := testColors(t, "onedark", nil)
+	s := c.styles.Style
 	h := newTest(t, "postgres")
 	src := "select a from t;"
 	got, err := h.capture(context.Background(), []byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := got[strings.Index(src, "from")]
-	if c.language != "postgres" || !strings.HasPrefix(c.name, "keyword") {
-		t.Fatalf("from has the capture %+v, want a keyword of postgres", c)
+	cp := got[strings.Index(src, "from")]
+	if cp.language != "postgres" || !strings.HasPrefix(cp.name, "keyword") {
+		t.Fatalf("from has the capture %+v, want a keyword of postgres", cp)
 	}
-	want := s.LookupLanguage(c.name, "postgres")
-	if e, _ := entry(s, c, true); e != want {
-		t.Errorf("entry(%+v) = %+v, want %+v", c, e, want)
+	want := s.LookupLanguage(cp.name, "postgres")
+	if e, _ := c.entry(cp); e != want {
+		t.Errorf("entry(%+v) = %+v, want %+v", cp, e, want)
 	}
-	if want == s.Lookup(c.name) {
-		t.Errorf("onedark gives %s of postgres the color of %s, so this checks nothing", c.name, c.name)
+	if want == s.Lookup(cp.name) {
+		t.Errorf("onedark gives %s of postgres the color of %s, so this checks nothing", cp.name, cp.name)
 	}
 }
 
-func TestDepthOf(t *testing.T) {
-	for format, want := range map[string]depth{"terminal": depth16, "terminal256": depth256, "terminal16m": depthRGB} {
-		if got, ok := depthOf(format); !ok || got != want {
-			t.Errorf("depthOf(%q) = %v, %v, want %v, true", format, got, ok, want)
-		}
+func TestTermDepth(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("COLORTERM", "truecolor")
+	if d, ok := termDepth(); !ok || d != depthRGB {
+		t.Errorf("COLORTERM=truecolor gives %v, %v, want %v, true", d, ok, depthRGB)
 	}
-	if _, ok := depthOf("noop"); ok {
-		t.Errorf("noop draws color")
+	t.Setenv("NO_COLOR", "1")
+	if _, ok := termDepth(); ok {
+		t.Errorf("NO_COLOR=1 draws color")
 	}
 }
 
 func TestSGR(t *testing.T) {
-	s, ok := styles.Get("monokai")
-	if !ok {
-		t.Fatal("no style monokai")
-	}
+	c := testColors(t, "monokai", map[string]string{
+		"string":   "bold #ff0000",
+		"constant": "bold ansi-fuchsia",
+	})
 	tests := []struct {
 		name    string
 		capture string
 		d       depth
-		keepBG  bool
 		want    string
 	}{
-		{"keyword rgb", "keyword", depthRGB, true, "\x1b[38;2;102;217;239m"},
-		{"keyword 256", "keyword", depth256, true, "\x1b[38;5;81m"},
-		{"plain text keeps the terminal", "", depthRGB, true, ""},
-		{"plain text takes the background", "", depthRGB, false, "\x1b[48;2;39;40;34m"},
+		{"keyword rgb", "keyword", depthRGB, "\x1b[38;2;102;217;239m"},
+		{"keyword 256", "keyword", depth256, "\x1b[38;5;81m"},
+		{"plain text keeps the terminal", "", depthRGB, ""},
+		{"a style of transit in editor.styles", "string", depthRGB, "\x1b[1;38;2;255;0;0m"},
+		{"a style of rline in editor.styles has no sequence", "constant", depthRGB, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := sgr(s, capture{name: tt.capture}, tt.d, tt.keepBG); got != tt.want {
+			if got := c.sgr(capture{name: tt.capture}, tt.d); got != tt.want {
 				t.Errorf("sgr(%q) = %q, want %q", tt.capture, got, tt.want)
 			}
 		})
@@ -248,17 +258,15 @@ func TestAppendSGR(t *testing.T) {
 // runs past the end of a line, and that the text stays the same.
 func TestText(t *testing.T) {
 	const src = "select 1 as n, 'two' as s\nfrom t where a = :v;\n\\echo hi"
-	for name, value := range map[string]string{
-		"syntax_hl":        "true",
-		"syntax_hl_format": "terminal16m",
-		"syntax_hl_style":  "monokai",
-	} {
-		old := env.Setting(name)
-		if err := env.Vars().SetSetting(name, value); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = env.Vars().SetSetting(name, old) })
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("COLORTERM", "truecolor")
+	if err := env.Vars().SetLine(env.SectionEditor, "style", "monokai"); err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		_ = env.Vars().SetLine(env.SectionEditor, "style", "")
+		_ = env.Vars().SetLine(env.SectionEditor, "color", "on")
+	})
 	h := newTest(t, "postgres")
 	got := h.Text(src)
 	if !strings.Contains(got, "\x1b[38;2;102;217;239mselect\x1b[0m") {
@@ -276,7 +284,7 @@ func TestText(t *testing.T) {
 	if h.tree != nil {
 		t.Errorf("Text kept its tree")
 	}
-	if err := env.Vars().SetSetting("syntax_hl", "false"); err != nil {
+	if err := env.Vars().SetLine(env.SectionEditor, "color", "off"); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.Text(src); got != src {

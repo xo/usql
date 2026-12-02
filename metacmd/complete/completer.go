@@ -493,14 +493,17 @@ func (c completer) complete(previousWords []string, text []rune) [][]rune {
 	if TailMatches(MATCH_CASE, previousWords, `\config`) {
 		return CompleteFromList(text, env.Vars().ConfigNames()...)
 	}
+	if TailMatches(MATCH_CASE, previousWords, `\config`, `editor.style`) {
+		return CompleteFromList(text, styles.Names()...)
+	}
+	if TailMatches(MATCH_CASE, previousWords, `\config`, `editor.color|editor.vi`) {
+		return CompleteFromList(text, "on", "off")
+	}
 	if TailMatches(MATCH_CASE, previousWords, `\uset`) {
 		return CompleteFromList(text, slices.Sorted(maps.Keys(env.Vars().Settings()))...)
 	}
-	if TailMatches(MATCH_CASE, previousWords, `\uset`, `on_error_stop|quiet|show_host_information|syntax_hl|syntax_hl_override_bg`) {
+	if TailMatches(MATCH_CASE, previousWords, `\uset`, `on_error_stop|quiet|show_host_information`) {
 		return CompleteFromList(text, "on", "off")
-	}
-	if TailMatches(MATCH_CASE, previousWords, `\uset`, `syntax_hl_style`) {
-		return CompleteFromList(text, styles.Names()...)
 	}
 	if TailMatches(MATCH_CASE, previousWords, `\uset`, `echo`) {
 		return CompleteFromList(text, "none", "errors", "queries", "all")

@@ -14,7 +14,9 @@ import (
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/memfs"
 	"github.com/mattn/go-isatty"
+	"github.com/xo/dburl/passfile"
 	"github.com/xo/rline"
+	"github.com/xo/rline/config"
 	"github.com/xo/usql/dump"
 	"github.com/xo/usql/env"
 	"github.com/xo/usql/feed"
@@ -73,20 +75,13 @@ func Run(ctx context.Context, args *Args) error {
 			fmt.Fprintln(os.Stderr, "error: finding out the terminal graphics:", err)
 		}
 	}
-	// the history is kept at a terminal, in a directory that may not be there
-	// yet
-	history := env.HistoryFile(u)
-	if history != "" && interactive && !forceNonInteractive {
-		if err := os.MkdirAll(filepath.Dir(history), 0o700); err != nil {
-			fmt.Fprintf(os.Stderr, text.HistoryNotSaved+"\n", err)
-			history = ""
-		}
-	}
+	// the sections history and editor give options of rline, which come
+	// after usql's own, so that they win
+	line := lineOptions(u, interactive && !forceNonInteractive)
 	// create the line editor, which asks the handler whether an entry needs
 	// more input
 	var h *handler.Handler
 	opts := []rline.Option{
-		rline.WithHistoryFile(history),
 		rline.WithContinue(func(text string) bool {
 			return h != nil && h.Continue(text)
 		}),
@@ -110,18 +105,30 @@ func Run(ctx context.Context, args *Args) error {
 		// the user's inputrc applies, and its $if tests the name of usql
 		rline.WithUserInputrc(true),
 		rline.WithAppName(text.CommandName),
-		// Ctrl-C leaves the entry on the screen with ^C after it, as psql does
-		rline.WithKeepInterrupted(true),
 	}
 	// input from a pipe or a file is decoded as a script given with -f is
 	if !isatty.IsTerminal(os.Stdin.Fd()) && !isatty.IsCygwinTerminal(os.Stdin.Fd()) {
 		opts = append(opts, rline.WithStdin(&decodedStdin{}))
 	}
-	l, err := rline.New(opts...)
+	l, err := rline.New(append(opts, line...)...)
 	if err != nil {
 		return err
 	}
 	defer l.Close()
+	// a line of editor.bindings that rline cannot read is a warning, as
+	// readline writes one for a line of an inputrc file
+	if interactive && !forceNonInteractive {
+		for _, n := range l.Notices() {
+			if s, ok := strings.CutPrefix(n, rlineLinesName); ok {
+				fmt.Fprintln(os.Stderr, "warning: "+config.FileName+": editor.bindings"+s)
+			}
+		}
+	}
+	// a change of history or editor in the session reaches the line editor
+	env.Vars().SetLineHook(func(name string, c config.Config) error {
+		return applyLine(l, name, c)
+	})
+	defer env.Vars().SetLineHook(nil)
 	if len(pending) != 0 {
 		l.PushInput(pending)
 	}
@@ -319,6 +326,62 @@ func applyConfig(name string, interactive bool) (string, error) {
 		_ = env.Vars().SetSetting("term_graphics", "none")
 	}
 	return name, nil
+}
+
+// lineOptions returns the options of rline that the sections history and
+// editor give, and writes their warnings to standard error. USQL_HISTORY wins
+// over history.file. At a terminal, it makes the directory of the history
+// file, which may not be there yet.
+func lineOptions(u *user.User, interactive bool) []rline.Option {
+	c, p := env.Vars().Line(), env.Vars().LineProgram()
+	p.HistoryFile = env.HistoryFile(u)
+	if _, ok := env.Getenv(text.CommandUpper() + "_HISTORY"); ok {
+		c.History.File = ""
+	}
+	if c.History.File == "" {
+		c.History.File = p.HistoryFile
+	}
+	c.History.File = passfile.Expand(u.HomeDir, c.History.File)
+	if c.History.File != "" && interactive {
+		if err := os.MkdirAll(filepath.Dir(c.History.File), 0o700); err != nil {
+			fmt.Fprintf(os.Stderr, text.HistoryNotSaved+"\n", err)
+			c.History.File, p.HistoryFile = "", ""
+		}
+	}
+	r := config.Options(c, p)
+	for _, w := range r.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	return r.Options
+}
+
+// rlineLinesName is the name that a notice of rline gives the lines of
+// rline.WithInputrcLines, which come from editor.vi and editor.bindings.
+const rlineLinesName = "the inputrc lines of the program"
+
+// applyLine applies a change of the key name of history or editor to the line
+// editor l. c holds the sections after the change. The highlighter reads the colors of editor each time that it
+// draws, so they need nothing here. The history is set when l starts, so a
+// key of history cannot change. A binding adds to those of l, and a binding
+// that editor.bindings no longer holds stays.
+func applyLine(l *rline.Prompt, name string, c config.Config) error {
+	switch section, _, _ := strings.Cut(name, "."); {
+	case section == env.SectionHistory:
+		return fmt.Errorf(text.HistoryAtStart, name)
+	case name == "editor.vi":
+		mode := "emacs"
+		if c.Editor.Vi {
+			mode = "vi"
+		}
+		return l.ParseAndBind("set editing-mode " + mode)
+	case name == "editor.bindings":
+		for _, b := range c.Editor.Bindings {
+			if err := l.ParseAndBind(b); err != nil {
+				return fmt.Errorf("%s: %w", b, err)
+			}
+		}
+	}
+	return nil
 }
 
 // defaultConfigFile returns config.yaml or config.yml in the configuration

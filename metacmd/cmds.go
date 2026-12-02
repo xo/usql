@@ -123,7 +123,7 @@ func Help(p *Params) error {
 	case name == "variables":
 		_ = env.Listing(stdout)
 	case name == "styles":
-		_ = Styles(stdout, styles.Names(), env.Setting("syntax_hl_style"))
+		_ = Styles(stdout, styles.Names(), env.EditorStyle())
 	default:
 		_ = Dump(stdout, name == "commands")
 	}

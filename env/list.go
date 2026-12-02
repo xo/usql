@@ -110,6 +110,24 @@ func helpSections(configFile string) []Section {
 			},
 		},
 		{
+			Name:  SectionHistory,
+			Title: "History of the input",
+			Usage: []string{
+				name + " --option=history.NAME=VALUE",
+				`NAME: VALUE under history: in ` + configFile,
+			},
+			Entries: slices.Clone(historyNames),
+		},
+		{
+			Name:  SectionEditor,
+			Title: "Line editor",
+			Usage: []string{
+				name + " --option=editor.NAME=VALUE",
+				`\config editor.NAME VALUE inside ` + name,
+			},
+			Entries: slices.Clone(editorNames),
+		},
+		{
 			Name:  SectionAliases,
 			Title: "Aliases, the meta commands of the user",
 			Usage: []string{
@@ -274,6 +292,59 @@ var chartNames = []Entry{
 	},
 }
 
+// historyNames are the keys of the section history, which have the meanings
+// of bash's history variables.
+var historyNames = []Entry{
+	{
+		`file`,
+		`the history file, as HISTFILE. A path that starts with ~/ is in the home directory, and the variable ` + text.CommandUpper() + `_HISTORY wins over it`,
+	},
+	{
+		`size`,
+		`the lines that the history holds, as HISTSIZE. A negative number holds all of them, and 0 holds none`,
+	},
+	{
+		`file_size`,
+		`the lines that the history file holds, as HISTFILESIZE, with the same meanings as size`,
+	},
+	{
+		`control`,
+		`a list of ignorespace, ignoredups, ignoreboth and erasedups, as HISTCONTROL. With none, every line goes into the history`,
+	},
+	{
+		`ignore`,
+		`a list of patterns, as HISTIGNORE. A line that one of them matches stays out of the history`,
+	},
+	{
+		`extglob`,
+		`read the forms of extglob in history.ignore, such as @(a|b)`,
+	},
+}
+
+// editorNames are the keys of the section editor.
+var editorNames = []Entry{
+	{
+		`vi`,
+		`edit in vi mode`,
+	},
+	{
+		`color`,
+		`color the input as it is typed, and the text of \p, \sv and \sf`,
+	},
+	{
+		`style`,
+		`the style of the colors: the name of a style, as \? styles lists them, or the path of a style file of transit. A relative path is relative to the directory of the configuration file`,
+	},
+	{
+		`styles`,
+		`the style of one kind of word, by the capture name of the grammar, over editor.style. Set one with editor.styles.NAME`,
+	},
+	{
+		`bindings`,
+		`key bindings, as the lines of an inputrc file, read after the inputrc file of the user`,
+	},
+}
+
 // settingNames are the settings of the application, which \uset sets.
 var settingNames = []Entry{
 	{
@@ -331,22 +402,6 @@ var settingNames = []Entry{
 	{
 		`sslmode`,
 		`when set to 'retry', allows connections to attempt to reconnect when no ?sslmode= was specified on the url`,
-	},
-	{
-		`syntax_hl`,
-		`enable syntax highlighting of the input`,
-	},
-	{
-		`syntax_hl_format`,
-		`color depth of the highlighting [noop, terminal, terminal256, terminal16m]`,
-	},
-	{
-		`syntax_hl_override_bg`,
-		`keep the background of the terminal, and not the background of the highlighting style`,
-	},
-	{
-		`syntax_hl_style`,
-		`syntax highlighting style name`,
 	},
 	{
 		`term_graphics`,

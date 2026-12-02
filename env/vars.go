@@ -14,8 +14,7 @@ import (
 	"time"
 
 	syslocale "github.com/jeandeaual/go-locale"
-	"github.com/xo/terminfo"
-	"github.com/xo/transit/styles"
+	"github.com/xo/rline/config"
 	"github.com/xo/usql/feed"
 	"github.com/xo/usql/text"
 )
@@ -42,6 +41,12 @@ type Variables struct {
 	// aliases holds the meta commands of the user, which only the
 	// configuration file sets.
 	aliases map[string]string
+	// line holds the sections history and editor, the keys of the line
+	// editor. lineHook gives a change of them to the line editor.
+	line     config.Config
+	lineHook func(name string, c config.Config) error
+	// configDir is the directory of the configuration file that was read.
+	configDir string
 }
 
 // NewVars creates a set of empty variables.
@@ -56,6 +61,7 @@ func NewVars() *Variables {
 		env:      make(map[string]string),
 		envUnset: make(map[string]bool),
 		aliases:  make(map[string]string),
+		line:     config.Default(),
 	}
 }
 
@@ -65,17 +71,6 @@ func NewVars() *Variables {
 // USQL_PAGER, come later, from ApplyEnviron, so that they win over the
 // configuration file.
 func NewDefaultVars() *Variables {
-	// get NO_COLOR
-	noColor := false
-	if s, ok := Getenv("NO_COLOR"); ok {
-		noColor = s != "0" && s != "false" && s != "off"
-	}
-	// get color level
-	colorLevel, _ := terminfo.ColorLevelFromEnv()
-	enableSyntaxHL := "true"
-	if noColor || colorLevel < terminfo.ColorLevelBasic {
-		enableSyntaxHL = "false"
-	}
 	// pager
 	pagerCmd, ok := Getenv("PAGER")
 	pager := "off"
@@ -103,55 +98,47 @@ func NewDefaultVars() *Variables {
 		locale = s
 	}
 	return newDefaultVars(machine{
-		pager:          pagerCmd,
-		editor:         editorCmd,
-		syntaxHL:       enableSyntaxHL,
-		syntaxHLFormat: colorLevel.ChromaFormatterName(),
-		sslmode:        sslmode,
-		termGraphics:   "none",
-		locale:         locale,
-		printPager:     pager,
+		pager:        pagerCmd,
+		editor:       editorCmd,
+		sslmode:      sslmode,
+		termGraphics: "none",
+		locale:       locale,
+		printPager:   pager,
 	})
 }
 
 // machine holds the defaults that come from the environment of usql or from
 // the terminal, and not from usql itself.
 type machine struct {
-	pager          string
-	editor         string
-	syntaxHL       string
-	syntaxHLFormat string
-	sslmode        string
-	termGraphics   string
-	locale         string
-	printPager     string
+	pager        string
+	editor       string
+	sslmode      string
+	termGraphics string
+	locale       string
+	printPager   string
 }
 
 // settings returns the defaults of m by the full names of their settings.
 func (m machine) settings() map[string]string {
 	return map[string]string{
-		SectionUsql + ".pager":            m.pager,
-		SectionUsql + ".editor":           m.editor,
-		SectionUsql + ".syntax_hl":        m.syntaxHL,
-		SectionUsql + ".syntax_hl_format": m.syntaxHLFormat,
-		SectionUsql + ".sslmode":          m.sslmode,
-		SectionUsql + ".term_graphics":    m.termGraphics,
-		SectionPrint + ".locale":          m.locale,
-		SectionPrint + ".pager":           m.printPager,
+		SectionUsql + ".pager":         m.pager,
+		SectionUsql + ".editor":        m.editor,
+		SectionUsql + ".sslmode":       m.sslmode,
+		SectionUsql + ".term_graphics": m.termGraphics,
+		SectionPrint + ".locale":       m.locale,
+		SectionPrint + ".pager":        m.printPager,
 	}
 }
 
 // docMachine says where each default of a machine comes from, as the man
 // page usqlrc(5) shows it.
 var docMachine = machine{
-	pager:          `the value of PAGER, or else less or more, the first of them that is installed`,
-	editor:         `the value of EDITOR, or else the value of VISUAL`,
-	syntaxHL:       `"true", or "false" when the terminal has no color or when NO_COLOR is set to a value other than 0, false or off`,
-	syntaxHLFormat: `the color depth of the terminal`,
-	sslmode:        `the value of SSLMODE, or else "retry"`,
-	termGraphics:   `"none", or at a terminal the value of TERM_GRAPHICS, or else the graphics that the terminal draws`,
-	locale:         `the locale of the system, or else "en-US"`,
-	printPager:     `"on" when usql.pager names a pager, or else "off"`,
+	pager:        `the value of PAGER, or else less or more, the first of them that is installed`,
+	editor:       `the value of EDITOR, or else the value of VISUAL`,
+	sslmode:      `the value of SSLMODE, or else "retry"`,
+	termGraphics: `"none", or at a terminal the value of TERM_GRAPHICS, or else the graphics that the terminal draws`,
+	locale:       `the locale of the system, or else "en-US"`,
+	printPager:   `"on" when usql.pager names a pager, or else "off"`,
 }
 
 // DocDefaults returns the default of each setting of the sections usql,
@@ -176,7 +163,22 @@ func DocDefaults() map[string]string {
 			}
 		}
 	}
+	for _, section := range []string{SectionHistory, SectionEditor} {
+		for _, key := range lineKeys(section) {
+			m[section+"."+key], _ = v.lineText(section, key)
+		}
+	}
+	maps.Copy(m, docLine)
 	return m
+}
+
+// docLine says where each default of history and editor comes from, when the
+// key holds no value of its own.
+var docLine = map[string]string{
+	"history.file":      `history in the state directory of usql`,
+	"history.size":      `500`,
+	"history.file_size": `the size of the history`,
+	"editor.style":      `"` + config.DefaultStyle + `"`,
 }
 
 // newDefaultVars creates the variables and the settings with their defaults,
@@ -195,18 +197,13 @@ func newDefaultVars(m machine) *Variables {
 			"echo_hidden":           "off",
 			"fetch_count":           "0",
 			// prompts
-			"prompt1": "%S%N%m%/%R%# ",
-			"prompt2": "%S%N%m%/%R%# ",
-			"prompt3": ">> ",
-			// syntax highlighting variables
-			"syntax_hl":             m.syntaxHL,
-			"syntax_hl_format":      m.syntaxHLFormat,
-			"syntax_hl_style":       "onedark",
-			"syntax_hl_override_bg": "true",
-			"sslmode":               m.sslmode,
-			"term_graphics":         m.termGraphics,
-			"encoding":              feed.UTF8,
-			"password_command":      "",
+			"prompt1":          "%S%N%m%/%R%# ",
+			"prompt2":          "%S%N%m%/%R%# ",
+			"prompt3":          ">> ",
+			"sslmode":          m.sslmode,
+			"term_graphics":    m.termGraphics,
+			"encoding":         feed.UTF8,
+			"password_command": "",
 		},
 		prnt: map[string]string{
 			"border":                   "1",
@@ -243,6 +240,7 @@ func newDefaultVars(m machine) *Variables {
 		env:      make(map[string]string),
 		envUnset: make(map[string]bool),
 		aliases:  make(map[string]string),
+		line:     config.Default(),
 	}
 }
 
@@ -401,15 +399,7 @@ func (v *Variables) SetSetting(name, value string) error {
 		if value, err = feed.Encoding(value); err != nil {
 			return err
 		}
-	case "syntax_hl_style":
-		if _, ok := styles.Get(value); !ok {
-			return fmt.Errorf(text.UnknownStyle, value)
-		}
-	case "syntax_hl_format":
-		if !slices.Contains(syntaxFormats, value) {
-			return fmt.Errorf(text.UnknownFormatter, value, strings.Join(syntaxFormats, ", "))
-		}
-	case "show_host_information", "syntax_hl", "syntax_hl_override_bg":
+	case "show_host_information":
 		b, err := ParseBool(value, name)
 		if err != nil {
 			return err
@@ -457,10 +447,6 @@ func versionNum(version string) int {
 	}
 	return n
 }
-
-// syntaxFormats are the values of syntax_hl_format. They are the names of the
-// formatters of Chroma, which usql used before, and each one names a color depth.
-var syntaxFormats = []string{"noop", "terminal", "terminal256", "terminal16m"}
 
 // Dump dumps the standard variables to w.
 func (v *Variables) Dump(w io.Writer) error {

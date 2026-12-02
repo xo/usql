@@ -2,14 +2,13 @@
 
 \set
 
-\uset syntax_hl_format terminal16m
-\uset syntax_hl true
+\config editor.color on
 
 \?
 
 \copyright
 
-\uset syntax_hl_style dracula
+\config editor.style dracula
 
 select 'test''
 ' \g
@@ -38,7 +37,7 @@ CREATE TABLE books (
 
 CREATE INDEX books_title_idx ON books(title, year);
 
-\uset syntax_hl_style paraiso-dark
+\config editor.style paraiso-dark
 
 insert into authors (name) values
   ('jk rowling'),

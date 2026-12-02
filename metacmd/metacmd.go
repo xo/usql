@@ -233,7 +233,7 @@ func Styles(w io.Writer, names []string, current string) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(w, "\n"+text.StylesCurrent+"\n", current, text.CommandName)
+	_, err := fmt.Fprintf(w, "\n"+text.StylesCurrent+"\n", current)
 	return err
 }
 

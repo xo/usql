@@ -204,6 +204,32 @@ line of the standard output of the command is the password. When the command
 fails or writes nothing, usql connects with no password. usql runs no command
 for a URL that has a password, for a database file, or for a connection of a
 driver and its parameters.`,
+	env.SectionHistory: `The history of the input, which the arrow keys walk
+through. The keys have the meanings of the history variables of bash, and hail
+reads the same keys. usql sets the history when the line editor starts, so
+\config cannot change a key of history in a session. psql's variables HISTFILE,
+HISTSIZE and HISTCONTROL are plain variables, and do not set the history.
+
+history.control and history.ignore are lists. A value of the list can hold
+several values, joined with a colon, as HISTCONTROL and HISTIGNORE hold them.
+With no history.control, every line goes into the history, as in bash with
+HISTCONTROL unset.`,
+	env.SectionEditor: `The line editor, which hail shares. editor.style
+names the style that colors the input, and the text that \p, \sv and \sf
+print. \? styles lists the styles. The terminal decides the depth of the
+colors, and NO_COLOR turns them off.
+
+editor.styles holds the style of one kind of word, by the capture name of the
+grammar, such as keyword or string. A value is a style of transit, such as
+'bold #c678dd', or a style of rline, such as 'bold ansi-fuchsia'. An empty value
+takes the color off. \config editor.styles.NAME VALUE sets one of them.
+
+editor.bindings holds lines of an inputrc file. They apply after the inputrc
+file of the user, and editor.vi applies after them. Each of these keys wins
+over the inputrc file of the user.
+
+editor.vi and editor.bindings are not usql.editor, which names the external
+editor of \e.`,
 	env.SectionAliases: `The meta commands of the user. With the alias
 tables: '\dt+', the input \tables runs \dt+. The text of an alias can be meta
 commands, SQL, or several lines, and runs as the text of -c does. An alias
@@ -227,6 +253,17 @@ var rcSectionExample = map[string]string{
     port: 1521
     database: free
     password_command: op read op://Databases/ora-prod/password`,
+	env.SectionHistory: `history:
+  size: 10000
+  control: [ignoreboth, erasedups]
+  ignore: ['\\q', '\\x']`,
+	env.SectionEditor: `editor:
+  vi: true
+  style: dracula
+  styles:
+    keyword: 'bold #ff79c6'
+  bindings:
+    - '"\C-o": "\\x on\n"'`,
 	env.SectionAliases: `aliases:
   tables: '\dt+'
   rows: 'select count(*) from :"arg1";'`,
@@ -342,7 +379,7 @@ any meta command and any SQL statement. A statement runs on the connection that
 the command line names, and fails with "error: not connected" when there is
 none. ` + name + ` writes the error of a failed statement and goes on, unless
 the setting on_error_stop is on. For example:`)
-	p.example(`\uset syntax_hl_style paraiso-dark
+	p.example(`\config editor.style paraiso-dark
 \pset null (null)
 -- a prompt in color
 \uset prompt1 "\033[32m%S%m%/%R%#\033[0m"`)

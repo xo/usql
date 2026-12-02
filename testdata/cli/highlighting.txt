@@ -1,6 +1,6 @@
 # usql capture transcript v1
 session: highlighting
-about: the line editor draws the input in the colors of the style, and syntax_hl turns the colors off
+about: the line editor draws the input in the colors of the style, and editor.color turns the colors off
 term: xterm-256color
 size: 80x24
 
@@ -43,16 +43,14 @@ recv:
 
 ## step 2
 send:
-\\uset syntax_hl off\r
+\\config editor.color off\r
 
 recv:
 \r
-\e[14C\e[38;5;75m\\uset\e[39m \e[38;5;249msyntax_hl\e[39m \e[38;5;249moff\e[39m\e[K\r
-\e[33C\r
-\e[33C\e[?2004l\r
+\e[14C\e[38;5;75m\\config\e[39m \e[38;5;249meditor.color\e[39m \e[38;5;249moff\e[39m\e[K\r
+\e[38C\r
+\e[38C\e[?2004l\r
 \r
-\n
-syntax_hl is false\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 

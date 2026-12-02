@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
-tblfmt v0.24.1, transit v0.8.0, rline v0.15.3, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.8.0, rline v0.16.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -259,7 +259,7 @@ package and the `stmt` package (W36).
   `page` or a number (W81). The output is the same as psql's, byte for byte.
 - `\? styles` lists the names of the syntax highlighting styles in columns,
   and names the style in use. Tab completes a style name after
-  `\uset syntax_hl_style`.
+  `\config editor.style`.
 - The default style of syntax highlighting is `onedark`. It was `monokai`.
 - With transit v0.8.0, `onedark` follows onedark.vim as Neovim shows it. The
   keywords of SQL are blue, and the words that start a statement, such as
@@ -267,8 +267,8 @@ package and the `stmt` package (W36).
   color of the text. usql asks the style for the colors of the grammar of
   the dialect, such as `keyword.postgres`, before the colors that it gives
   every language.
-  `\uset syntax_hl_style monokai`, or `syntax_hl_style: monokai` in the
-  section `usql` of `config.yaml`, brings it back.
+  `\config editor.style monokai`, or `style: monokai` in the section
+  `editor` of `config.yaml`, brings it back.
 - A line with only `/` is statement text on every database, as in psql. It
   does not end a statement as SQL*Plus ends one (transit's D138). A script
   for Oracle ends each statement with `;`.
@@ -410,8 +410,8 @@ usql's own settings left `\set` for the new `\uset`, which works as `\pset` does
 
 - The settings are echo, echo_hidden, editor, encoding, fetch_count,
   on_error_stop, pager, prompt1, prompt2, prompt3, quiet,
-  show_host_information, sslmode, syntax_hl, syntax_hl_format,
-  syntax_hl_override_bg, syntax_hl_style and term_graphics.
+  show_host_information, sslmode and term_graphics. The section `editor`
+  holds the settings of syntax highlighting (W90).
 - prompt2 is the prompt of the rows after the first in an entry. Its default
   is the same as prompt1's, and its `%R` shows `-`, so a continued statement
   shows `pg:user@host/db-> ` as psql does.
@@ -464,9 +464,44 @@ usql's own settings left `\set` for the new `\uset`, which works as `\pset` does
 ### The configuration: `config.yaml`, `\config` and `-O`
 
 Every setting has a full name, SECTION.NAME, as in `print.border` (W80, D6).
-The sections are `usql`, `print`, `vars`, `charts`, `env`, `connections` and
-`aliases`. `config.yaml` sets all of them, and `\config` and `-O` set them
-by their full names.
+The sections are `usql`, `print`, `vars`, `charts`, `env`, `connections`,
+`history`, `editor` and `aliases`. `config.yaml` sets all of them, and
+`\config` and `-O` set them by their full names.
+
+The sections `history` and `editor` set the line editor, with the keys and
+the meanings of the shell hail (W90). The module `github.com/xo/rline/config`
+v0.1.0 reads them for both programs, so that the two cannot drift.
+
+- `history.file`, `history.size`, `history.file_size`, `history.control`,
+  `history.ignore` and `history.extglob` have the meanings of bash's
+  HISTFILE, HISTSIZE, HISTFILESIZE, HISTCONTROL, HISTIGNORE and `shopt -s
+  extglob`. `USQL_HISTORY` still wins over `history.file`. usql sets the
+  history when the line editor starts, so `\config` refuses a key of
+  `history` in a session, with an error that says to use `config.yaml` or
+  `-O`.
+- The history keeps every line, a line that repeats the one before it too,
+  as bash does when HISTCONTROL is not set. Before, rline moved a line that
+  repeated to the end. `history.control: [ignoredups]` or `[erasedups]`
+  leaves out the repeats.
+- psql's variables HISTFILE, HISTSIZE and HISTCONTROL stay plain variables,
+  and do not set the history.
+- `editor.vi`, `editor.color`, `editor.style`, `editor.styles` and
+  `editor.bindings` set vi mode, the colors of the input, the style of the
+  colors, the style of one capture name of the grammar, and key bindings as
+  the lines of an inputrc file. Each of them wins over the inputrc file of
+  the user. `\config editor.styles.NAME VALUE` sets one entry of the map. A
+  change of a key of `editor` in a session applies at once. A binding that
+  `\config editor.bindings` replaces stays bound until usql exits.
+- `editor.vi` and `editor.bindings` are not `usql.editor`, which still names
+  the external editor of `\e`.
+- The settings `syntax_hl`, `syntax_hl_style`, `syntax_hl_format` and
+  `syntax_hl_override_bg` are gone. `syntax_hl` is `editor.color`, and
+  `syntax_hl_style` is `editor.style`. The terminal decides the depth of the
+  colors that `syntax_hl_format` set, as rline finds it for the input, and
+  from `COLORTERM`, `TERM` and `NO_COLOR` for the text of `\p`, `\sv` and
+  `\sf`. The background of the terminal always stays, as
+  `syntax_hl_override_bg: true`, its default, kept it. A setting with an old
+  name is an error of an unknown setting, in `config.yaml`, `\uset` and `-U`.
 
 - `\config` shows the sections `usql` and `print` as one table.
   `\config -all` shows every section, `\config SECTION` shows one section,
@@ -1463,8 +1498,10 @@ For each, check:
 Check the color of keywords, strings, comments, variables and meta commands
 for each set above, in two styles, at a light and a dark background. One of
 them is the default, `onedark`. Check
-that `\uset syntax_hl off` removes every color, that `\uset syntax_hl_format
-terminal` draws 16 colors, and that `\uset syntax_hl_style nope` is an error.
+that `\config editor.color off` removes every color, that `TERM=xterm` with
+no `COLORTERM` draws 16 colors, and that `\config editor.style nope` is an
+error. Check that `\config editor.styles.keyword 'bold #ff0000'` draws the
+keywords in bold red at once, in the input and in `\p`.
 Check a long statement of many rows, where each key parses the text again, for
 a delay that you can feel. Check that `NO_COLOR=1` starts with highlighting off
 (W58). Check that `\p`, `\sv` and `\sf` print in color, through the pager too,
@@ -1539,6 +1576,15 @@ At a terminal:
   variable, and the numbered menu of completions
 - a `~/.inputrc` with a binding under `$if usql`, and one with `set
   editing-mode vi`
+- `editor.vi: true` in `config.yaml` with an inputrc that sets emacs mode,
+  which starts in vi mode, and `\config editor.vi off`, which goes back to
+  emacs mode at the next prompt
+- `editor.bindings` with the line `'"\C-o": "\\x on\n"'`, where Ctrl-O runs
+  `\x on`
+- `history.control: [ignoreboth]`, where a line that starts with a space and
+  a line that repeats the one before stay out of the history, and
+  `history.ignore: ['\\q']`, where `\q` stays out, across a restart
+- `history.size: 3`, where Up reaches only the last three lines
 - `\prompt`, `\prompt -password`, `\password` and a password prompt at
   connect
 - `\echo -n foo` and `\warn -n foo`, which each show `foo(not connected)=> `,

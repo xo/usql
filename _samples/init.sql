@@ -10,14 +10,14 @@
 -- USQLRC names another file. -X (--no-init) skips it.
 --
 -- usql reads the file as it reads a file given with -f. It can hold any meta
--- command, such as \uset or \set, and any SQL statement. A statement runs on
+-- command, such as \uset, \config or \set, and any SQL statement. A statement runs on
 -- the connection named on the command line. With no connection, it fails with
 -- "error: not connected", and usql goes on to the next line.
 --
 -- Settings of usql:
 -- \uset show_host_information false
--- \uset syntax_hl false
-\uset syntax_hl_style onedark
+-- \config editor.color off
+\config editor.style onedark
 --
 -- SQL statements, which run on the connection. Remove the "-- " to use one:
 -- set search_path to app, public;

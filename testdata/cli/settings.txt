@@ -56,14 +56,6 @@ show_host_information true\r
 \n
 sslmode               retry\r
 \n
-syntax_hl             true\r
-\n
-syntax_hl_format      terminal256\r
-\n
-syntax_hl_override_bg true\r
-\n
-syntax_hl_style       onedark\r
-\n
 term_graphics         \r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m

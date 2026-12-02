@@ -141,7 +141,7 @@ var Examples = []Example{
 	{
 		Name:    "syntax-highlighting",
 		Command: true,
-		Input:   []string{`\uset syntax_hl_style dracula`, `\uset syntax_hl off`},
+		Input:   []string{`\config editor.style dracula`, `\config editor.style`, `\config editor.color off`},
 	},
 	{
 		Name:    "completion-select",

@@ -6,10 +6,12 @@
 // capture names that the queries give find their colors in a style of transit's
 // styles module.
 //
-// Four settings of usql control it: syntax_hl turns it on and off,
-// syntax_hl_style names the style, syntax_hl_format names the color depth, and
-// syntax_hl_override_bg says whether the style keeps the background of the
-// terminal.
+// The section editor of the configuration controls it, as
+// github.com/xo/rline/config reads it: editor.color turns it on and off,
+// editor.style names the style, and editor.styles holds the style of a capture
+// name over the style. The highlighter reads them each time that it draws, so
+// that a change of \config shows at once. The depth of the colors of the text
+// that usql prints comes from the terminal.
 package highlight
 
 import (
@@ -22,7 +24,6 @@ import (
 	"github.com/xo/transit"
 	"github.com/xo/transit/grammars/usql"
 	"github.com/xo/transit/inject"
-	"github.com/xo/transit/styles"
 	"github.com/xo/usql/env"
 )
 
@@ -33,18 +34,17 @@ type Highlighter struct {
 
 	mu sync.Mutex
 	// the dialect that the queries and the configurations are for
-	dialect   string
-	usql      *inject.Config
-	sql       *inject.Config
-	usqlQ     *transit.Query
-	sqlQ      *transit.Query
-	parser    *transit.Parser
-	cursor    *transit.QueryCursor
-	src       []byte
-	tree      *transit.Tree
-	style     *styles.Style
-	styleName string
-	defined   map[string]string
+	dialect string
+	usql    *inject.Config
+	sql     *inject.Config
+	usqlQ   *transit.Query
+	sqlQ    *transit.Query
+	parser  *transit.Parser
+	cursor  *transit.QueryCursor
+	src     []byte
+	tree    *transit.Tree
+	colors  *colors
+	defined map[string]string
 }
 
 // New returns a highlighter that defines its styles on the prompt. Its
@@ -104,8 +104,8 @@ func (h *Highlighter) SetDialect(dialect string, lang *transit.Language) error {
 func (h *Highlighter) Highlight(l *rline.LineStyle) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	style, depth, keepBG, ok := h.settings()
-	if !ok {
+	c := h.settings()
+	if c == nil {
 		return
 	}
 	src := []byte(l.Text())
@@ -115,7 +115,7 @@ func (h *Highlighter) Highlight(l *rline.LineStyle) {
 	}
 	for i := 0; i < len(src); {
 		j := next(names, i)
-		if spec := spec(style, names[i], depth, keepBG); spec != "" {
+		if spec := c.spec(names[i]); spec != "" {
 			l.Style(i, j-i, h.define(spec))
 		}
 		i = j
@@ -130,8 +130,9 @@ func (h *Highlighter) Highlight(l *rline.LineStyle) {
 func (h *Highlighter) Text(src string) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	style, depth, keepBG, ok := h.settings()
-	if !ok || src == "" {
+	c := h.settings()
+	d, ok := termDepth()
+	if c == nil || !ok || src == "" {
 		return src
 	}
 	ctx, b := context.Background(), []byte(src)
@@ -148,7 +149,7 @@ func (h *Highlighter) Text(src string) string {
 	var sb strings.Builder
 	for i := 0; i < len(src); {
 		j := next(names, i)
-		on := sgr(style, names[i], depth, keepBG)
+		on := c.sgr(names[i], d)
 		for k, line := range strings.Split(src[i:j], "\n") {
 			if k != 0 {
 				sb.WriteByte('\n')
@@ -164,22 +165,19 @@ func (h *Highlighter) Text(src string) string {
 	return sb.String()
 }
 
-// settings returns the style, the color depth and whether the terminal keeps
-// its background, from the settings of usql. It returns false when the
-// settings turn highlighting off. h.mu must be held.
-func (h *Highlighter) settings() (*styles.Style, depth, bool, bool) {
-	if env.Setting("syntax_hl") != "true" {
-		return nil, 0, false, false
+// settings returns the colors of the section editor, or nil when
+// editor.color turns them off. It keeps the colors until the section
+// changes, because a style file is read each time that it is loaded. h.mu
+// must be held.
+func (h *Highlighter) settings() *colors {
+	e := env.Vars().Line().Editor
+	if !e.Color {
+		return nil
 	}
-	d, ok := depthOf(env.Setting("syntax_hl_format"))
-	if !ok {
-		return nil, 0, false, false
+	if h.colors == nil || !h.colors.of(e) {
+		h.colors = newColors(e, env.Vars().LineProgram())
 	}
-	style := h.styleFor(env.Setting("syntax_hl_style"))
-	if style == nil {
-		return nil, 0, false, false
-	}
-	return style, d, env.Setting("syntax_hl_override_bg") != "false", true
+	return h.colors
 }
 
 // capture is the capture name of a byte, and the name of the grammar whose
@@ -198,20 +196,6 @@ func next(names []capture, i int) int {
 		j++
 	}
 	return j
-}
-
-// styleFor returns the style of a name, and keeps it, because a style is read
-// from a file each time it is asked for.
-func (h *Highlighter) styleFor(name string) *styles.Style {
-	if h.style != nil && h.styleName == name {
-		return h.style
-	}
-	s, ok := styles.Get(name)
-	if !ok {
-		return nil
-	}
-	h.style, h.styleName = s, name
-	return s
 }
 
 // define gives the line editor a name for a style spec, once, and returns the

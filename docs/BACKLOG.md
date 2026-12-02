@@ -6078,3 +6078,42 @@ What is left:
    rline finds it.
 3. The documents: the README, usqlrc(5), D6, the release notes, and the
    examples of the README that show the old settings.
+
+### Status
+
+Started on 2026-12-03. rline released v0.16.0 and `github.com/xo/rline/config`
+v0.1.0 that day, which finishes step 1. usql requires both. Step 2 is done:
+`env/line.go` holds the two sections, `run.go` gives their options to rline,
+and the highlighter reads `editor` each time that it draws. The settings
+`syntax_hl`, `syntax_hl_style`, `syntax_hl_format` and `syntax_hl_override_bg`
+are gone. Step 3 is done. `go run gen.go -examples` wrote the blocks `uset`
+and `syntax-highlighting` of the README again, on the SQL Server of dbrun.
+W90 stays open until a maintainer confirms the choices below.
+
+The agent made four choices that the decisions above leave open. A maintainer
+confirms or changes each one:
+
+1. usql sets the history when the line editor starts, and `\config` refuses
+   a key of `history` in a session, `history.file` too. rline has no way to
+   change those options after `New`. `SetHistoryFile` changes the file but
+   does not read it. usql asked rline on 2026-12-03 whether a session can
+   change them.
+2. A change of `editor` in a session applies at once. `editor.color`,
+   `editor.style` and `editor.styles` reach the highlighter the next time
+   that it draws. `editor.vi` and `editor.bindings` go to rline's
+   `ParseAndBind`. A binding that a new value of `editor.bindings` leaves
+   out stays bound until usql exits.
+3. `\config` and `-O` give a list key one value, as in
+   `-O history.control=ignoreboth:erasedups`, which rline/config splits at the
+   colons as bash does. `editor.styles.NAME` sets one entry of the map, and
+   `editor.styles` with a value is an error. `-O editor.vi` with no value
+   turns a Boolean key on.
+4. rline/config looks a capture up in the style with no grammar, so it loses
+   the colors that transit v0.8.0 gives one grammar, such as
+   `keyword.postgres` in onedark. The highlighter asks rline/config only for
+   an entry of `editor.styles`, and asks the style itself for the others,
+   with the grammar of the capture. The text of `\p`, `\sv` and `\sf` takes
+   the depth of its colors from `COLORTERM`, `TERM` and `NO_COLOR`, because
+   rline does not give the palette that it found. usql asked rline on
+   2026-12-03 for `Styles.SpecLanguage` and `Session.Palette`, which would
+   remove both.
