@@ -182,9 +182,17 @@ func (h *Highlighter) settings() (*styles.Style, depth, bool, bool) {
 	return style, d, env.Setting("syntax_hl_override_bg") != "false", true
 }
 
-// next returns the end of the run of bytes from i that have the capture name
-// of byte i.
-func next(names []string, i int) int {
+// capture is the capture name of a byte, and the name of the grammar whose
+// highlight query gave it, such as postgres. A style can color a capture of
+// one grammar apart, as onedark colors the keywords of SQL (transit's
+// styles.Style.LookupLanguage).
+type capture struct {
+	name, language string
+}
+
+// next returns the end of the run of bytes from i that have the capture of
+// byte i.
+func next(names []capture, i int) int {
 	j := i + 1
 	for j < len(names) && names[j] == names[i] {
 		j++
@@ -219,9 +227,9 @@ func (h *Highlighter) define(spec string) string {
 }
 
 // capture parses src with the tree of the last text, and returns the capture
-// name of each byte of src. A byte that no capture names has the empty name.
+// of each byte of src. A byte that no capture names has the empty capture.
 // It keeps the tree for the next text.
-func (h *Highlighter) capture(ctx context.Context, src []byte) ([]string, error) {
+func (h *Highlighter) capture(ctx context.Context, src []byte) ([]capture, error) {
 	if h.tree != nil {
 		h.tree.Edit(editOf(h.src, src))
 	}
@@ -246,15 +254,15 @@ func (h *Highlighter) parse(ctx context.Context, src []byte, old *transit.Tree) 
 	return tree, nil
 }
 
-// names returns the capture name of each byte of src, whose parse is tree.
-func (h *Highlighter) names(ctx context.Context, tree *transit.Tree, src []byte) ([]string, error) {
+// names returns the capture of each byte of src, whose parse is tree.
+func (h *Highlighter) names(ctx context.Context, tree *transit.Tree, src []byte) ([]capture, error) {
 	layers, err := h.usql.Layers(ctx, h.parser, src, func(name string) (*inject.Config, bool) {
 		return h.sql, name == "sql"
 	}, inject.WithReplacer(placeholder))
 	if err != nil {
 		return nil, fmt.Errorf("finding the layers: %w", err)
 	}
-	names := make([]string, len(src))
+	names := make([]capture, len(src))
 	h.mark(ctx, h.usqlQ, tree.RootNode(), src, names)
 	// the root layer comes first, so the layers of the statements paint over it
 	if h.sqlQ != nil {
@@ -268,11 +276,13 @@ func (h *Highlighter) names(ctx context.Context, tree *transit.Tree, src []byte)
 }
 
 // mark runs the highlight query q on the tree of root, and writes the capture
-// name of each byte that a capture covers to names. The innermost capture
-// wins, and of two patterns that capture one node the last wins. A name that
-// starts with an underscore belongs to a predicate and is not a highlight.
-func (h *Highlighter) mark(ctx context.Context, q *transit.Query, root transit.Node, src []byte, names []string) {
+// of each byte that a capture covers to names, with the name of the grammar of
+// root. The innermost capture wins, and of two patterns that capture one node
+// the last wins. A name that starts with an underscore belongs to a predicate
+// and is not a highlight.
+func (h *Highlighter) mark(ctx context.Context, q *transit.Query, root transit.Node, src []byte, names []capture) {
 	captureNames := q.CaptureNames()
+	language := root.Language().Name()
 	h.cursor.SetByteRange(root.StartByte(), root.EndByte())
 	for m, i := range h.cursor.Captures(ctx, q, root, src) {
 		c := m.Captures[i]
@@ -281,7 +291,7 @@ func (h *Highlighter) mark(ctx context.Context, q *transit.Query, root transit.N
 			continue
 		}
 		for b := c.Node.StartByte(); b < c.Node.EndByte() && b < len(names); b++ {
-			names[b] = name
+			names[b] = capture{name, language}
 		}
 	}
 }

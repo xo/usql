@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
-tblfmt v0.24.1, transit v0.7.11, rline v0.15.3, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.8.0, rline v0.15.3, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -261,6 +261,12 @@ package and the `stmt` package (W36).
   and names the style in use. Tab completes a style name after
   `\uset syntax_hl_style`.
 - The default style of syntax highlighting is `onedark`. It was `monokai`.
+- With transit v0.8.0, `onedark` follows onedark.vim as Neovim shows it. The
+  keywords of SQL are blue, and the words that start a statement, such as
+  `select` and `create`, are purple. A name and an operator have the plain
+  color of the text. usql asks the style for the colors of the grammar of
+  the dialect, such as `keyword.postgres`, before the colors that it gives
+  every language.
   `\uset syntax_hl_style monokai`, or `syntax_hl_style: monokai` in the
   section `usql` of `config.yaml`, brings it back.
 - A line with only `/` is statement text on every database, as in psql. It

@@ -23,7 +23,7 @@ select 1 as n, 'two' as s;\r
 
 recv:
 \r
-\e[14C\e[38;5;176mselect\e[39m \e[38;5;173m1\e[39m \e[38;5;176mas\e[39m \e[38;5;168mn\e[38;5;249m,\e[39m \e[38;5;108m'two'\e[39m \e[38;5;176mas\e[39m \e[38;5;168ms\e[38;5;249m;\e[39m\e[K\r
+\e[14C\e[38;5;176mselect\e[39m \e[38;5;173m1\e[39m \e[38;5;75mas\e[39m \e[38;5;249mn,\e[39m \e[38;5;108m'two'\e[39m \e[38;5;75mas\e[39m \e[38;5;249ms;\e[39m\e[K\r
 \e[40C\r
 \e[40C\e[?2004l\r
 \r
@@ -47,7 +47,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\q\e[39m\e[K\r
+\e[14C\e[38;5;75m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

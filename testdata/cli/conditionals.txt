@@ -23,7 +23,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\set\e[39m \e[38;5;168mx\e[39m \e[38;5;168mon\e[39m\e[K\r
+\e[14C\e[38;5;75m\\set\e[39m \e[38;5;249mx\e[39m \e[38;5;249mon\e[39m\e[K\r
 \e[23C\r
 \e[23C\e[?2004l\r
 \r
@@ -37,7 +37,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\if\e[39m \e[38;5;108m:\e[38;5;168mx\e[39m\e[K\r
+\e[14C\e[38;5;75m\\if\e[39m \e[38;5;75m:\e[38;5;249mx\e[39m\e[K\r
 \e[20C\r
 \e[20C\e[?2004l\r
 \r
@@ -51,7 +51,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\echo\e[39m \e[38;5;168myes\e[39m\e[K\r
+\e[14C\e[38;5;75m\\echo\e[39m \e[38;5;249myes\e[39m\e[K\r
 \e[23C\r
 \e[23C\e[?2004l\r
 \r
@@ -67,7 +67,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\else\e[39m\e[K\r
+\e[14C\e[38;5;75m\\else\e[39m\e[K\r
 \e[19C\r
 \e[19C\e[?2004l\r
 \r
@@ -97,7 +97,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\endif\e[39m\e[K\r
+\e[14C\e[38;5;75m\\endif\e[39m\e[K\r
 \e[20C\r
 \e[20C\e[?2004l\r
 \r
@@ -111,7 +111,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\q\e[39m\e[K\r
+\e[14C\e[38;5;75m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

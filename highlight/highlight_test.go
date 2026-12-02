@@ -3,6 +3,7 @@ package highlight
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,8 +40,8 @@ func names(t *testing.T, h *Highlighter, src string) map[string]string {
 		for j < len(src) && got[j] == got[i] {
 			j++
 		}
-		if got[i] != "" {
-			out[got[i]] += src[i:j] + "|"
+		if got[i].name != "" {
+			out[got[i].name] += src[i:j] + "|"
 		}
 		i = j
 	}
@@ -99,7 +100,7 @@ func TestCapture(t *testing.T) {
 func TestEdit(t *testing.T) {
 	const src = "select a, 'b' from t;\n\\set x 1\nselect :x;"
 	typed := newTest(t, "postgres")
-	var last []string
+	var last []capture
 	for i := 1; i <= len(src); i++ {
 		var err error
 		if last, err = typed.capture(context.Background(), []byte(src[:i])); err != nil {
@@ -110,8 +111,8 @@ func TestEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(last, ",") != strings.Join(whole, ",") {
-		t.Errorf("typing and one parse disagree\ntyped: %q\nwhole: %q", last, whole)
+	if !slices.Equal(last, whole) {
+		t.Errorf("typing and one parse disagree\ntyped: %v\nwhole: %v", last, whole)
 	}
 	// a change in the middle and a deletion also parse as a whole does
 	edited := "select a, 'bb' from t;\n\\set x 1\nselect :x;"
@@ -123,8 +124,8 @@ func TestEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("an edit in the middle disagrees with one parse\ngot:  %q\nwant: %q", got, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("an edit in the middle disagrees with one parse\ngot:  %v\nwant: %v", got, want)
 	}
 }
 
@@ -147,10 +148,38 @@ func TestSpec(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := spec(s, tt.capture, tt.d, tt.keepBG); got != tt.want {
+			if got := spec(s, capture{name: tt.capture}, tt.d, tt.keepBG); got != tt.want {
 				t.Errorf("spec(%q) = %q, want %q", tt.capture, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestLanguage checks that a capture of a statement has the name of the SQL
+// grammar of the dialect, and that the color comes from the entry of the style
+// for that grammar. onedark colors the keywords of SQL apart from the
+// keywords of other languages (transit v0.8.0).
+func TestLanguage(t *testing.T) {
+	s, ok := styles.Get("onedark")
+	if !ok {
+		t.Fatal("no style onedark")
+	}
+	h := newTest(t, "postgres")
+	src := "select a from t;"
+	got, err := h.capture(context.Background(), []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := got[strings.Index(src, "from")]
+	if c.language != "postgres" || !strings.HasPrefix(c.name, "keyword") {
+		t.Fatalf("from has the capture %+v, want a keyword of postgres", c)
+	}
+	want := s.LookupLanguage(c.name, "postgres")
+	if e, _ := entry(s, c, true); e != want {
+		t.Errorf("entry(%+v) = %+v, want %+v", c, e, want)
+	}
+	if want == s.Lookup(c.name) {
+		t.Errorf("onedark gives %s of postgres the color of %s, so this checks nothing", c.name, c.name)
 	}
 }
 
@@ -184,7 +213,7 @@ func TestSGR(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := sgr(s, tt.capture, tt.d, tt.keepBG); got != tt.want {
+			if got := sgr(s, capture{name: tt.capture}, tt.d, tt.keepBG); got != tt.want {
 				t.Errorf("sgr(%q) = %q, want %q", tt.capture, got, tt.want)
 			}
 		})

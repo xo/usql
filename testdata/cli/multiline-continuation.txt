@@ -37,7 +37,7 @@ recv:
 \r
 \e[1A\e[14C\e[38;5;176mselect\e[39m\e[K\r
 \n
-\e[32msq::memory:-> \e[39m  \e[38;5;173m1\e[39m \e[38;5;176mas\e[39m \e[38;5;168mn\e[39m\e[K\r
+\e[32msq::memory:-> \e[39m  \e[38;5;173m1\e[39m \e[38;5;75mas\e[39m \e[38;5;249mn\e[39m\e[K\r
 \n
 \e[32msq::memory:-> \e[39m\e[K\r
 \e[14C
@@ -51,7 +51,7 @@ recv:
 \r
 \e[2A\e[14C\e[38;5;176mselect\e[39m\e[K\r
 \n
-\e[32msq::memory:-> \e[39m  \e[38;5;173m1\e[39m \e[38;5;176mas\e[39m \e[38;5;168mn\e[39m\e[K\r
+\e[32msq::memory:-> \e[39m  \e[38;5;173m1\e[39m \e[38;5;75mas\e[39m \e[38;5;249mn\e[39m\e[K\r
 \n
 \e[32msq::memory:-> \e[39m\e[38;5;249m;\e[39m\e[K\r
 \e[15C\r
@@ -77,7 +77,7 @@ send:
 
 recv:
 \r
-\e[14C\e[38;5;180m\\q\e[39m\e[K\r
+\e[14C\e[38;5;75m\\q\e[39m\e[K\r
 \e[16C\r
 \e[16C\e[?2004l\r
 \r

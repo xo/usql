@@ -37,7 +37,7 @@ send:
 
 recv:
 \r
-\e[18C\e[38;5;180m\\q\e[39m\e[K\r
+\e[18C\e[38;5;75m\\q\e[39m\e[K\r
 \e[20C\r
 \e[20C\e[?2004l\r
 \r

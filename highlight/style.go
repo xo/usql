@@ -34,10 +34,10 @@ func depthOf(format string) (depth, bool) {
 	return depth16, true
 }
 
-// spec returns the style spec of the line editor for the capture name, or the
-// empty string when the name needs no style.
-func spec(s *styles.Style, name string, d depth, keepBG bool) string {
-	e, ok := entry(s, name, keepBG)
+// spec returns the style spec of the line editor for the capture, or the
+// empty string when the capture needs no style.
+func spec(s *styles.Style, c capture, d depth, keepBG bool) string {
+	e, ok := entry(s, c, keepBG)
 	if !ok {
 		return ""
 	}
@@ -57,9 +57,9 @@ func spec(s *styles.Style, name string, d depth, keepBG bool) string {
 }
 
 // sgr returns the escape sequence of a terminal that turns on the style of the
-// capture name, or the empty string when the name needs no style.
-func sgr(s *styles.Style, name string, d depth, keepBG bool) string {
-	e, ok := entry(s, name, keepBG)
+// capture, or the empty string when the capture needs no style.
+func sgr(s *styles.Style, c capture, d depth, keepBG bool) string {
+	e, ok := entry(s, c, keepBG)
 	if !ok {
 		return ""
 	}
@@ -81,19 +81,21 @@ func sgr(s *styles.Style, name string, d depth, keepBG bool) string {
 	return "\x1b[" + strings.Join(params, ";") + "m"
 }
 
-// entry returns the entry of the style for the capture name. A name that the
-// style does not give has the entry of its longest prefix, and a text that no
-// capture names has no color, except that a background that the style asks
-// for is drawn. It returns false when the name needs no style.
-func entry(s *styles.Style, name string, keepBG bool) (styles.Entry, bool) {
+// entry returns the entry of the style for the capture. An entry for the
+// grammar of the capture, such as keyword.postgres, wins over the entry for the
+// name alone. A name that the style does not give has the entry of its
+// longest prefix, and a text that no capture names has no color, except that a
+// background that the style asks for is drawn. It returns false when the
+// capture needs no style.
+func entry(s *styles.Style, c capture, keepBG bool) (styles.Entry, bool) {
 	var e styles.Entry
-	if name != "" {
-		e = s.Lookup(name)
+	if c.name != "" {
+		e = s.LookupLanguage(c.name, c.language)
 	}
 	if !keepBG && !e.Bg.IsSet() {
 		e.Bg = s.Background()
 	}
-	if keepBG && name == "" {
+	if keepBG && c.name == "" {
 		return e, false
 	}
 	return e, true
