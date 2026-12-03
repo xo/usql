@@ -6117,3 +6117,13 @@ confirms or changes each one:
    rline does not give the palette that it found. usql asked rline on
    2026-12-03 for `Styles.SpecLanguage` and `Session.Palette`, which would
    remove both.
+
+On 2026-12-03 the maintainer accepted the three requests to rline (its
+backlog items 153 to 155). rline v0.17.0 and rline/config v0.2.0 released
+them the same day, and usql requires both. The highlighter asks
+`Styles.SpecLanguage` for the style of each capture, with its grammar, and
+has no walk of `editor.styles` of its own. `\p`, `\sv` and `\sf` write the
+colors of `Session.Palette`, which is `PaletteMono` when color is off, in
+place of a depth from `COLORTERM`. `\config` changes a key of `history` in a
+session through `Session.Set`, and a new `history.file` reads that file. That
+answers choices 1 and 4. Choices 2 and 3 wait for a maintainer.

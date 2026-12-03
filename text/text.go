@@ -30,7 +30,6 @@ var (
 	StylesCurrent             = "The style in use is %s.\nChange it with \\config editor.style NAME."
 	ConfigNotAList            = `%s takes one value, not a list`
 	ConfigStylesNeedsName     = `%s is a map: set one style with %[1]s.NAME`
-	HistoryAtStart            = `%s applies when the line editor starts: set it in ` + ConfigName + `.yaml or with -O`
 	InvalidEnvName            = `invalid name of an environment variable: %q`
 	AliasRuns                 = `runs %s`
 	AliasIsACommand           = `\%s is a meta command of ` + CommandName + `, so an alias cannot take the name`

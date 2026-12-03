@@ -126,7 +126,7 @@ func Run(ctx context.Context, args *Args) error {
 	}
 	// a change of history or editor in the session reaches the line editor
 	env.Vars().SetLineHook(func(name string, c config.Config) error {
-		return applyLine(l, name, c)
+		return applyLine(l, u, interactive && !forceNonInteractive, name, c)
 	})
 	defer env.Vars().SetLineHook(nil)
 	if len(pending) != 0 {
@@ -329,11 +329,23 @@ func applyConfig(name string, interactive bool) (string, error) {
 }
 
 // lineOptions returns the options of rline that the sections history and
-// editor give, and writes their warnings to standard error. USQL_HISTORY wins
-// over history.file. At a terminal, it makes the directory of the history
-// file, which may not be there yet.
+// editor give, and writes their warnings to standard error.
 func lineOptions(u *user.User, interactive bool) []rline.Option {
-	c, p := env.Vars().Line(), env.Vars().LineProgram()
+	c, p := lineConfig(u, env.Vars().Line(), interactive)
+	r := config.Options(c, p)
+	for _, w := range r.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	return r.Options
+}
+
+// lineConfig returns the sections history and editor c, with the history
+// file in place, and what rline/config needs to know about usql.
+// USQL_HISTORY wins over history.file. At a terminal, it makes the directory
+// of the history file, which may not be there yet. When it cannot, it
+// writes a warning to standard error, and the history stays in memory.
+func lineConfig(u *user.User, c config.Config, interactive bool) (config.Config, config.Program) {
+	p := env.Vars().LineProgram()
 	p.HistoryFile = env.HistoryFile(u)
 	if _, ok := env.Getenv(text.CommandUpper() + "_HISTORY"); ok {
 		c.History.File = ""
@@ -348,11 +360,7 @@ func lineOptions(u *user.User, interactive bool) []rline.Option {
 			c.History.File, p.HistoryFile = "", ""
 		}
 	}
-	r := config.Options(c, p)
-	for _, w := range r.Warnings {
-		fmt.Fprintln(os.Stderr, "warning:", w)
-	}
-	return r.Options
+	return c, p
 }
 
 // rlineLinesName is the name that a notice of rline gives the lines of
@@ -360,14 +368,20 @@ func lineOptions(u *user.User, interactive bool) []rline.Option {
 const rlineLinesName = "the inputrc lines of the program"
 
 // applyLine applies a change of the key name of history or editor to the line
-// editor l. c holds the sections after the change. The highlighter reads the colors of editor each time that it
-// draws, so they need nothing here. The history is set when l starts, so a
-// key of history cannot change. A binding adds to those of l, and a binding
-// that editor.bindings no longer holds stays.
-func applyLine(l *rline.Prompt, name string, c config.Config) error {
+// editor l. c holds the sections after the change. The history takes all the
+// keys of history again, as at the start. The highlighter reads the colors of
+// editor each time that it draws, so they need nothing here. A binding adds
+// to those of l, and a binding that editor.bindings no longer holds stays.
+//
+// The handler runs \config between two reads of l, so the change is safe.
+func applyLine(l *rline.Prompt, u *user.User, interactive bool, name string, c config.Config) error {
 	switch section, _, _ := strings.Cut(name, "."); {
 	case section == env.SectionHistory:
-		return fmt.Errorf(text.HistoryAtStart, name)
+		c, p := lineConfig(u, c, interactive)
+		// env checks the key before the change, so a warning is of no key
+		// that changed
+		opts, _ := config.HistoryOptions(c.History, p)
+		return l.Set(opts...)
 	case name == "editor.vi":
 		mode := "emacs"
 		if c.Editor.Vi {

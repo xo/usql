@@ -206,9 +206,9 @@ for a URL that has a password, for a database file, or for a connection of a
 driver and its parameters.`,
 	env.SectionHistory: `The history of the input, which the arrow keys walk
 through. The keys have the meanings of the history variables of bash, and hail
-reads the same keys. usql sets the history when the line editor starts, so
-\config cannot change a key of history in a session. psql's variables HISTFILE,
-HISTSIZE and HISTCONTROL are plain variables, and do not set the history.
+reads the same keys. \config changes a key of history in a session, and a
+new history.file reads that file. psql's variables HISTFILE, HISTSIZE and
+HISTCONTROL are plain variables, and do not set the history.
 
 history.control and history.ignore are lists. A value of the list can hold
 several values, joined with a colon, as HISTCONTROL and HISTIGNORE hold them.
@@ -216,8 +216,8 @@ With no history.control, every line goes into the history, as in bash with
 HISTCONTROL unset.`,
 	env.SectionEditor: `The line editor, which hail shares. editor.style
 names the style that colors the input, and the text that \p, \sv and \sf
-print. \? styles lists the styles. The terminal decides the depth of the
-colors, and NO_COLOR turns them off.
+print. \? styles lists the styles. The line editor finds the depth of the
+colors of the terminal, and NO_COLOR turns them off.
 
 editor.styles holds the style of one kind of word, by the capture name of the
 grammar, such as keyword or string. A value is a style of transit, such as

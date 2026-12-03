@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
-tblfmt v0.24.1, transit v0.8.0, rline v0.16.0, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.8.0, rline v0.17.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -470,15 +470,14 @@ The sections are `usql`, `print`, `vars`, `charts`, `env`, `connections`,
 
 The sections `history` and `editor` set the line editor, with the keys and
 the meanings of the shell hail (W90). The module `github.com/xo/rline/config`
-v0.1.0 reads them for both programs, so that the two cannot drift.
+v0.2.0 reads them for both programs, so that the two cannot drift.
 
 - `history.file`, `history.size`, `history.file_size`, `history.control`,
   `history.ignore` and `history.extglob` have the meanings of bash's
   HISTFILE, HISTSIZE, HISTFILESIZE, HISTCONTROL, HISTIGNORE and `shopt -s
-  extglob`. `USQL_HISTORY` still wins over `history.file`. usql sets the
-  history when the line editor starts, so `\config` refuses a key of
-  `history` in a session, with an error that says to use `config.yaml` or
-  `-O`.
+  extglob`. `USQL_HISTORY` still wins over `history.file`. `\config`
+  changes a key of `history` in a session. A new `history.file` reads that
+  file, and the lines after it go to that file.
 - The history keeps every line, a line that repeats the one before it too,
   as bash does when HISTCONTROL is not set. Before, rline moved a line that
   repeated to the end. `history.control: [ignoredups]` or `[erasedups]`
@@ -497,9 +496,8 @@ v0.1.0 reads them for both programs, so that the two cannot drift.
 - The settings `syntax_hl`, `syntax_hl_style`, `syntax_hl_format` and
   `syntax_hl_override_bg` are gone. `syntax_hl` is `editor.color`, and
   `syntax_hl_style` is `editor.style`. The terminal decides the depth of the
-  colors that `syntax_hl_format` set, as rline finds it for the input, and
-  from `COLORTERM`, `TERM` and `NO_COLOR` for the text of `\p`, `\sv` and
-  `\sf`. The background of the terminal always stays, as
+  colors that `syntax_hl_format` set, as rline finds it, for the input and
+  for the text of `\p`, `\sv` and `\sf`. The background of the terminal always stays, as
   `syntax_hl_override_bg: true`, its default, kept it. A setting with an old
   name is an error of an unknown setting, in `config.yaml`, `\uset` and `-U`.
 
@@ -1585,6 +1583,10 @@ At a terminal:
   a line that repeats the one before stay out of the history, and
   `history.ignore: ['\\q']`, where `\q` stays out, across a restart
 - `history.size: 3`, where Up reaches only the last three lines
+- `\config history.file /tmp/h2` in a session, where Up shows the lines of
+  `/tmp/h2`, and the lines after it go to that file, and `\config
+  history.control ignorespace`, where the next line that starts with a space
+  stays out of the history
 - `\prompt`, `\prompt -password`, `\password` and a password prompt at
   connect
 - `\echo -n foo` and `\warn -n foo`, which each show `foo(not connected)=> `,

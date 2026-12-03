@@ -2,11 +2,13 @@ package highlight
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/config"
 	"github.com/xo/transit/grammars/usql"
 	"github.com/xo/transit/styles"
@@ -172,7 +174,6 @@ func TestSpec(t *testing.T) {
 // keywords of other languages (transit v0.8.0).
 func TestLanguage(t *testing.T) {
 	c := testColors(t, "onedark", nil)
-	s := c.styles.Style
 	h := newTest(t, "postgres")
 	src := "select a from t;"
 	got, err := h.capture(context.Background(), []byte(src))
@@ -183,24 +184,12 @@ func TestLanguage(t *testing.T) {
 	if cp.language != "postgres" || !strings.HasPrefix(cp.name, "keyword") {
 		t.Fatalf("from has the capture %+v, want a keyword of postgres", cp)
 	}
-	want := s.LookupLanguage(cp.name, "postgres")
-	if e, _ := c.entry(cp); e != want {
-		t.Errorf("entry(%+v) = %+v, want %+v", cp, e, want)
+	e := c.styles.Style.LookupLanguage(cp.name, "postgres")
+	if want := fmt.Sprintf("color=#%06x", e.Fg.Value); !strings.Contains(c.spec(cp), want) {
+		t.Errorf("spec(%+v) = %q, want %s", cp, c.spec(cp), want)
 	}
-	if want == s.Lookup(cp.name) {
+	if c.spec(cp) == c.spec(capture{name: cp.name}) {
 		t.Errorf("onedark gives %s of postgres the color of %s, so this checks nothing", cp.name, cp.name)
-	}
-}
-
-func TestTermDepth(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("COLORTERM", "truecolor")
-	if d, ok := termDepth(); !ok || d != depthRGB {
-		t.Errorf("COLORTERM=truecolor gives %v, %v, want %v, true", d, ok, depthRGB)
-	}
-	t.Setenv("NO_COLOR", "1")
-	if _, ok := termDepth(); ok {
-		t.Errorf("NO_COLOR=1 draws color")
 	}
 }
 
@@ -212,43 +201,46 @@ func TestSGR(t *testing.T) {
 	tests := []struct {
 		name    string
 		capture string
-		d       depth
+		p       ansi.Palette
 		want    string
 	}{
-		{"keyword rgb", "keyword", depthRGB, "\x1b[38;2;102;217;239m"},
-		{"keyword 256", "keyword", depth256, "\x1b[38;5;81m"},
-		{"plain text keeps the terminal", "", depthRGB, ""},
-		{"a style of transit in editor.styles", "string", depthRGB, "\x1b[1;38;2;255;0;0m"},
-		{"a style of rline in editor.styles has no sequence", "constant", depthRGB, ""},
+		{"keyword rgb", "keyword", ansi.PaletteTrueColor, "\x1b[38;2;102;217;239m"},
+		{"keyword 256", "keyword", ansi.PaletteANSI256, "\x1b[38;5;81m"},
+		{"keyword with no color", "keyword", ansi.PaletteMono, ""},
+		{"plain text keeps the terminal", "", ansi.PaletteTrueColor, ""},
+		{"a style of transit in editor.styles", "string", ansi.PaletteTrueColor, "\x1b[38;2;255;0;0m\x1b[1m"},
+		{"a style of rline in editor.styles has no sequence", "constant", ansi.PaletteTrueColor, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := c.sgr(capture{name: tt.capture}, tt.d); got != tt.want {
+			if got := c.sgr(capture{name: tt.capture}, tt.p); got != tt.want {
 				t.Errorf("sgr(%q) = %q, want %q", tt.capture, got, tt.want)
 			}
 		})
 	}
 }
 
-func TestAppendSGR(t *testing.T) {
-	ansi := func(n uint32) styles.Color { return styles.Color{Kind: styles.ColorANSI, Value: n} }
+func TestSpecSGR(t *testing.T) {
 	tests := []struct {
-		name string
-		base int
-		c    styles.Color
+		spec string
+		p    ansi.Palette
 		want string
 	}{
-		{"red", 38, ansi(1), "31"},
-		{"bright red", 38, ansi(9), "91"},
-		{"red background", 48, ansi(1), "41"},
-		{"bright red background", 48, ansi(9), "101"},
-		{"one of 256", 38, styles.Color{Kind: styles.Color256, Value: 208}, "38;5;208"},
-		{"not set", 38, styles.Color{}, ""},
+		{"ansi-color=1", ansi.PaletteTrueColor, "\x1b[31m"},
+		{"ansi-color=9", ansi.PaletteTrueColor, "\x1b[91m"},
+		{"ansi-bgcolor=1", ansi.PaletteTrueColor, "\x1b[41m"},
+		{"ansi-bgcolor=9", ansi.PaletteTrueColor, "\x1b[101m"},
+		{"ansi-color=208", ansi.PaletteANSI256, "\x1b[38;5;208m"},
+		{"italic underline color=#ff0000", ansi.PaletteTrueColor, "\x1b[38;2;255;0;0m\x1b[3m\x1b[4m"},
+		{"color=#ff0000", ansi.PaletteANSI16, "\x1b[91m"},
+		{"", ansi.PaletteTrueColor, ""},
+		{"color=red", ansi.PaletteTrueColor, ""},
+		{"reverse", ansi.PaletteTrueColor, ""},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := strings.Join(appendSGR(nil, tt.base, tt.c, depthRGB), ";"); got != tt.want {
-				t.Errorf("appendSGR = %q, want %q", got, tt.want)
+		t.Run(tt.spec, func(t *testing.T) {
+			if got := specSGR(tt.spec, tt.p); got != tt.want {
+				t.Errorf("specSGR(%q, %d) = %q, want %q", tt.spec, tt.p, got, tt.want)
 			}
 		})
 	}
@@ -258,8 +250,6 @@ func TestAppendSGR(t *testing.T) {
 // runs past the end of a line, and that the text stays the same.
 func TestText(t *testing.T) {
 	const src = "select 1 as n, 'two' as s\nfrom t where a = :v;\n\\echo hi"
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("COLORTERM", "truecolor")
 	if err := env.Vars().SetLine(env.SectionEditor, "style", "monokai"); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +258,7 @@ func TestText(t *testing.T) {
 		_ = env.Vars().SetLine(env.SectionEditor, "color", "on")
 	})
 	h := newTest(t, "postgres")
-	got := h.Text(src)
+	got := h.Text(src, ansi.PaletteTrueColor)
 	if !strings.Contains(got, "\x1b[38;2;102;217;239mselect\x1b[0m") {
 		t.Errorf("select is not drawn as a keyword: %q", got)
 	}
@@ -276,7 +266,7 @@ func TestText(t *testing.T) {
 		t.Errorf("the text changed:\n got: %q\nwant: %q", plain, src)
 	}
 	for i, line := range strings.Split(got, "\n") {
-		if on, off := len(sgrRE.FindAllString(line, -1)), strings.Count(line, "\x1b[0m"); on != 2*off {
+		if seqs := sgrRE.FindAllString(line, -1); len(seqs) != 0 && seqs[len(seqs)-1] != "\x1b[0m" {
 			t.Errorf("line %d leaves a color on: %q", i+1, line)
 		}
 	}
@@ -287,7 +277,7 @@ func TestText(t *testing.T) {
 	if err := env.Vars().SetLine(env.SectionEditor, "color", "off"); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.Text(src); got != src {
+	if got := h.Text(src, ansi.PaletteTrueColor); got != src {
 		t.Errorf("highlighting is off, and the text changed: %q", got)
 	}
 }

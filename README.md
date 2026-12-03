@@ -1047,7 +1047,7 @@ Every setting of `usql` has a name with a section in front of it, as in
 | `charts`      | the settings of `\chart`: `charts.path` names the directory of charts | `\config`  |
 | `env`         | variables of the environment of the commands that `usql` runs          | `\setenv`  |
 | `connections` | the [named connections][connection-vars]                               | `\cset`    |
-| `history`     | the [history][history] of the input, set when the line editor starts   |            |
+| `history`     | the [history][history] of the input                                    | `\config`  |
 | `editor`      | the [line editor][line-editing], and the colors of the input           | `\config`  |
 | `aliases`     | meta commands of the user, set only in `config.yaml`                   |            |
 
@@ -1802,8 +1802,9 @@ transit, which has the styles of Chroma. The section `editor` of
 
 `\config` sets them in a session, and the change shows at once. `\? styles`
 lists the names of the styles, and names the style in use. A relative path of
-`editor.style` is relative to the directory of `config.yaml`. The terminal
-decides the depth of the colors, and a `NO_COLOR` variable turns them off.
+`editor.style` is relative to the directory of `config.yaml`. The line editor
+finds the depth of the colors of the terminal, and a `NO_COLOR` variable turns
+them off.
 
 A value of `editor.styles` is a style of transit, such as `bold #c678dd`, or a
 style of [`rline`][rline], such as `bold ansi-fuchsia`. An empty value takes the
@@ -2169,8 +2170,8 @@ history. It does not read `$HOME/.usql_history`.
 
 The section `history` of [`config.yaml`][config] sets the history, with the
 meanings of the history variables of bash. The shell [hail][hail] reads the
-same keys. `usql` sets the history when the line editor starts, so these keys
-come from `config.yaml` or `-O`, and `\config` cannot change them in a session:
+same keys. `\config` changes them in a session, and a new `history.file` reads
+that file:
 
 | Key                 | Default                          | Description                                                                           |
 | ------------------- | -------------------------------- | ------------------------------------------------------------------------------------- |

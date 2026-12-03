@@ -189,6 +189,23 @@ func sessions() []capture.Session {
 			},
 		},
 		{
+			Name:  "history",
+			About: "\\config changes a key of history in a session, and refuses a value that is not a number",
+			Args:  args(memory),
+			Steps: []capture.Step{
+				{Send: `select 1 as a;` + capture.KeyEnter},
+				{Send: `\config history.control ignorespace` + capture.KeyEnter},
+				{Send: ` select 2 as b;` + capture.KeyEnter},
+				// Up shows the \config line, because the line with a space
+				// before it stays out of the history
+				{Send: capture.KeyUp},
+				{Send: capture.CtrlU},
+				{Send: `\config history.size nope` + capture.KeyEnter},
+				{Send: `\config history.size` + capture.KeyEnter},
+				{Send: `\q` + capture.KeyEnter},
+			},
+		},
+		{
 			Name:  "quoted-interpolation",
 			About: `:'name' quotes as a literal and :"name" quotes as an identifier`,
 			Args:  args(memory),

@@ -3071,7 +3071,7 @@ func (h *Handler) Highlight(s string) string {
 	if width, _ := h.l.Size(); width <= 0 {
 		return s
 	}
-	return h.hl.Text(s)
+	return h.hl.Text(s, h.l.Palette())
 }
 
 // metadata returns dbmeta's model of the database. It is read once for each

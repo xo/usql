@@ -114,7 +114,7 @@ func helpSections(configFile string) []Section {
 			Title: "History of the input",
 			Usage: []string{
 				name + " --option=history.NAME=VALUE",
-				`NAME: VALUE under history: in ` + configFile,
+				`\config history.NAME VALUE inside ` + name,
 			},
 			Entries: slices.Clone(historyNames),
 		},

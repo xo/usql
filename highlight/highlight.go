@@ -10,8 +10,8 @@
 // github.com/xo/rline/config reads it: editor.color turns it on and off,
 // editor.style names the style, and editor.styles holds the style of a capture
 // name over the style. The highlighter reads them each time that it draws, so
-// that a change of \config shows at once. The depth of the colors of the text
-// that usql prints comes from the terminal.
+// that a change of \config shows at once. The text that usql prints has the
+// colors of the palette that rline finds for the terminal.
 package highlight
 
 import (
@@ -21,6 +21,7 @@ import (
 	"sync"
 
 	"github.com/xo/rline"
+	"github.com/xo/rline/ansi"
 	"github.com/xo/transit"
 	"github.com/xo/transit/grammars/usql"
 	"github.com/xo/transit/inject"
@@ -123,16 +124,16 @@ func (h *Highlighter) Highlight(l *rline.LineStyle) {
 }
 
 // Text returns src in the colors of the style, as the escape sequences of a
-// terminal, for text that usql prints, such as the query buffer of \p and the
-// definition of \sv. No color runs past the end of a line, so a caller can
-// split the result into lines. A setting that turns highlighting off, or a
-// text that does not parse, returns src as it is.
-func (h *Highlighter) Text(src string) string {
+// terminal with the palette p, for text that usql prints, such as the query
+// buffer of \p and the definition of \sv. No color runs past the end of a
+// line, so a caller can split the result into lines. A setting that turns
+// highlighting off, a palette with no color, or a text that does not parse,
+// returns src as it is.
+func (h *Highlighter) Text(src string, p ansi.Palette) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := h.settings()
-	d, ok := termDepth()
-	if c == nil || !ok || src == "" {
+	if c == nil || p == ansi.PaletteMono || src == "" {
 		return src
 	}
 	ctx, b := context.Background(), []byte(src)
@@ -149,7 +150,7 @@ func (h *Highlighter) Text(src string) string {
 	var sb strings.Builder
 	for i := 0; i < len(src); {
 		j := next(names, i)
-		on := c.sgr(names[i], d)
+		on := c.sgr(names[i], p)
 		for k, line := range strings.Split(src[i:j], "\n") {
 			if k != 0 {
 				sb.WriteByte('\n')
