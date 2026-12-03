@@ -32,11 +32,10 @@ require (
 	github.com/xo/odbc v0.4.1
 	github.com/xo/oracle v0.4.1
 	github.com/xo/ox v0.7.1
-	github.com/xo/rline v0.17.0
+	github.com/xo/rline v0.18.0
 	github.com/xo/rline/config v0.2.0
 	github.com/xo/sqlite3wasm v0.1.0
 	github.com/xo/tblfmt v0.24.1
-	github.com/xo/terminfo v1.3.1
 	github.com/xo/transit v0.8.0
 	github.com/xo/transit/grammars/clickhouse v0.8.0
 	github.com/xo/transit/grammars/cql v0.8.0
@@ -139,6 +138,7 @@ require (
 	github.com/xo/hail/pattern v0.1.0 // indirect
 	github.com/xo/inputrc v0.11.3 // indirect
 	github.com/xo/okage v0.26.0 // indirect
+	github.com/xo/terminfo v1.3.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20260810123728-f0c151ab31b9 // indirect
 	github.com/zeebo/xxh3 v1.1.1-0.20261118193009-e05079abbd7d // indirect
 	gitlab.com/nyarla/go-crypt v0.0.0-20160106005555-d9a5dc2b789b // indirect

@@ -209,38 +209,13 @@ func TestSGR(t *testing.T) {
 		{"keyword with no color", "keyword", ansi.PaletteMono, ""},
 		{"plain text keeps the terminal", "", ansi.PaletteTrueColor, ""},
 		{"a style of transit in editor.styles", "string", ansi.PaletteTrueColor, "\x1b[38;2;255;0;0m\x1b[1m"},
-		{"a style of rline in editor.styles has no sequence", "constant", ansi.PaletteTrueColor, ""},
+		{"a style of rline in editor.styles", "constant", ansi.PaletteTrueColor, "\x1b[95m\x1b[1m"},
+		{"bold with no color", "string", ansi.PaletteMono, "\x1b[1m"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := c.sgr(capture{name: tt.capture}, tt.p); got != tt.want {
 				t.Errorf("sgr(%q) = %q, want %q", tt.capture, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestSpecSGR(t *testing.T) {
-	tests := []struct {
-		spec string
-		p    ansi.Palette
-		want string
-	}{
-		{"ansi-color=1", ansi.PaletteTrueColor, "\x1b[31m"},
-		{"ansi-color=9", ansi.PaletteTrueColor, "\x1b[91m"},
-		{"ansi-bgcolor=1", ansi.PaletteTrueColor, "\x1b[41m"},
-		{"ansi-bgcolor=9", ansi.PaletteTrueColor, "\x1b[101m"},
-		{"ansi-color=208", ansi.PaletteANSI256, "\x1b[38;5;208m"},
-		{"italic underline color=#ff0000", ansi.PaletteTrueColor, "\x1b[38;2;255;0;0m\x1b[3m\x1b[4m"},
-		{"color=#ff0000", ansi.PaletteANSI16, "\x1b[91m"},
-		{"", ansi.PaletteTrueColor, ""},
-		{"color=red", ansi.PaletteTrueColor, ""},
-		{"reverse", ansi.PaletteTrueColor, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.spec, func(t *testing.T) {
-			if got := specSGR(tt.spec, tt.p); got != tt.want {
-				t.Errorf("specSGR(%q, %d) = %q, want %q", tt.spec, tt.p, got, tt.want)
 			}
 		})
 	}

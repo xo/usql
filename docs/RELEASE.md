@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
-tblfmt v0.24.1, transit v0.8.0, rline v0.17.0, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.8.0, rline v0.18.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -200,6 +200,10 @@ package and the `stmt` package (W36).
 - Ctrl-C leaves the entry on the screen with `^C` after it, and starts the
   next prompt below, as psql does. The entry is not run and not kept in the
   history.
+- A `\` at the end of a line is an invalid command, as in psql, and the
+  statement before it stays in the query buffer. Before, rline took the `\`
+  off and went on to a new row, and from `\\` it took off one `\`. rline
+  v0.18.0 gives the whole line to usql (rline's D146).
 - Tab fills in what the completions share, and then opens a numbered menu of
   them, as before.
 - A pasted script runs whole. rline v0.5.0 keeps the input that is not read
@@ -1613,6 +1617,8 @@ At a terminal:
       two rows, whose second row lines up under the prompt, as with Up.
       rline v0.8.1 fixed the second row, which was drawn 15 columns too far
       to the right.
+- [ ] Type `select 1 \` and Enter. usql prints `Invalid command \.` and
+      shows prompt2. Type `;` and Enter, and usql runs `select 1`.
 
 ### The pager
 

@@ -189,6 +189,18 @@ func sessions() []capture.Session {
 			},
 		},
 		{
+			Name:  "trailing-backslash",
+			About: "a \\ at the end of a line is an invalid command, as in psql, and the statement stays in the buffer",
+			Args:  args(memory),
+			Steps: []capture.Step{
+				{Send: `select 1 as a \` + capture.KeyEnter},
+				{Send: `;` + capture.KeyEnter},
+				{Send: `select 2 as b \\` + capture.KeyEnter},
+				{Send: `;` + capture.KeyEnter},
+				{Send: `\q` + capture.KeyEnter},
+			},
+		},
+		{
 			Name:  "history",
 			About: "\\config changes a key of history in a session, and refuses a value that is not a number",
 			Args:  args(memory),

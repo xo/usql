@@ -1,0 +1,111 @@
+# usql capture transcript v1
+session: trailing-backslash
+about: a \ at the end of a line is an invalid command, as in psql, and the statement stays in the buffer
+term: xterm-256color
+size: 80x24
+
+## step 0
+send:
+
+recv:
+\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e_Ga=q,i=32,e=a\e\\\e[>0q\e[?1;1;0S\e[16t\e[c\e[mConnected with driver sqlite3 (VERSION)\r
+\n
+Type "help" for help.\r
+\n
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 1
+send:
+select 1 as a \\\r
+
+recv:
+\r
+\e[14C\e[38;5;176mselect\e[39m \e[38;5;173m1\e[39m \e[38;5;75mas\e[39m \e[38;5;249ma\e[39m \e[38;5;75m\\\e[39m\e[K\r
+\e[29C\r
+\e[29C\e[?2004l\r
+\r
+\n
+Invalid command \\. Try \\? for help.\r
+\n
+\e[?2004h\e[32msq::memory:-> \e[39m
+
+
+## step 2
+send:
+;\r
+
+recv:
+\r
+\e[14C\e[38;5;249m;\e[39m\e[K\r
+\e[15C\r
+\e[15C\e[?2004l\r
+\r
+\n
+ a \r
+\n
+---\r
+\n
+ 1\r
+\n
+(1 row)\r
+\n
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 3
+send:
+select 2 as b \\\\\r
+
+recv:
+\r
+\e[14C\e[38;5;176mselect\e[39m \e[38;5;173m2\e[39m \e[38;5;75mas\e[39m \e[38;5;249mb\e[39m \e[38;5;75m\\\\\e[39m\e[K\r
+\e[30C\r
+\e[30C\e[?2004l\r
+\r
+\n
+Invalid command \\. Try \\? for help.\r
+\n
+\e[?2004h\e[32msq::memory:-> \e[39m
+
+
+## step 4
+send:
+;\r
+
+recv:
+\r
+\e[14C\e[38;5;249m;\e[39m\e[K\r
+\e[15C\r
+\e[15C\e[?2004l\r
+\r
+\n
+ b \r
+\n
+---\r
+\n
+ 2\r
+\n
+(1 row)\r
+\n
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 5
+send:
+\\q\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\q\e[39m\e[K\r
+\e[16C\r
+\e[16C\e[?2004l\r
+\r
+\n
+

@@ -6124,6 +6124,8 @@ them the same day, and usql requires both. The highlighter asks
 `Styles.SpecLanguage` for the style of each capture, with its grammar, and
 has no walk of `editor.styles` of its own. `\p`, `\sv` and `\sf` write the
 colors of `Session.Palette`, which is `PaletteMono` when color is off, in
-place of a depth from `COLORTERM`. `\config` changes a key of `history` in a
+place of a depth from `COLORTERM`. From rline v0.18.0, `ansi.SpecSGR` writes
+them, so a style of rline in `editor.styles` colors that text too.
+`\config` changes a key of `history` in a
 session through `Session.Set`, and a new `history.file` reads that file. That
 answers choices 1 and 4. Choices 2 and 3 wait for a maintainer.

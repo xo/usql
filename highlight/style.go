@@ -3,8 +3,6 @@ package highlight
 import (
 	"bytes"
 	"maps"
-	"strconv"
-	"strings"
 
 	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/config"
@@ -45,55 +43,15 @@ func (c *colors) spec(cp capture) string {
 	return c.styles.SpecLanguage(cp.name, cp.language)
 }
 
-// sgr returns the escape sequence of a terminal that turns on the style of
-// the capture in the palette p, or the empty string when the capture needs
-// no style. It writes the colors that rline writes for the same spec.
+// sgr returns the escape sequences of a terminal that turn on the style of
+// the capture in the palette p, as rline writes them, or the empty string
+// when the capture needs no style.
 func (c *colors) sgr(cp capture, p ansi.Palette) string {
-	return specSGR(c.spec(cp), p)
-}
-
-// specSGR returns the escape sequence of a terminal that turns on the spec
-// of a style of rline in the palette p. It reads the words that
-// rline/config writes for a style of transit. A spec with any other word,
-// which an entry of editor.styles can give, has no escape sequence.
-func specSGR(spec string, p ansi.Palette) string {
-	if spec == "" || p == ansi.PaletteMono {
+	spec := c.spec(cp)
+	if spec == "" {
 		return ""
 	}
-	var colors, attrs string
-	for _, word := range strings.Fields(spec) {
-		key, value, _ := strings.Cut(word, "=")
-		switch key {
-		case "bold":
-			attrs += ansi.CSI + "1m"
-		case "italic":
-			attrs += ansi.CSI + "3m"
-		case "underline":
-			attrs += ansi.CSI + "4m"
-		case "color", "bgcolor", "ansi-color", "ansi-bgcolor":
-			code, ok := specColor(key, value)
-			if !ok {
-				return ""
-			}
-			colors += ansi.Format(p, code, strings.HasSuffix(key, "bgcolor"))
-		default:
-			return ""
-		}
-	}
-	// The colors go first, because the sequence of eight colors for a dim
-	// color turns bold off.
-	return colors + attrs
-}
-
-// specColor returns the color of a property of a spec: an RGB value, as in
-// color=#c678dd, or a number of the 256 colors, as in ansi-color=5.
-func specColor(key, value string) (ansi.Code, bool) {
-	if hex, ok := strings.CutPrefix(value, "#"); ok && !strings.HasPrefix(key, "ansi-") {
-		n, err := strconv.ParseUint(hex, 16, 32)
-		return ansi.RGBHex(uint32(n)), err == nil && len(hex) == 6
-	}
-	n, err := strconv.ParseUint(value, 10, 8)
-	return ansi.FromANSI256(int(n)), err == nil && strings.HasPrefix(key, "ansi-")
+	return ansi.SpecSGR(spec, p)
 }
 
 // editOf describes the edit that turns old into next, as one change between the
