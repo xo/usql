@@ -19,16 +19,18 @@ Type "help" for help.\r
 
 ## step 1
 send:
-\\! ls .config/usql\r
+\\! cd .config/usql 2>/dev/null || cd Library/App*/usql; ls -1\r
 
 recv:
 \r
-\e[14C\e[38;5;75m\\!\e[39m \e[38;5;249mls .config/usql\e[39m\e[K\r
-\e[32C\r
-\e[32C\e[?2004l\r
+\e[14C\e[38;5;75m\\!\e[39m \e[38;5;249mcd .config/usql 2>/dev/null || cd Library/App*/usql; ls -1\e[39m\e[K\r
+\e[75C\r
+\e[75C\e[?2004l\r
 \r
 \n
-config.yaml  init.sql\r
+config.yaml\r
+\n
+init.sql\r
 \n
 \e[?2004h\e[32msq::memory:=> \e[39m
 

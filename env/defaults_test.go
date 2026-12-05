@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,7 +20,9 @@ func TestCreateConfigDir(t *testing.T) {
 	if err != nil || !made {
 		t.Fatalf("createConfigDir = %t, %v, want true, nil", made, err)
 	}
-	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+	// Windows has no modes of Unix
+	unix := runtime.GOOS != "windows"
+	if fi, err := os.Stat(dir); err != nil || unix && fi.Mode().Perm() != 0o700 {
 		t.Errorf("the directory: %v, %v, want mode 0700", fi, err)
 	}
 	for name, want := range map[string][]byte{"config.yaml": defaultConfig, "init.sql": defaultInit} {
@@ -28,7 +31,7 @@ func TestCreateConfigDir(t *testing.T) {
 		if err != nil || !bytes.Equal(got, want) {
 			t.Errorf("%s: %v, and the text differs from the template", name, err)
 		}
-		if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
+		if fi, err := os.Stat(file); err != nil || unix && fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v, %v, want mode 0600", name, fi, err)
 		}
 	}

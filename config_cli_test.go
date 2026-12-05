@@ -88,9 +88,9 @@ func TestConfigOption(t *testing.T) {
 	}
 }
 
-// TestNoConfigDirWithoutTerminalCLI runs usql with -c and from a pipe on a
-// home with no configuration directory. Neither is at a terminal, so usql
-// makes no directory.
+// TestNoConfigDirWithoutTerminalCLI runs usql with -c and from a pipe on an
+// empty home. Neither is at a terminal, so usql makes no configuration
+// directory, and the home stays empty on Linux and on macOS.
 func TestNoConfigDirWithoutTerminalCLI(t *testing.T) {
 	if usqlPath == "" {
 		t.Skip("TestMain builds usql on Linux and macOS only")
@@ -102,8 +102,12 @@ func TestNoConfigDirWithoutTerminalCLI(t *testing.T) {
 	if _, stderr, err := runUsqlInput(t, dir, nil, "select 1;\n", "sq::memory:"); err != nil {
 		t.Fatalf("a pipe: %v\n%s", err, stderr)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "xdg")); !os.IsNotExist(err) {
-		t.Errorf("usql made %s without a terminal: %v", filepath.Join(dir, "xdg"), err)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		t.Errorf("usql wrote %s without a terminal", filepath.Join(dir, e.Name()))
 	}
 }
 
