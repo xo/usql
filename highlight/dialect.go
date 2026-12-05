@@ -1,6 +1,7 @@
 package highlight
 
 import (
+	"fmt"
 	"io/fs"
 
 	"github.com/xo/transit"
@@ -10,6 +11,7 @@ import (
 	"github.com/xo/transit/grammars/mysql"
 	"github.com/xo/transit/grammars/neo4j"
 	"github.com/xo/transit/grammars/oracle"
+	"github.com/xo/transit/grammars/postgres/plpgsql"
 	"github.com/xo/transit/grammars/postgres/postgres"
 	"github.com/xo/transit/grammars/sql"
 	"github.com/xo/transit/grammars/sqlite3"
@@ -17,6 +19,7 @@ import (
 	"github.com/xo/transit/grammars/surrealdb"
 	"github.com/xo/transit/grammars/trino"
 	"github.com/xo/transit/grammars/ydb"
+	"github.com/xo/transit/inject"
 )
 
 // grammar is a SQL grammar of transit that parses the statements of a dialect.
@@ -44,6 +47,33 @@ var (
 	surrealdbGrammar  = grammar{surrealdb.Language, surrealdb.Queries, surrealdb.Keywords}
 	ydbGrammar        = grammar{ydb.Language, ydb.Queries, ydb.Keywords}
 )
+
+// embedded holds the grammars of the code in a string of SQL, by the name of
+// the language that the injection query of a SQL grammar gives. The code of a
+// language that is not here, such as python, javascript, java or bash, stays a
+// string, so that usql does not link those grammars.
+var embedded = map[string]grammar{
+	"plpgsql": {plpgsql.Language, plpgsql.Queries, plpgsql.Keywords},
+}
+
+// compile compiles the injection query and the highlight query of g. name is
+// the name of the language, which injection.self gives. The highlight query is
+// nil when g has none.
+func (g grammar) compile(name string) (*inject.Config, *transit.Query, error) {
+	c, err := inject.NewConfig(g.language(), name, query(g.queries, "injections.scm"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("compiling the injection query of %s: %w", name, err)
+	}
+	text := query(g.queries, "highlights.scm")
+	if text == "" {
+		return c, nil, nil
+	}
+	q, err := transit.NewQuery(g.language(), text)
+	if err != nil {
+		return nil, nil, fmt.Errorf("compiling the highlight query of %s: %w", name, err)
+	}
+	return c, q, nil
+}
 
 // grammarFor returns the SQL grammar for a dialect of dbmeta. A dialect with
 // no grammar of its own gets the generic SQL grammar. Before a connection the

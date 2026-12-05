@@ -1790,7 +1790,10 @@ no `init.sql`. Neither form reads its options from `config.yaml`, `-O` or a
 
 Interactive input is highlighted as you type it. `usql` parses the input with
 the grammar of [transit][transit], and the SQL of each statement with the grammar
-of the dialect of the connection. The colors come from a [style][styles] of
+of the dialect of the connection. The body of a PostgreSQL function or `DO`
+block in PL/pgSQL or SQL, and the SQL in a string of `EXECUTE IMMEDIATE`,
+`EXEC` or `PREPARE`, have the colors of their own grammar. A body in another
+language, such as PL/Python, is a string. The colors come from a [style][styles] of
 transit, which has the styles of Chroma. The section `editor` of
 [`config.yaml`][config] controls highlighting:
 

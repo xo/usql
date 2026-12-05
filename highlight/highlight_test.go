@@ -98,6 +98,88 @@ func TestCapture(t *testing.T) {
 	}
 }
 
+// TestEmbedded checks that the code in a string of SQL has the colors of its
+// own grammar, and that the quotes keep the color of the string (transit's
+// D153). A body in a language whose grammar usql does not link stays a
+// string.
+func TestEmbedded(t *testing.T) {
+	tests := []struct {
+		name    string
+		dialect string
+		src     string
+		// the text that the capture string covers, joined as names joins it
+		str string
+		// a word of the code, and the capture and the grammar that it has
+		word     string
+		capture  string
+		language string
+	}{
+		{
+			"plpgsql in dollar quotes", "postgres",
+			"create function f() returns int language plpgsql as $$ begin return 1; end $$;\n",
+			"$$|$$|", "return", "keyword", "plpgsql",
+		},
+		{
+			"plpgsql in single quotes", "postgres",
+			"create function f() returns int language plpgsql as 'begin return 1; end';\n",
+			"'|'|", "return", "keyword", "plpgsql",
+		},
+		{
+			"sql in plpgsql", "postgres",
+			"do $$ begin insert into t values (1); end $$;\n",
+			"$$|$$|", "insert", "keyword.statement", "postgres",
+		},
+		{
+			"sql body", "postgres",
+			"create function f() returns int language sql as $$ select 1 $$;\n",
+			"$$|$$|", "select", "keyword.statement", "postgres",
+		},
+		{
+			"python body", "postgres",
+			"create function f() returns int language plpython3u as $$ return 1 $$;\n",
+			"$$ return 1 $$|", "return", "string", "postgres",
+		},
+		{
+			"execute immediate", "oracle",
+			"begin execute immediate 'select 1 from dual'; end;\n",
+			"'|'|", "select", "keyword.statement", "oracle",
+		},
+		{
+			"exec", "sqlserver",
+			"exec('select 1');\n",
+			"'|'|", "select", "keyword.statement", "sqlserver",
+		},
+		{
+			"prepare", "mysql",
+			"prepare s from 'select 1';\n",
+			"'|'|", "select", "keyword.statement", "mysql",
+		},
+		{
+			"generic execute immediate", "snowflake",
+			"execute immediate 'select 1';\n",
+			"'|'|", "select", "keyword.statement", "sql",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			h := newTest(t, test.dialect)
+			if got := names(t, h, test.src)["string"]; got != test.str {
+				t.Errorf("string: got %q, want %q", got, test.str)
+			}
+			all, err := h.capture(context.Background(), []byte(test.src))
+			if err != nil {
+				t.Fatalf("capture(%q): %v", test.src, err)
+			}
+			exp := capture{test.capture, test.language}
+			// the word with a space after it, so that return does not find
+			// returns
+			if got := all[strings.Index(test.src, test.word+" ")]; got != exp {
+				t.Errorf("%s: got %v, want %v", test.word, got, exp)
+			}
+		})
+	}
+}
+
 // TestEdit types a statement a key at a time, with the old tree, and checks
 // that the result is the same as one parse of the whole text.
 func TestEdit(t *testing.T) {

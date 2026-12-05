@@ -3,8 +3,10 @@
 // The line editor hands the text to a [Highlighter]. The highlighter parses the
 // text with the usql grammar of transit, parses each statement with the SQL
 // grammar of the dialect, and runs the highlight query of each grammar. The
-// capture names that the queries give find their colors in a style of transit's
-// styles module.
+// SQL grammar hands on the code in a string, such as the body of a function in
+// PL/pgSQL or the SQL of EXECUTE IMMEDIATE, to the grammar of its language,
+// when usql links that grammar (transit's D153). The capture names that the
+// queries give find their colors in a style of transit's styles module.
 //
 // The section editor of the configuration controls it, as
 // github.com/xo/rline/config reads it: editor.color turns it on and off,
@@ -15,8 +17,10 @@
 package highlight
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -37,9 +41,12 @@ type Highlighter struct {
 	// the dialect that the queries and the configurations are for
 	dialect string
 	usql    *inject.Config
-	sql     *inject.Config
 	usqlQ   *transit.Query
-	sqlQ    *transit.Query
+	// the configuration of each language name that an injection gives
+	configs map[string]*inject.Config
+	// the highlight query of each configuration of configs, or nil for a
+	// grammar with none
+	queries map[*inject.Config]*transit.Query
 	parser  *transit.Parser
 	cursor  *transit.QueryCursor
 	src     []byte
@@ -71,29 +78,42 @@ func newParser() (*transit.Parser, *transit.QueryCursor) {
 // for the dialect, with the options that the input reads with, so that the
 // highlighter splits statements as the input does.
 func (h *Highlighter) SetDialect(dialect string, lang *transit.Language) error {
-	g := grammarFor(dialect)
 	u, err := inject.NewConfig(lang, "usql", query(usql.Queries, "injections.scm"))
 	if err != nil {
 		return fmt.Errorf("compiling the injection query of usql: %w", err)
-	}
-	s, err := inject.NewConfig(g.language(), dialect, "")
-	if err != nil {
-		return fmt.Errorf("making the configuration of %s: %w", dialect, err)
 	}
 	uq, err := transit.NewQuery(lang, query(usql.Queries, "highlights.scm"))
 	if err != nil {
 		return fmt.Errorf("compiling the highlight query of usql: %w", err)
 	}
-	// a grammar with no highlight query keeps the colors of the usql layer
-	var sq *transit.Query
-	if text := query(g.queries, "highlights.scm"); text != "" {
-		if sq, err = transit.NewQuery(g.language(), text); err != nil {
-			return fmt.Errorf("compiling the highlight query of %s: %w", dialect, err)
+	configs := make(map[string]*inject.Config)
+	queries := make(map[*inject.Config]*transit.Query)
+	add := func(g grammar, names ...string) error {
+		c, q, err := g.compile(names[0])
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			configs[name] = c
+		}
+		queries[c] = q
+		return nil
+	}
+	// the grammar of the dialect names its own code, such as the SQL of
+	// EXECUTE IMMEDIATE, by the name of its language, and the usql grammar
+	// names the SQL of a statement "sql"
+	g := grammarFor(dialect)
+	if err := add(g, g.language().Name(), "sql"); err != nil {
+		return err
+	}
+	for name, e := range embedded {
+		if err := add(e, name); err != nil {
+			return err
 		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.dialect, h.usql, h.sql, h.usqlQ, h.sqlQ = dialect, u, s, uq, sq
+	h.dialect, h.usql, h.usqlQ, h.configs, h.queries = dialect, u, uq, configs, queries
 	// the old tree is of another language
 	h.src, h.tree = nil, nil
 	return nil
@@ -241,23 +261,43 @@ func (h *Highlighter) parse(ctx context.Context, src []byte, old *transit.Tree) 
 
 // names returns the capture of each byte of src, whose parse is tree.
 func (h *Highlighter) names(ctx context.Context, tree *transit.Tree, src []byte) ([]capture, error) {
-	layers, err := h.usql.Layers(ctx, h.parser, src, func(name string) (*inject.Config, bool) {
-		return h.sql, name == "sql"
-	}, inject.WithReplacer(placeholder))
+	layers, err := h.usql.Layers(ctx, h.parser, src, h.lookup, inject.WithReplacer(placeholder), inject.WithOffset())
 	if err != nil {
 		return nil, fmt.Errorf("finding the layers: %w", err)
 	}
 	names := make([]capture, len(src))
 	h.mark(ctx, h.usqlQ, tree.RootNode(), src, names)
-	// the root layer comes first, so the layers of the statements paint over it
-	if h.sqlQ != nil {
-		for _, l := range layers[1:] {
-			if l.Name == "sql" {
-				h.mark(ctx, h.sqlQ, l.Tree.RootNode(), l.Text, names)
+	// a layer paints over the layer that holds it, so the layers go in the
+	// order of their depth, and the root layer, which is tree, comes first
+	layers = layers[1:]
+	slices.SortStableFunc(layers, func(a, b inject.Layer) int {
+		return cmp.Compare(a.Depth, b.Depth)
+	})
+	for _, l := range layers {
+		q := h.queries[l.Config]
+		if q == nil {
+			// a grammar with no highlight query keeps the colors of the layer
+			// that holds it
+			continue
+		}
+		if l.Depth > 1 {
+			// the code in a string of SQL loses the color of the string, and
+			// the quotes keep it
+			for _, r := range l.Ranges {
+				clear(names[min(r.StartByte, len(names)):min(r.EndByte, len(names))])
 			}
 		}
+		h.mark(ctx, q, l.Tree.RootNode(), l.Text, names)
 	}
 	return names, nil
+}
+
+// lookup returns the configuration of the language that an injection names,
+// and false for a language whose grammar usql does not link, such as python.
+// The code of that language keeps the colors of the layer that holds it.
+func (h *Highlighter) lookup(name string) (*inject.Config, bool) {
+	c, ok := h.configs[name]
+	return c, ok
 }
 
 // mark runs the highlight query q on the tree of root, and writes the capture

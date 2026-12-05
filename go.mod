@@ -36,22 +36,22 @@ require (
 	github.com/xo/rline/config v0.2.0
 	github.com/xo/sqlite3wasm v0.1.0
 	github.com/xo/tblfmt v0.24.1
-	github.com/xo/transit v0.8.0
-	github.com/xo/transit/grammars/clickhouse v0.8.0
-	github.com/xo/transit/grammars/cql v0.8.0
-	github.com/xo/transit/grammars/duckdb v0.8.0
-	github.com/xo/transit/grammars/mysql v0.8.0
-	github.com/xo/transit/grammars/neo4j v0.8.0
-	github.com/xo/transit/grammars/oracle v0.8.0
-	github.com/xo/transit/grammars/postgres v0.8.0
-	github.com/xo/transit/grammars/sql v0.8.0
-	github.com/xo/transit/grammars/sqlite3 v0.8.0
-	github.com/xo/transit/grammars/sqlserver v0.8.0
-	github.com/xo/transit/grammars/surrealdb v0.8.0
-	github.com/xo/transit/grammars/trino v0.8.0
-	github.com/xo/transit/grammars/usql v0.8.0
-	github.com/xo/transit/grammars/ydb v0.8.0
-	github.com/xo/transit/styles v0.8.0
+	github.com/xo/transit v0.8.1
+	github.com/xo/transit/grammars/clickhouse v0.8.1
+	github.com/xo/transit/grammars/cql v0.8.1
+	github.com/xo/transit/grammars/duckdb v0.8.1
+	github.com/xo/transit/grammars/mysql v0.8.1
+	github.com/xo/transit/grammars/neo4j v0.8.1
+	github.com/xo/transit/grammars/oracle v0.8.1
+	github.com/xo/transit/grammars/postgres v0.8.1
+	github.com/xo/transit/grammars/sql v0.8.1
+	github.com/xo/transit/grammars/sqlite3 v0.8.1
+	github.com/xo/transit/grammars/sqlserver v0.8.1
+	github.com/xo/transit/grammars/surrealdb v0.8.1
+	github.com/xo/transit/grammars/trino v0.8.1
+	github.com/xo/transit/grammars/usql v0.8.1
+	github.com/xo/transit/grammars/ydb v0.8.1
+	github.com/xo/transit/styles v0.8.1
 	github.com/xo/zuzu v0.12.0
 	github.com/ydb-platform/ydb-go-sdk/v3 v3.158.4
 	github.com/yookoala/realpath v1.0.0

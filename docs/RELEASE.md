@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
-tblfmt v0.24.1, transit v0.8.0, rline v0.18.0, rasterm v0.3.1 and zuzu
+tblfmt v0.24.1, transit v0.8.1, rline v0.18.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -273,6 +273,14 @@ package and the `stmt` package (W36).
   every language.
   `\config editor.style monokai`, or `style: monokai` in the section
   `editor` of `config.yaml`, brings it back.
+- With transit v0.8.1, the highlighter colors the code in a string of SQL
+  with the grammar of its language (transit's D153). This is the body of a
+  PostgreSQL function or `DO` block in PL/pgSQL or SQL, in dollar quotes or
+  in single quotes. It is also the SQL of `EXECUTE IMMEDIATE` on Oracle and
+  in the generic grammar, of `EXEC('...')` and `sp_executesql` on SQL Server,
+  and of `PREPARE ... FROM` on MySQL. The quotes keep the color of the
+  string. usql does not link the grammars of Python, JavaScript, Java and
+  Bash, so a body in one of these languages is a string, as it was before.
 - A line with only `/` is statement text on every database, as in psql. It
   does not end a statement as SQL*Plus ends one (transit's D138). A script
   for Oracle ends each statement with `;`.
@@ -1508,6 +1516,11 @@ Check a long statement of many rows, where each key parses the text again, for
 a delay that you can feel. Check that `NO_COLOR=1` starts with highlighting off
 (W58). Check that `\p`, `\sv` and `\sf` print in color, through the pager too,
 and that they print plain with `\o FILE` and when the output is piped.
+On PostgreSQL, type a function in PL/pgSQL, once in dollar quotes and once in
+single quotes, and check that its keywords have the colors of keywords and
+that its quotes have the color of a string. Run `\sf` on it. Check that a
+function in `plpython3u` is one string. Check `EXECUTE IMMEDIATE` on Oracle
+and `EXEC('select 1')` on SQL Server the same way.
 
 ### The describe commands
 
