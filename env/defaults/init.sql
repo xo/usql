@@ -1,0 +1,12 @@
+-- usql runs this file each time that it starts, after it opens the
+-- connection that the command line names, and before -c, -f or the first
+-- prompt. usql wrote this file when it first started at a terminal, and it
+-- does not change it again.
+--
+-- Add any meta command or SQL statement to this file, as in a file of -f.
+-- A statement runs on the connection of the command line. For example:
+--
+-- \pset null (null)
+-- \timing on
+--
+-- USQLRC names another file, and -X (--no-init) skips this one.

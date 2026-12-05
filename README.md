@@ -1094,6 +1094,14 @@ these:
    macOS does not read `XDG_CONFIG_HOME`. Set `USQL_CONFIG` to use another
    file there.
 
+When `usql` starts at a terminal and its configuration directory does not
+exist, it makes the directory. It writes a `config.yaml` in which each key is
+commented out and shows its default, and an `init.sql` that holds only
+comments. To change a key, remove the `#` in front of it and in front of its
+section. When the directory exists, `usql` writes nothing, even when a file is
+missing. A run that is not at a terminal, or that has `-c` or `-f`, writes
+nothing.
+
 Each section of the file is a map of names and values:
 
 ```yaml

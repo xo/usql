@@ -1,0 +1,63 @@
+# usql capture transcript v1
+session: first-start
+about: the first start at a terminal makes the configuration directory, with config.yaml and an init.sql that leaves the query buffer empty
+term: xterm-256color
+size: 80x24
+
+## step 0
+send:
+
+recv:
+\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e_Ga=q,i=32,e=a\e\\\e[>0q\e[?1;1;0S\e[16t\e[c\e[mConnected with driver sqlite3 (VERSION)\r
+\n
+Type "help" for help.\r
+\n
+\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 1
+send:
+\\! ls .config/usql\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\!\e[39m \e[38;5;249mls .config/usql\e[39m\e[K\r
+\e[32C\r
+\e[32C\e[?2004l\r
+\r
+\n
+config.yaml  init.sql\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 2
+send:
+\\p\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\p\e[39m\e[K\r
+\e[16C\r
+\e[16C\e[?2004l\r
+\r
+\n
+Query buffer is empty.\r
+\n
+\e[?2004h\e[32msq::memory:=> \e[39m
+
+
+## step 3
+send:
+\\q\r
+
+recv:
+\r
+\e[14C\e[38;5;75m\\q\e[39m\e[K\r
+\e[16C\r
+\e[16C\e[?2004l\r
+\r
+\n
+

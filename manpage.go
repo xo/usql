@@ -290,6 +290,12 @@ $HOME/.config/`+name+` when XDG_CONFIG_HOME is not set.`)
 	p.tagged("macOS", `$HOME/Library/Application Support/`+name+`. macOS does
 not read XDG_CONFIG_HOME.`)
 	p.tagged("Windows", `%AppData%\`+name)
+	p.para(`When ` + name + ` starts at a terminal and the configuration directory
+does not exist, it makes the directory. It writes a config.yaml in which each
+key is commented out and shows its default, and an init.sql that holds only
+comments. When the directory exists, ` + name + ` writes nothing, even when a
+file is missing. A run that is not at a terminal, or that has -c or -f, writes
+nothing.`)
 	p.section("CONFIG.YAML")
 	p.para(name + ` reads the first of these files:`)
 	p.numbered(

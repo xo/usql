@@ -218,6 +218,16 @@ func sessions() []capture.Session {
 			},
 		},
 		{
+			Name:  "first-start",
+			About: "the first start at a terminal makes the configuration directory, with config.yaml and an init.sql that leaves the query buffer empty",
+			Args:  args(memory),
+			Steps: []capture.Step{
+				{Send: `\! ls .config/usql` + capture.KeyEnter},
+				{Send: `\p` + capture.KeyEnter},
+				{Send: `\q` + capture.KeyEnter},
+			},
+		},
+		{
 			Name:  "quoted-interpolation",
 			About: `:'name' quotes as a literal and :"name" quotes as an identifier`,
 			Args:  args(memory),

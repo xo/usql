@@ -18,6 +18,7 @@ var (
 	CommandVersion            = `0.0.0-dev`
 	HistoryNotSaved           = `warning: the history is not saved: %v`
 	ConfigName                = "config"
+	ConfigDirNotCreated       = `warning: the configuration directory %s was not created: %v`
 	ConfigInitMoved           = `the configuration file no longer runs a script: move it to %s`
 	ConfigUseFullName         = `%s names no section: use %s`
 	ConfigUnknownName         = `unknown configuration name: %s`

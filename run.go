@@ -52,6 +52,14 @@ func Run(ctx context.Context, args *Args) error {
 		return text.ErrDumpOptionWithoutDump
 	}
 
+	// at the first start at a terminal, make the configuration directory,
+	// with a config.yaml and an init.sql to fill in. A directory that exists
+	// stays as it is.
+	if interactive && !forceNonInteractive {
+		if dir, err := env.CreateConfigDir(); err != nil {
+			fmt.Fprintf(os.Stderr, text.ConfigDirNotCreated+"\n", dir, err)
+		}
+	}
 	// the settings apply from the first source to the last, so that the
 	// last wins: the defaults, the configuration file, the variables of
 	// usql's environment, then the command line

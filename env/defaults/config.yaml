@@ -1,0 +1,115 @@
+# The configuration of usql. usql wrote this file when it first started at a
+# terminal, and it does not change it again.
+#
+# Every key is commented out, and shows its default. To change a key, remove
+# the # in front of it and in front of its section, and change its value.
+# \config shows and sets any key by its full name, as in \config print.border 2,
+# and -O sets it on the command line, as in -O print.border=2. The man page
+# usqlrc(5) describes each key.
+
+# The settings of usql (\uset).
+#usql:
+#  echo: none
+#  echo_hidden: off
+# The default editor is the value of EDITOR, or else the value of VISUAL.
+#  editor: ""
+#  encoding: utf-8
+#  fetch_count: 0
+#  on_error_stop: off
+# The default pager is the value of PAGER, or else less or more, the first of
+# them that is installed.
+#  pager: less
+# A command that writes the password of a connection whose URL has none.
+#  password_command: ""
+#  prompt1: "%S%N%m%/%R%# "
+#  prompt2: "%S%N%m%/%R%# "
+#  prompt3: ">> "
+#  quiet: off
+#  show_host_information: true
+# The default is the value of SSLMODE, or else retry.
+#  sslmode: retry
+# Empty asks the terminal which graphics it draws.
+#  term_graphics: ""
+
+# The display formatting settings (\pset).
+#print:
+#  border: 1
+#  columns: 0
+#  csv_fieldsep: ","
+#  expanded: off
+#  fieldsep: "|"
+#  fieldsep_zero: off
+#  footer: on
+#  format: aligned
+#  header_align: center
+#  json_indent: 0
+#  linestyle: ascii
+# The default is the locale of the system, or else en-US.
+#  locale: en-US
+#  null: ""
+#  numericlocale: off
+# The default is on when usql.pager names a pager, or else off.
+#  pager: on
+#  pager_min_lines: 0
+#  recordsep: "\n"
+#  recordsep_zero: off
+#  tableattr: ""
+#  time: ""
+#  timezone: ""
+#  title: ""
+#  tuples_only: off
+#  unicode_border_linestyle: single
+#  unicode_column_linestyle: single
+#  unicode_header_linestyle: single
+#  xheader_width: full
+
+# The settings of \chart. charts.path is relative to the directory of this
+# file.
+#charts:
+#  path: charts
+
+# The history of the input, with the meanings of the history variables of
+# bash. An empty file is history in the state directory of usql, and an empty
+# file_size is the size.
+#history:
+#  file: ""
+#  size: 500
+#  file_size: ""
+#  control: []
+#  ignore: []
+#  extglob: false
+
+# The line editor: the colors of the input, and key bindings as lines of an
+# inputrc file. \? styles lists the styles.
+#editor:
+#  color: true
+#  vi: false
+#  style: onedark
+#  styles: {}
+#  bindings: []
+
+# The script variables (\set). Each name is yours.
+#vars:
+#  SCHEMA: public
+
+# Variables of the environment of the commands that usql runs, such as the
+# pager, the editor and \! (\setenv).
+#env:
+#  PGAPPNAME: usql
+
+# Named connections (\cset). \c pg opens the connection pg.
+#connections:
+#  pg: postgres://user@localhost/db
+#  ora:
+#    protocol: oracle
+#    username: system
+#    hostname: localhost
+#    port: 1521
+#    database: free
+#    password_command: pass show databases/ora
+
+# Meta commands of your own. \tables runs \dt+, and the words after the name
+# of an alias are :arg1, :arg2 and on. Only this file sets an alias.
+#aliases:
+#  tables: '\dt+'
+#  rows: 'select count(*) from :"arg1";'

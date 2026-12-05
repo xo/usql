@@ -888,6 +888,12 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `config.yaml`: `$XDG_CONFIG_HOME/usql/init.sql` or
   `~/.config/usql/init.sql`. `USQLRC` still names another file, and `-X`
   still skips it. `~/.usqlrc` is not read.
+- When usql starts at a terminal and the configuration directory does not
+  exist, it makes the directory, with a `config.yaml` and an `init.sql`. Each
+  key of `config.yaml` is commented out and shows its default, and `init.sql`
+  holds only comments, so neither changes a setting. When the directory
+  exists, usql writes nothing, even when a file is missing. A run that is not
+  at a terminal, or that has `-c` or `-f`, writes nothing.
 - `config.yaml` no longer runs an `init:` script. usql prints an error, with
   the path of `init.sql`, when the file still holds one.
 - The `.usqlpass` password file is gone, with no warning. Named connections in
@@ -1683,6 +1689,16 @@ At a terminal, with PAGER unset, with `PAGER=less`, and with
   refused with an error that names csvq.
 
 ### The configuration
+
+Move the configuration directory away, and run `usql -c 'select 1'
+sq::memory:`. Make sure that the directory is still missing. Start usql at a
+terminal, and make sure that it makes the directory with `config.yaml` and
+`init.sql`, prints nothing, and that `\config` shows the defaults. Remove the
+`#` in front of `print:` and `border: 1`, change the value to 2, and start
+usql again. The border is 2, and usql does not write the files again. Remove
+`init.sql`, start usql, and make sure that usql does not write it again. On
+macOS and Windows, make sure that the files are in the directory that the
+README names. Put the directory back.
 
 Copy `_samples/config.yaml` to the configuration directory, and start usql
 at a terminal. It prints nothing. Run `\config`, `\config -all`,
