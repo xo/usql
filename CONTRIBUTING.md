@@ -542,5 +542,9 @@ symbolic link. A Windows checkout writes a symbolic link as a text file, and
 Claude Code then loads no skill and says nothing. `TestSkillsAreCopies` fails
 on a link, on a missing copy, and when the two folders differ. See D1.
 
-`.claude/settings.local.json` holds the Claude Code permissions of one person.
-The root `.gitignore` ignores it.
+The root `.gitignore` ignores every entry at the root whose name starts with a
+dot, apart from `.gitignore`, `.gitattributes`, `.github`, and the skills of
+`.agents` and `.claude`. The other entries hold the settings of one person or
+one tool, such as `.claude/settings.local.json`, the Claude Code permissions
+of one person, and `.claude/launch.json`. To commit a new file of that kind,
+name it in `.gitignore`.

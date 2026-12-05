@@ -8,12 +8,20 @@
 .usql_history*
 .[a-f0-9]*
 
-# the agent skills are committed (D1), but the rest of .claude is one
-# person's settings and worktrees
+# An entry at the root whose name starts with a dot holds the settings of one
+# person or of one tool, such as .claude/launch.json, .vscode or .idea, unless
+# it is named here. Of .agents and .claude, only the agent skills are
+# committed (D1).
+/.*
+!/.gitignore
+!/.gitattributes
+!/.github/
 !/.agents/
+/.agents/*
+!/.agents/skills/
 !/.claude/
-/.claude/settings.local.json
-/.claude/worktrees/
+/.claude/*
+!/.claude/skills/
 
 *.ini
 *.csv
