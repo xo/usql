@@ -10,7 +10,24 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"github.com/xo/ox"
 )
+
+// init gives CommandVersion the version of the module in the build info, when
+// the build sets no version and the build info has one. So usql built with go
+// install, or with go build in a checkout of git, knows its version. A version
+// that -ldflags -X sets wins, and go run keeps the placeholder. It runs in
+// this package, before any package that imports text reads CommandVersion,
+// such as env for the variable VERSION.
+func init() {
+	if CommandVersion != ox.DefaultVersionPlaceholder {
+		return
+	}
+	if v := ox.BuildVersion(); v != "(devel)" {
+		CommandVersion = strings.TrimPrefix(v, "v")
+	}
+}
 
 // Various usql text bits.
 var (

@@ -31,7 +31,7 @@ require (
 	github.com/xo/dburl v0.59.2
 	github.com/xo/odbc v0.4.1
 	github.com/xo/oracle v0.4.1
-	github.com/xo/ox v0.7.1
+	github.com/xo/ox v0.8.0
 	github.com/xo/rline v0.18.0
 	github.com/xo/rline/config v0.2.0
 	github.com/xo/sqlite3wasm v0.1.0

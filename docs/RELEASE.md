@@ -63,7 +63,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.7.1,
+usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.8.0,
 tblfmt v0.24.1, transit v0.8.1, rline v0.18.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
@@ -109,6 +109,16 @@ below. A release build is that build, with the features of SQLite that
   `go install github.com/xo/usql@<version>`, with no tags. It printed
   `-tags 'most <driver>'`, and the name of the branch was `master`, where it is
   `main`. A scheme that usql has no driver for prints no hint.
+- A build that sets no version takes the version of its module from the
+  build info, with ox v0.8.0. `go install github.com/xo/usql@v0.20.0` prints
+  0.20.0, where it printed 0.0.0-dev. `go build` in a checkout of git prints
+  the pseudo-version that Go writes, such as
+  0.20.1-0.20261206010203-0123456789ab, with `+dirty` for a changed tree.
+  `go run` and `-buildvcs=false` keep 0.0.0-dev, and `build.sh` still sets the
+  version with `-ldflags -X`. The version is the same in `--version`, the
+  variables `VERSION`, `VERSION_NAME` and `VERSION_NUM`, the man pages, and the
+  header of a dump. A version with a `-` is not a release, so the hint for a
+  left out driver names `@main` for it.
 - chai, flightsql, saphana and ydb are opt-in (W89). A build links one only
   when it names its tag, as in `-tags chai`, or `-tags 'no_drivers chai'` for
   chai alone. The default build and the release builds link none of them.

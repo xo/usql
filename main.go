@@ -53,8 +53,10 @@ func main() {
 				m[v] = k
 			}
 			if tag, ok := m[e.Driver]; ok {
+				// a version with a -, such as 0.0.0-dev or the pseudo-version
+				// of a build in a checkout of git, is not a release
 				rev := "latest"
-				if text.CommandVersion == "0.0.0-dev" || strings.Contains(text.CommandVersion, "-") {
+				if strings.Contains(text.CommandVersion, "-") {
 					rev = "main"
 				}
 				// a build with no tags leaves out an opt-in driver, so the

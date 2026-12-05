@@ -55,7 +55,10 @@ func runMain(m *testing.M) (int, error) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	usqlPath = filepath.Join(dir, "usql")
-	cmd := exec.Command("go", "build", "-tags", buildTags, "-o", usqlPath, ".")
+	// -buildvcs=false keeps the version 0.0.0-dev, as the golden files hold
+	// it. Without it, the version is the pseudo-version of the checkout of
+	// git, which changes with each commit.
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-tags", buildTags, "-o", usqlPath, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return 0, fmt.Errorf("building usql: %w\n%s", err, out)
 	}

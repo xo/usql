@@ -125,6 +125,8 @@ func TestStartVars(t *testing.T) {
 		{"v1.2.3", 10203},
 		{"0.0.0-dev", 0},
 		{"0.22.0-rc.1", 2200},
+		// the pseudo-version that go build writes from git
+		{"0.20.1-0.20261206010203-0123456789ab+dirty", 2001},
 		{"18.1", 180100},
 		{"2", 20000},
 	} {
