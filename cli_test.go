@@ -225,8 +225,9 @@ func sessions() []capture.Session {
 			About: "the first start at a terminal makes the configuration directory, with config.yaml and an init.sql that leaves the query buffer empty",
 			Args:  args(memory),
 			Steps: []capture.Step{
-				// the configuration directory of Linux, or else of macOS
-				{Send: `\! cd .config/usql 2>/dev/null || cd Library/App*/usql; ls -1` + capture.KeyEnter},
+				// the configuration directory of Linux, or else of macOS, which
+				// also holds the history
+				{Send: `\! cd .config/usql 2>/dev/null || cd Library/App*/usql; ls -1 config.yaml init.sql` + capture.KeyEnter},
 				{Send: `\p` + capture.KeyEnter},
 				{Send: `\q` + capture.KeyEnter},
 			},
