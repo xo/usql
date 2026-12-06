@@ -54,10 +54,11 @@ The documentation of `usql`, with guides and a reference, is at
 
 ## Installing
 
-`usql` can be installed [via Release][], [via Homebrew][], [via AUR][], [via
-Go][] or [via Docker][]:
+`usql` can be installed [via Release][], [via apt][], [via Homebrew][], [via
+AUR][], [via Go][] or [via Docker][]:
 
 [via Release]: #installing-via-release
+[via apt]: #installing-via-apt-debian-and-ubuntu
 [via Homebrew]: #installing-via-homebrew-macos-and-linux
 [via AUR]: #installing-via-aur-arch-linux
 [via Go]: #installing-via-go
@@ -84,6 +85,29 @@ package `usql.usql` is published there, this command installs `usql`:
 # install usql, once the package is published
 winget install usql.usql
 ```
+
+### Installing via apt (Debian and Ubuntu)
+
+Install `usql` from the apt repository at `apt.usql.app`, for amd64 and arm64.
+The package holds the static binary of a release, so it depends on nothing,
+and one package installs on every release of Debian and Ubuntu:
+
+```sh
+# add the signing key and the repository
+$ sudo install -d -m 0755 /etc/apt/keyrings
+$ sudo curl -fsSLo /etc/apt/keyrings/usql.gpg https://apt.usql.app/usql.gpg
+$ echo 'deb [signed-by=/etc/apt/keyrings/usql.gpg] https://apt.usql.app stable main' \
+    | sudo tee /etc/apt/sources.list.d/usql.list
+
+# install usql
+$ sudo apt update
+$ sudo apt install usql
+```
+
+The fingerprint of the signing key is
+`4C6300F4960A98D408109437FB6FCA29DBB4FBA2`. `gpg --show-keys
+/etc/apt/keyrings/usql.gpg` shows the fingerprint of the key that you
+installed. `apt upgrade` installs each new release.
 
 ### Installing via Homebrew (macOS and Linux)
 

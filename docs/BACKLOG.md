@@ -5698,7 +5698,7 @@ is a statement that the user typed. Remove the answer only when rline added
 it, or read the answer without adding it to the history, for example with
 rline's `WithManualHistory` or a read that does not record.
 
-## W86. Publish a Debian and Ubuntu package repository at apt.usql.app
+## W86. Publish a Debian and Ubuntu package repository at apt.usql.app: Done
 
 Source: asked on 2026-11-29, after usql.app moved to GitHub Pages.
 
@@ -5714,16 +5714,22 @@ with apt, and that apt upgrades it:
 
 ### Status
 
-Built on 2026-11-29, and not yet turned on. `.github/workflows/apt.yml` and
-`.github/apt/nfpm.yaml` exist. The workflow builds a package with nFPM from
-each `usql_static` archive. It writes the index with apt-ftparchive from the
-last three releases, and signs it. It publishes `usql.gpg` from the signing
-key, and uploads the repository to R2. So it uses apt-ftparchive and not
-aptly or reprepro, as the steps below suggested.
+Done on 2026-12-07. The repository at apt.usql.app serves the packages of
+v0.21.4, v0.21.5 and v0.21.6, for amd64 and arm64.
 
-The workflow does nothing until the repository variable `APT_ENABLED` is
-`true`. Before a maintainer sets it, a maintainer makes the bucket, connects
-`apt.usql.app` to it, and adds these secrets to `xo/usql`:
+`.github/workflows/apt.yml` and `.github/apt/nfpm.yaml` build it. The workflow
+builds a package with nFPM from each `usql_static` archive. It writes the
+index with apt-ftparchive from the last three releases, and signs it. It
+publishes `usql.gpg` from the signing key, and uploads the repository to R2.
+So it uses apt-ftparchive and not aptly or reprepro, as the steps below
+suggested.
+
+The bucket is `usql-apt` in Cloudflare R2, with the custom domain
+apt.usql.app. The Terraform of the bucket is in `xo/infra`. The signing key
+is RSA 4096, signs only, and does not expire. Its fingerprint is
+`4C6300F4960A98D408109437FB6FCA29DBB4FBA2`, and the install page of usql.app
+shows it. The repository variable `APT_ENABLED` is `true`, and these secrets
+of `xo/usql` hold the key and the credentials of the bucket:
 
 - `APT_GPG_PRIVATE_KEY`
 - `APT_GPG_PASSPHRASE`
@@ -5731,6 +5737,16 @@ The workflow does nothing until the repository variable `APT_ENABLED` is
 - `R2_ACCESS_KEY_ID`
 - `R2_SECRET_ACCESS_KEY`
 - `R2_BUCKET`
+
+The first run stopped on the empty bucket. R2 did not answer `KeyCount` 0,
+so the check tried to download an index that did not exist. 671deab counts
+the objects whose key is the index instead. The run after it published.
+
+Tested on 2026-12-07 in an Ubuntu 24.04 container on amd64, with the steps at
+the top of this item. apt reported no warning. `apt install usql` installed
+0.21.6, which ran a query on SQLite. apt upgraded 0.21.5 to 0.21.6, and
+`apt remove` removed `/usr/bin/usql`. The index files and `usql.gpg` are
+served with `Cache-Control: no-cache`, and Cloudflare does not cache them.
 
 ### Build the package from the static binary
 

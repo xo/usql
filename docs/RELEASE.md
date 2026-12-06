@@ -1254,8 +1254,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - Each release attaches `usql-VERSION.vex.json`, an OpenVEX document from
   govulncheck. A scanner that reads it can stop reporting a vulnerability in
   code that usql does not call (W87).
-- A new workflow, `.github/workflows/apt.yml`, publishes packages for Debian
-  and Ubuntu to apt.usql.app, once a maintainer enables it (W86).
+- usql has an apt repository for Debian and Ubuntu, at apt.usql.app, for
+  amd64 and arm64 (W86). Each package is the static binary of a release, and
+  depends on nothing. `.github/workflows/apt.yml` keeps it at the latest
+  release, with the packages of the last three releases.
 - `docs/SECURITY.md` is the security policy (W87). A vulnerability is
   reported through the private vulnerability reporting of GitHub, and only
   the latest release gets a fix. The policy says how usql checks its modules
@@ -1785,5 +1787,5 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
   even when the build names its tag
 - the static builds of `build.sh`, for amd64 and arm64
 - macOS, Windows and Linux
-- the release archives, the Homebrew formula, the AUR packages and the
-  Docker image
+- the release archives, the Homebrew formula, the AUR packages, the apt
+  repository and the Docker image
