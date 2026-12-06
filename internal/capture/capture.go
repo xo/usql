@@ -149,6 +149,17 @@ type Session struct {
 	// yet, the terminal echoes it, and usql discards it when it turns raw
 	// mode on. Waiting for the first byte closes that.
 	Start time.Duration
+
+	// Ready is text that ends the startup output, such as the end of the
+	// first prompt. When it is set, the startup output is complete only once
+	// it holds Ready, or once Start runs out.
+	//
+	// usql can pause during the start, for example between its queries to
+	// the terminal and its banner while it connects. A pause longer than
+	// Quiet ends the startup output early, and the rest of it then lands in
+	// the answer to the first step. A slow machine, such as a runner of CI,
+	// pauses that long.
+	Ready string
 }
 
 // Step is one chunk of input, and the quiet period that follows it.

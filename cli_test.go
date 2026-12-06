@@ -292,12 +292,17 @@ func sessions() []capture.Session {
 	}
 }
 
+// promptEnd ends the prompt that usql shows by default, with a connection or
+// without one. A recording waits for it before the first step.
+const promptEnd = "=> "
+
 func TestCLI(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skipf("recording a terminal session needs a pseudo-terminal, which %s does not provide", runtime.GOOS)
 	}
 	for _, s := range sessions() {
 		t.Run(s.Name, func(t *testing.T) {
+			s.Ready = promptEnd
 			tr, err := capture.Record(context.Background(), usqlPath, s)
 			if err != nil {
 				t.Fatalf("recording %s: %v", s.Name, err)
@@ -363,6 +368,7 @@ func TestCLIRecordsSomething(t *testing.T) {
 	tr, err := capture.Record(context.Background(), usqlPath, capture.Session{
 		Name:  "smoke",
 		Args:  []string{"--pset=pager=off", "sqlite3://:memory:"},
+		Ready: promptEnd,
 		Steps: []capture.Step{{Send: `\q` + capture.KeyEnter, Wait: 2 * time.Second}},
 	})
 	if err != nil {

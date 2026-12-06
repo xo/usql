@@ -55,6 +55,7 @@ func TestCompletion(t *testing.T) {
 		Name:  "completion",
 		About: "tab offers the tables in the database",
 		Args:  []string{"--pset=pager=off", "duckdb:" + db},
+		Ready: promptEnd,
 		Steps: []capture.Step{
 			// The metadata query runs on the first tab, so allow for it.
 			{Send: "select * from alb\t", Wait: 10 * time.Second},

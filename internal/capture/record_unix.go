@@ -110,7 +110,15 @@ func run(leader *os.File, s Session, t *Transcript) (bool, error) {
 	// Wait for usql to say something before the quiet rule applies, so that a
 	// program that has not started yet is not mistaken for one that has
 	// finished writing.
+	deadline := time.Now().Add(s.Start)
 	b, done, err := drain(leader, s.Replies, s.Quiet, s.Start)
+	// A pause in the start is not its end, while the output does not hold
+	// Ready yet
+	for err == nil && !done && s.Ready != "" && !bytes.Contains(b, []byte(s.Ready)) && time.Now().Before(deadline) {
+		var more []byte
+		more, done, err = drain(leader, s.Replies, s.Quiet, time.Until(deadline))
+		b = append(b, more...)
+	}
 	t.Exchanges = append(t.Exchanges, Exchange{Recv: b})
 	if err != nil || done {
 		return done, err
