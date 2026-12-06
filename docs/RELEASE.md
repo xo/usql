@@ -63,7 +63,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.8.0,
+usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.9.0,
 tblfmt v0.24.1, transit v0.8.1, rline v0.18.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
@@ -824,7 +824,7 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   database no longer gets `default`. The driver has no transactions, and
   writes each argument into the text of the statement. Impala does not
   report how many rows a statement changed.
-- Oracle moves from sijms/go-ora to `github.com/xo/oracle` v0.4.1, pure Go.
+- Oracle moves from sijms/go-ora to `github.com/xo/oracle` v0.4.2, pure Go.
   A wrong user or password now prints ORA-01017, where go-ora printed
   "message code error", and usql prompts for the password. An error no longer
   ends with the line " error occur at position: N". The driver
