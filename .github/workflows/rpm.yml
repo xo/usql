@@ -1,0 +1,301 @@
+name: RPM
+# Keeps the RPM repository at rpm.usql.app at the version of the latest
+# published release (W91). It works as apt.yml does (W86). It runs on a
+# schedule, and not on the release event, because a release event that does
+# not arrive leaves the repository behind until the next release (D7). A run
+# that finds the repository current changes nothing.
+#
+# The repository is a set of static files in a Cloudflare R2 bucket, and the
+# workflow writes them over the S3 API. Unlike apt.yml, it keeps the packages
+# that the bucket holds, and builds only the ones that are missing. The
+# signature of an RPM package holds the time it was made, so a package built
+# again would be a new file with a new checksum for the same version.
+#
+# The packages and the index are signed with the key of the apt repository.
+#
+# Nothing runs until a maintainer sets the repository variable RPM_ENABLED to
+# true.
+on:
+  schedule:
+    # every 12 hours, 10 minutes after the apt workflow. The minute is not 0,
+    # because many scheduled workflows start on the hour, and GitHub delays or
+    # drops runs then
+    - cron: '53 */12 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Write the index again, even when the repository is current
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# two runs at the same time could write the same files of the bucket
+concurrency:
+  group: rpm
+  cancel-in-progress: false
+
+env:
+  APP: usql
+  REPO: ${{ github.repository }}
+  AUTHOR_NAME: Kenneth Shaw
+  AUTHOR_EMAIL: kenshaw@gmail.com
+  BASEURL: https://rpm.usql.app/
+  # the architectures that build.sh makes a static binary for. 32 bit arm has
+  # no static build, so it has no package
+  ARCHS: amd64 arm64
+  # the repository holds the packages of this many releases
+  KEEP: 3
+  NFPM_VERSION: v2.49.0
+  GO_VERSION: stable
+  # aws reads these. R2 has one region, auto
+  AWS_DEFAULT_REGION: auto
+  AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+  # R2 does not accept every checksum that a new aws sends by default
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+  AWS_ACCESS_KEY_ID: ${{ secrets.R2_RPM_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_RPM_SECRET_ACCESS_KEY }}
+  R2_BUCKET: ${{ secrets.R2_RPM_BUCKET }}
+
+jobs:
+  check:
+    name: Check
+    if: vars.RPM_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      stale: ${{ steps.check.outputs.stale }}
+    steps:
+      # the latest release is the newest one that is published, and not a
+      # draft or a prerelease. The repository is behind when it has no index,
+      # or no package of the release for an architecture
+      - id: check
+        name: Compare the repository with the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -o pipefail
+          VER=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
+          echo "latest release: $VER"
+          STALE=false
+          if [ "$FORCE" = "true" ]; then
+            echo "writing the index again, because the run asks for it"
+            STALE=true
+          fi
+          # an error here is an error of the credentials or the bucket, and
+          # stops the run. An empty bucket has no Contents
+          KEYS=$(
+            aws s3api list-objects-v2 --bucket "$R2_BUCKET" --query 'Contents[].Key || `[]`' --output json \
+              |jq -r '.[]'
+          )
+          if ! grep -qxF repodata/repomd.xml <<< "$KEYS"; then
+            echo "the repository has no index"
+            STALE=true
+          fi
+          for ARCH in $ARCHS; do
+            case $ARCH in
+              amd64) RPMARCH=x86_64 ;;
+              arm64) RPMARCH=aarch64 ;;
+            esac
+            KEY=packages/$APP-${VER#v}-1.$RPMARCH.rpm
+            if grep -qxF "$KEY" <<< "$KEYS"; then
+              echo "$ARCH: $KEY"
+            else
+              echo "$ARCH: no $KEY"
+              STALE=true
+            fi
+          done
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "stale=$STALE" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish
+    needs: check
+    if: needs.check.outputs.stale == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VER: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # createrepo_c writes the index. rpm checks the signature of each package
+      - name: Install build dependencies
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y bzip2 createrepo-c gnupg rpm
+          # setup-go puts the bin directory of GOPATH on the PATH
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION
+
+      # the key goes in a directory that the last step removes. usql.asc is the
+      # public key that users install. It comes from the private key, so the
+      # two cannot disagree
+      - name: Import the signing key
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          set -o pipefail
+          KEYS=$RUNNER_TEMP/keys
+          mkdir -m 0700 "$KEYS"
+          export GNUPGHOME=$KEYS/gnupg
+          mkdir -m 0700 "$GNUPGHOME"
+          (umask 077; printf '%s\n' "$APT_GPG_PRIVATE_KEY" > "$KEYS/private.asc")
+          gpg --batch --import "$KEYS/private.asc"
+          FPR=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" {print $10; exit}')
+          if [ -z "$FPR" ]; then
+            echo "::error::APT_GPG_PRIVATE_KEY holds no secret key"
+            exit 1
+          fi
+          echo "signing key: $FPR"
+          mkdir -p "$RUNNER_TEMP/repo"
+          gpg --batch --armor --export "$FPR" > "$RUNNER_TEMP/repo/$APP.asc"
+          {
+            echo "GNUPGHOME=$GNUPGHOME"
+            echo "RPM_KEY_FILE=$KEYS/private.asc"
+            echo "FPR=$FPR"
+          } >> "$GITHUB_ENV"
+
+      # the packages that the bucket holds are kept as they are. The packages
+      # of the last KEEP releases that it does not hold are built. A package
+      # takes the time of its release as the time of each file
+      - name: Build the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NFPM_RPM_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          set -o pipefail
+          export MAINTAINER="$AUTHOR_NAME <$AUTHOR_EMAIL>"
+          POOL=$RUNNER_TEMP/repo/packages
+          mkdir -p "$POOL"
+          aws s3 sync "s3://$R2_BUCKET/packages" "$POOL" --no-progress
+          # drafts and prereleases are left out here, and not by a flag of gh,
+          # so that the count of KEEP is a count of published releases
+          RELEASES=$(
+            gh release list --repo "$REPO" --limit 50 --json tagName,publishedAt,isDraft,isPrerelease \
+              |jq -r --argjson keep "$KEEP" '
+                  [.[] | select((.isDraft or .isPrerelease) | not)]
+                  | sort_by(.publishedAt) | reverse | .[:$keep][]
+                  | [.tagName, .publishedAt] | @tsv
+                '
+          )
+          if ! awk -F'\t' -v ver="$VER" '$1 == ver {found = 1} END {exit !found}' <<< "$RELEASES"; then
+            echo "::error::$VER: not one of the last $KEEP releases"
+            exit 1
+          fi
+          WANT=()
+          while IFS=$'\t' read -r TAG PUBLISHED; do
+            VERSION=${TAG#v}
+            ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
+            for ARCH in $ARCHS; do
+              case $ARCH in
+                amd64) RPMARCH=x86_64 ;;
+                arm64) RPMARCH=aarch64 ;;
+              esac
+              NAME=$APP-$VERSION-1.$RPMARCH.rpm
+              ASSET=${APP}_static-$VERSION-linux-$ARCH.tar.bz2
+              # a release older than the static builds has no package. The
+              # latest release must have one
+              if ! grep -qxF "$ASSET" <<< "$ASSETS"; then
+                if [ "$TAG" = "$VER" ]; then
+                  echo "::error::$TAG: the release has no $ASSET"
+                  exit 1
+                fi
+                echo "::warning::$TAG: the release has no $ASSET, so it has no package for $ARCH"
+                continue
+              fi
+              WANT+=("$NAME")
+              if [ -f "$POOL/$NAME" ]; then
+                echo "$NAME: kept from the bucket"
+                continue
+              fi
+              STAGE=$(mktemp -d "$RUNNER_TEMP/$APP-$VERSION-$ARCH.XXXXXX")
+              gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --dir "$STAGE"
+              tar -C "$STAGE" -xjf "$STAGE/$ASSET" ${APP}_static LICENSE
+              # the runner is amd64, so it can run that binary to check it
+              if [ "$ARCH" = "amd64" ]; then
+                REPORTED=$("$STAGE/${APP}_static" --version)
+                if [ "$REPORTED" != "$APP $VERSION" ]; then
+                  echo "::error::$ASSET: the binary reports '$REPORTED', not '$APP $VERSION'"
+                  exit 1
+                fi
+              fi
+              (
+                cd "$STAGE"
+                ARCH=$ARCH \
+                VERSION=$VERSION \
+                SOURCE_DATE_EPOCH=$(date -d "$PUBLISHED" +%s) \
+                  nfpm package \
+                    --config "$GITHUB_WORKSPACE/.github/rpm/nfpm.yaml" \
+                    --packager rpm \
+                    --target "$POOL/$NAME"
+              )
+              echo "$NAME: built"
+            done
+          done <<< "$RELEASES"
+          # a package of a release that is no longer one of the last KEEP
+          # leaves the repository
+          for RPM in "$POOL"/*.rpm; do
+            if ! printf '%s\n' "${WANT[@]}" | grep -qxF "$(basename "$RPM")"; then
+              echo "$(basename "$RPM"): removed"
+              rm -f "$RPM"
+            fi
+          done
+          # rpm checks each package against the public key, in a database of
+          # its own
+          DB=$(mktemp -d)
+          rpm --dbpath "$DB" --import "$RUNNER_TEMP/repo/$APP.asc"
+          for RPM in "$POOL"/*.rpm; do
+            rpm --dbpath "$DB" --checksig "$RPM"
+            rpm --dbpath "$DB" -qip "$RPM" |grep -E '^(Name|Version|Release|Architecture|Signature) '
+            rpm -qlp "$RPM"
+          done
+          sha256sum "$POOL"/*.rpm
+
+      # createrepo_c writes repodata from the packages. repomd.xml lists the
+      # other files of repodata, with their checksums, so its signature covers
+      # the whole index
+      - name: Build and sign the index
+        env:
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/repo"
+          createrepo_c --general-compress-type gz .
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$FPR" --digest-algo SHA512 \
+            --armor --detach-sign --output repodata/repomd.xml.asc repodata/repomd.xml <<< "$APT_GPG_PASSPHRASE"
+          gpg --batch --yes --dearmor --output "$RUNNER_TEMP/keys/public.gpg" "$APP.asc"
+          gpgv --keyring "$RUNNER_TEMP/keys/public.gpg" repodata/repomd.xml.asc repodata/repomd.xml
+          cat > "$APP.repo" <<EOF
+          [$APP]
+          name=$APP
+          baseurl=$BASEURL
+          enabled=1
+          gpgcheck=1
+          repo_gpgcheck=1
+          gpgkey=$BASEURL$APP.asc
+          EOF
+          cat "$APP.repo" repodata/repomd.xml
+          ls -l repodata
+
+      # the packages go up first, so that no index in the bucket names a
+      # package that is not there. The packages that no index names any more
+      # go last. The index, the key and the repo file go up with no-cache, so
+      # that Cloudflare does not serve an old index with a new repomd.xml
+      - name: Upload to the bucket
+        run: |
+          cd "$RUNNER_TEMP/repo"
+          aws s3 sync packages "s3://$R2_BUCKET/packages" --no-progress
+          aws s3 cp "$APP.asc" "s3://$R2_BUCKET/$APP.asc" --no-progress --cache-control no-cache
+          aws s3 cp "$APP.repo" "s3://$R2_BUCKET/$APP.repo" --no-progress --cache-control no-cache
+          aws s3 sync repodata "s3://$R2_BUCKET/repodata" --no-progress --delete --cache-control no-cache
+          aws s3 sync packages "s3://$R2_BUCKET/packages" --no-progress --delete
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

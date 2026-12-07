@@ -54,11 +54,12 @@ The documentation of `usql`, with guides and a reference, is at
 
 ## Installing
 
-`usql` can be installed [via Release][], [via apt][], [via Homebrew][], [via
-AUR][], [via Go][] or [via Docker][]:
+`usql` can be installed [via Release][], [via apt][], [via dnf][], [via
+Homebrew][], [via AUR][], [via Go][] or [via Docker][]:
 
 [via Release]: #installing-via-release
 [via apt]: #installing-via-apt-debian-and-ubuntu
+[via dnf]: #installing-via-dnf-rhel-fedora-and-others
 [via Homebrew]: #installing-via-homebrew-macos-and-linux
 [via AUR]: #installing-via-aur-arch-linux
 [via Go]: #installing-via-go
@@ -108,6 +109,29 @@ The fingerprint of the signing key is
 `4C6300F4960A98D408109437FB6FCA29DBB4FBA2`. `gpg --show-keys
 /etc/apt/keyrings/usql.gpg` shows the fingerprint of the key that you
 installed. `apt upgrade` installs each new release.
+
+### Installing via dnf (RHEL, Fedora and others)
+
+Install `usql` from the RPM repository at `rpm.usql.app`, for x86_64 and
+aarch64. It works with dnf and yum on RHEL, CentOS Stream, Rocky Linux,
+AlmaLinux, Oracle Linux, Fedora and Amazon Linux, and with zypper on
+openSUSE. The package holds the static binary of a release, so it depends on
+nothing:
+
+```sh
+# add the repository
+$ sudo curl -fsSLo /etc/yum.repos.d/usql.repo https://rpm.usql.app/usql.repo
+
+# install usql
+$ sudo dnf install usql
+```
+
+On openSUSE, add the repository with `sudo zypper addrepo
+https://rpm.usql.app/usql.repo`, then run `sudo zypper install usql`.
+
+dnf asks to import the signing key the first time. It is the key of the apt
+repository, with the fingerprint `4C6300F4960A98D408109437FB6FCA29DBB4FBA2`.
+`sudo dnf upgrade` installs each new release.
 
 ### Installing via Homebrew (macOS and Linux)
 

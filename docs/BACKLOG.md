@@ -6145,3 +6145,73 @@ them, so a style of rline in `editor.styles` colors that text too.
 `\config` changes a key of `history` in a
 session through `Session.Set`, and a new `history.file` reads that file. That
 answers choices 1 and 4. Choices 2 and 3 wait for a maintainer.
+
+## W91. Publish an RPM package repository at rpm.usql.app
+
+Source: asked on 2026-12-07, after the apt repository of W86 went live.
+
+RHEL, CentOS Stream, Rocky, Alma, Oracle Linux, Fedora, Amazon Linux and
+openSUSE users have no package today. The goal is that they install usql
+with dnf or zypper, and that it upgrades usql:
+
+    sudo curl -fsSLo /etc/yum.repos.d/usql.repo https://rpm.usql.app/usql.repo
+    sudo dnf install usql
+
+### The design
+
+It follows W86, with three differences:
+
+1. nFPM builds an RPM package from each `usql_static` archive, with
+   `.github/rpm/nfpm.yaml`. The package installs `/usr/bin/usql` and the
+   license in `/usr/share/licenses/usql`, depends on nothing, and is
+   compressed with xz. createrepo_c writes the index in `repodata/`.
+2. RPM signs twice. nFPM signs each package, and the workflow signs
+   `repodata/repomd.xml` as `repomd.xml.asc`, which dnf reads when the repo
+   file sets `repo_gpgcheck=1`. Both use the key of the apt repository,
+   `4C6300F4960A98D408109437FB6FCA29DBB4FBA2`, with SHA-256 or SHA-512,
+   which RHEL 9 and 10 accept. The maintainer chose one key on 2026-12-07,
+   so that a user checks one fingerprint.
+3. The signature of a package holds the time it was made, so a package
+   built again is a new file with a new checksum. The workflow keeps the
+   packages that the bucket holds, and builds only the ones that are
+   missing. The apt workflow builds every package again on each run.
+
+The bucket is `usql-rpm` in Cloudflare R2, with the custom domain
+rpm.usql.app, next to `usql-apt`. The Terraform is in `xo/infra`. It holds
+`usql.repo`, `usql.asc`, `repodata/` and `packages/`. The workflow uploads
+the repo file, the key and the index with `Cache-Control: no-cache`.
+
+### Status
+
+`.github/workflows/rpm.yml` runs every 12 hours, at minute 53, and when it
+is run by hand. It does nothing until the repository variable `RPM_ENABLED`
+is `true`. It reads `R2_ACCOUNT_ID`, `APT_GPG_PRIVATE_KEY` and
+`APT_GPG_PASSPHRASE`, and these secrets of `xo/usql`, which exist since
+2026-12-07:
+
+- `R2_RPM_ACCESS_KEY_ID`
+- `R2_RPM_SECRET_ACCESS_KEY`
+- `R2_RPM_BUCKET`
+
+On 2026-12-07 the steps of the workflow ran in an Ubuntu 24.04 container,
+with a throwaway key and a directory in place of the bucket. They built and
+signed the six packages of v0.21.4, v0.21.5 and v0.21.6, and `rpm
+--checksig` passed on each. A second run found the repository current. A
+forced run kept all six packages unchanged. A run with `KEEP` at 2 removed
+0.21.4 from the index and from the bucket.
+
+The repository that those steps wrote was then tested from a directory, with
+`repo_gpgcheck=1`, on Rocky Linux 8, 9 and 10, AlmaLinux 10, CentOS Stream
+10, Oracle Linux 9, Fedora 45, Amazon Linux 2023 and openSUSE Leap 16.1, on
+x86_64. On each, dnf or zypper imported the key, installed 0.21.6, which ran
+a query on SQLite, downgraded to 0.21.5, upgraded to 0.21.6, and removed
+`/usr/bin/usql`. These cover dnf 4.7 to 4.20, dnf5 and zypper. rpm on Rocky
+8 and 9 and Oracle 9 shows the time of the signature as 1970, and accepts
+the signature. Newer rpm shows the time that nFPM signed the package.
+
+What is left:
+
+1. Set `RPM_ENABLED` to `true`, run the workflow, and check the headers
+   that rpm.usql.app serves for `repodata/repomd.xml`, `usql.repo` and
+   `usql.asc`.
+2. Install from rpm.usql.app over HTTPS in a container.

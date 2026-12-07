@@ -1258,6 +1258,12 @@ the XDG Base Directory specification on Linux and other Unix systems.
   amd64 and arm64 (W86). Each package is the static binary of a release, and
   depends on nothing. `.github/workflows/apt.yml` keeps it at the latest
   release, with the packages of the last three releases.
+- usql has an RPM repository for RHEL, CentOS Stream, Rocky Linux, AlmaLinux,
+  Oracle Linux, Fedora, Amazon Linux and openSUSE, at rpm.usql.app, for
+  x86_64 and aarch64 (W91). Each package is the static binary of a release,
+  and depends on nothing. `.github/workflows/rpm.yml` keeps it at the latest
+  release, with the packages of the last three releases. The packages and the
+  index are signed with the key of the apt repository.
 - `docs/SECURITY.md` is the security policy (W87). A vulnerability is
   reported through the private vulnerability reporting of GitHub, and only
   the latest release gets a fix. The policy says how usql checks its modules
@@ -1788,4 +1794,4 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
 - the static builds of `build.sh`, for amd64 and arm64
 - macOS, Windows and Linux
 - the release archives, the Homebrew formula, the AUR packages, the apt
-  repository and the Docker image
+  and RPM repositories and the Docker image

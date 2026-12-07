@@ -1,0 +1,40 @@
+# The nFPM configuration of the usql package for RHEL, CentOS Stream, Rocky,
+# Alma, Fedora and Amazon Linux (W91). The rpm workflow runs nFPM in a
+# directory that holds the usql_static binary and the LICENSE of one release
+# archive, and sets the variables below.
+#
+# The binary is static, so the package depends on nothing, and one package for
+# each architecture installs on every release of these systems.
+#
+# nFPM signs the package with the key in RPM_KEY_FILE, which is the key of the
+# apt repository, and reads its passphrase from NFPM_RPM_PASSPHRASE.
+name: usql
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+maintainer: ${MAINTAINER}
+homepage: https://github.com/xo/usql
+license: MIT
+description: |-
+  universal command-line interface for SQL databases
+  usql is a command-line interface for PostgreSQL, MySQL, Oracle Database,
+  SQLite3, Microsoft SQL Server, and many other databases, modeled on psql.
+disable_globbing: true
+rpm:
+  # xz makes a smaller package than gzip, and rpm reads it on every release
+  # that dnf or yum can reach the repository from
+  compression: xz
+  signature:
+    key_file: ${RPM_KEY_FILE}
+contents:
+  - src: ./usql_static
+    dst: /usr/bin/usql
+    file_info:
+      mode: 0755
+  # an RPM package keeps its license in this directory
+  - src: ./LICENSE
+    dst: /usr/share/licenses/usql/LICENSE
+    type: license
+    file_info:
+      mode: 0644
