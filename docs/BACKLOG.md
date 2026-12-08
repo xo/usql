@@ -6278,10 +6278,18 @@ build. actionlint found no new error. go-winres did not run on Linux. The
 Test workflow runs `build.sh -b` on Windows, so it is the first run of
 go-winres.
 
+SignPath Foundation set up the project `usql`, with the GitHub.com trusted
+build system and the signing policies `release-signing` and `test-signing`.
+`release-signing` has no certificate until the foundation reviews a test
+signing and orders the production certificate. `test-signing` signs with a
+self-signed test certificate. The workflow `.github/workflows/signpath-test.yml`
+is run by hand. It builds a Windows binary with no driver, has
+`test-signing` sign it with the action of the Release workflow, and keeps the
+signed binary as the artifact `signed-windows`.
+
 What is left for a maintainer, in SignPath:
 
-1. Make sure that the project `usql` uses the GitHub.com trusted build
-   system, for `xo/usql`.
+1. Make sure that the CI user is a submitter of both signing policies.
 2. Add the artifact configuration `release`:
 
        <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
@@ -6297,11 +6305,13 @@ What is left for a maintainer, in SignPath:
 
    The root is `zip-file`, because SignPath gets the artifact of GitHub as
    a zip.
-3. Add the signing policy `release-signing`, with the certificate of
-   SignPath Foundation, manual approval and origin verification.
-4. Make an API token for a CI user with the submitter role.
-5. In `xo/usql`, set the secret `SIGNPATH_API_TOKEN`, the variable
-   `SIGNPATH_ORGANIZATION_ID` and the variable `SIGNPATH_ENABLED` to `true`.
+3. Make an API token for the CI user.
+4. In `xo/usql`, set the secret `SIGNPATH_API_TOKEN` and the variable
+   `SIGNPATH_ORGANIZATION_ID`.
+5. Run the SignPath test workflow, and send the link of the run to SignPath
+   Foundation, to ask for the production certificate.
+6. When `release-signing` has the certificate, set the variable
+   `SIGNPATH_ENABLED` to `true`.
 
 What is left for a maintainer, for Apple:
 

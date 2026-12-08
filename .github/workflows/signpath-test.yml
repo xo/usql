@@ -1,0 +1,81 @@
+name: SignPath test
+# Signs a Windows build through SignPath, by hand, as the Release workflow
+# does (W92). The signing policy test-signing signs with the self-signed test
+# certificate of SignPath, so the signature is not trusted. SignPath
+# Foundation reviews a run of this workflow before it orders the production
+# certificate for release-signing.
+#
+# The build has no driver, because only the signing is tested, and a build
+# with every driver needs the toolchain of the Release workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version that the binary reports
+        default: 0.0.0-signtest
+      signing-policy:
+        description: The slug of the signing policy
+        default: test-signing
+      artifact-configuration:
+        description: The slug of the artifact configuration
+        default: release
+env:
+  APP: usql
+  VERSION: ${{ inputs.version }}
+  GO_VERSION: stable
+
+jobs:
+  sign_for_windows:
+    name: Sign for Windows
+    runs-on: windows-latest
+    steps:
+      - name: Install build dependencies
+        run: choco install zip
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build amd64
+        shell: bash
+        run: |
+          ./build.sh -v $VERSION -t no_drivers
+      - name: Upload the binary to sign
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-windows
+          path: build/windows/amd64/${{ env.VERSION }}/${{ env.APP }}.exe
+          if-no-files-found: error
+      - name: Sign with SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: usql
+          signing-policy-slug: ${{ inputs.signing-policy }}
+          artifact-configuration-slug: ${{ inputs.artifact-configuration }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: build/signed
+      # The test certificate is not trusted, so Windows reports the signature
+      # as UnknownError or NotTrusted, and not as Valid. The check fails only
+      # when the binary has no signature.
+      - name: Check the signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature build/signed/$env:APP.exe
+          $sig | Format-List
+          if ($null -eq $sig.SignerCertificate) { throw "$env:APP.exe has no signature" }
+          $sig.SignerCertificate | Format-List Subject, Issuer, NotAfter, Thumbprint
+          (Get-Item build/signed/$env:APP.exe).VersionInfo | Format-List
+      - name: Archive the signed binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-windows
+          path: build/signed/${{ env.APP }}.exe
+          if-no-files-found: error
