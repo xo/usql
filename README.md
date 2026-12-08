@@ -79,6 +79,12 @@ the configuration files. On Linux and macOS, copy `usql.1` and
 `/usr/local/share/man/man5`. Then `man usql`, `man usql-commands` and
 `man usqlrc` show them.
 
+The Windows executable is signed by SignPath Foundation, and the macOS
+executables are signed with a Developer ID and notarized by Apple. Free code
+signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). See the
+[Code signing policy](https://usql.app/project/code-signing-policy/).
+
 The Windows Package Manager (`winget`) does not have `usql` yet. When the
 package `usql.usql` is published there, this command installs `usql`:
 

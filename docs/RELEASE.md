@@ -1264,6 +1264,14 @@ the XDG Base Directory specification on Linux and other Unix systems.
   and depends on nothing. `.github/workflows/rpm.yml` keeps it at the latest
   release, with the packages of the last three releases. The packages and the
   index are signed with the key of the apt repository.
+- The Release workflow can sign the Windows binary through SignPath
+  Foundation, and sign and notarize the macOS binaries with a Developer ID
+  (W92). Each is off until a maintainer sets its secrets and its variable,
+  `SIGNPATH_ENABLED` or `APPLE_SIGNING_ENABLED`. The Windows binary has a
+  version resource, which go-winres writes, with the product name and the
+  version. `build.sh -p` packs the binary of an earlier build again, after it
+  is signed. The notes of a release link to the code signing policy at
+  usql.app when SignPath is on.
 - `docs/SECURITY.md` is the security policy (W87). A vulnerability is
   reported through the private vulnerability reporting of GitHub, and only
   the latest release gets a fix. The policy says how usql checks its modules

@@ -1,0 +1,9 @@
+# SignPath reads this file from the commit that a signing request comes from.
+# It signs only a binary that a GitHub-hosted runner built, so a binary that a
+# runner of our own built is never signed (W92). A rerun of a failed job can
+# sign, because the Release workflow builds the same binary again.
+github-build-policies:
+  version: '1.0'
+  disallow_reruns: false
+  runners:
+    require_github_hosted: true

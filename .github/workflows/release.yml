@@ -92,6 +92,20 @@ jobs:
       - name: Build ${{ matrix.arch }}
         run: |
           ./build.sh -v $VER -a ${{ matrix.arch }}
+      # When a maintainer sets the Apple certificate and account, the binary
+      # is signed and notarized, then packed again (W92)
+      - name: Sign and notarize ${{ matrix.arch }}
+        if: vars.APPLE_SIGNING_ENABLED == 'true'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          .github/scripts/sign-macos.sh build/darwin/${{ matrix.arch }}/${VER#v}/$APP
+          ./build.sh -v $VER -a ${{ matrix.arch }} -p
       - name: Archive artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -108,11 +122,16 @@ jobs:
       - name: Install build dependencies
         run: |
           brew install --quiet coreutils gnu-tar
+      # The checkout holds the signing script. It comes before the download,
+      # because a checkout empties the directory
+      - name: Checkout
+        uses: actions/checkout@v7
       - name: Download artifacts
         uses: actions/download-artifact@v8
       - name: Build universal
         run: |
-          export WORKDIR=$PWD/build/darwin/universal/${VER#v}
+          WORKDIR=$PWD/build/darwin/universal/${VER#v}
+          echo "WORKDIR=$WORKDIR" >> $GITHUB_ENV
           mkdir -p $WORKDIR
 
           gtar -jxvf dist-darwin-amd64/*/*/*.tar.bz2 -C $WORKDIR $APP
@@ -130,7 +149,21 @@ jobs:
           file $WORKDIR/$APP
 
           rm $WORKDIR/$APP-{amd64,arm64}
-
+      # lipo keeps the signature of each binary, but the universal binary is
+      # signed and notarized as one file
+      - name: Sign and notarize universal
+        if: vars.APPLE_SIGNING_ENABLED == 'true'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          .github/scripts/sign-macos.sh $WORKDIR/$APP
+      - name: Pack universal
+        run: |
           sudo /usr/sbin/purge
 
           gtar -C $WORKDIR -cjf $WORKDIR/$APP-${VER#v}-darwin-universal.tar.bz2 $APP LICENSE $APP.1 $APP-commands.1 ${APP}rc.5
@@ -208,6 +241,48 @@ jobs:
         shell: bash
         run: |
           ./build.sh -v $VER
+          echo "VERSION=${VER#v}" >> $GITHUB_ENV
+      # When a maintainer turns on SignPath, SignPath signs the binary, and the
+      # signed binary is packed again (W92). Each request waits until a
+      # maintainer approves it in SignPath, so the step waits for up to 4
+      # hours
+      - name: Upload the binary to sign
+        id: unsigned
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-windows
+          path: build/windows/amd64/${{ env.VERSION }}/${{ env.APP }}.exe
+          if-no-files-found: error
+      - name: Sign with SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: usql
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: release
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: build/signed
+      - name: Check the signature
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature build/signed/$env:APP.exe
+          $sig | Format-List
+          if ($sig.Status -ne 'Valid') { throw "the signature of $env:APP.exe is $($sig.Status)" }
+          (Get-Item build/signed/$env:APP.exe).VersionInfo | Format-List
+      - name: Pack the signed binary
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: bash
+        run: |
+          cp build/signed/$APP.exe build/windows/amd64/$VERSION/$APP.exe
+          ./build.sh -v $VER -p
       - name: Archive artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -282,6 +357,8 @@ jobs:
           files: |
             ./scan/*
       - name: Build Changelog
+        env:
+          SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ENABLED }}
         run: |
           # Commit subjects in this repository are written as "area: what
           # changed", so grouping by the area gives a changelog that reads by
@@ -308,6 +385,12 @@ jobs:
           if grep -qvE '^[a-z0-9][a-z0-9/._-]*: ' subjects.txt; then
             printf '\n### Other\n\n' >> notes.md
             grep -vE '^[a-z0-9][a-z0-9/._-]*: ' subjects.txt | sed 's/^/- /' >> notes.md
+          fi
+          # The terms of SignPath Foundation ask that each release names the
+          # code signing policy (W92)
+          if [ "$SIGNPATH_ENABLED" = "true" ]; then
+            printf '\n---\n\n' >> notes.md
+            echo 'Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Code signing policy](https://usql.app/project/code-signing-policy/).' >> notes.md
           fi
           echo "--- generated notes ---"
           cat notes.md

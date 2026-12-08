@@ -11,6 +11,7 @@ FORCE=0
 CHECK=1
 INSTALL=0
 BUILDONLY=0
+PACKONLY=0
 VERBOSE=false
 PRINTTAGS=0
 CGO_ENABLED=1
@@ -53,6 +54,8 @@ options:
   -t, --tags 'TAGS'   build with TAGS instead of the default set
   -s, --static        build a fully static binary (linux only)
   -b, --build-only    build only: do not write, check or pack a binary
+  -p, --pack-only     pack the binary of an earlier build again, as after it
+                      is signed
   -i, --install       run go install instead of go build
   -n, --no-check      do not check that the binary reports its version
   -f, --force         overwrite an existing archive
@@ -64,6 +67,7 @@ examples:
   build.sh -b                     build for the host, keep nothing
   build.sh -r                     build and pack the most recent tag
   build.sh -a arm64 -v 1.2.3      cross build version 1.2.3 for arm64
+  build.sh -v 1.2.3 -p            pack the signed binary of version 1.2.3
   build.sh -t 'no_drivers sqlite3' -b
                                   build with only the sqlite3 driver
   go test -tags "$(build.sh -T)"  test with the same tags as the build
@@ -81,6 +85,7 @@ while [ $# -ne 0 ]; do
     --release)     ARGS+=(-r); shift ;;
     --static)      ARGS+=(-s); shift ;;
     --build-only)  ARGS+=(-b); shift ;;
+    --pack-only)   ARGS+=(-p); shift ;;
     --install)     ARGS+=(-i); shift ;;
     --no-check)    ARGS+=(-n); shift ;;
     --force)       ARGS+=(-f); shift ;;
@@ -98,7 +103,7 @@ done
 set -- ${ARGS[@]+"${ARGS[@]}"}
 
 OPTIND=1
-while getopts "a:v:sfnibxt:rTh" opt; do
+while getopts "a:v:sfnibpxt:rTh" opt; do
 case "$opt" in
   a) ARCH=$OPTARG ;;
   v) VER=$OPTARG ;;
@@ -107,6 +112,7 @@ case "$opt" in
   n) CHECK=0 ;;
   i) INSTALL=1 ;;
   b) BUILDONLY=1 ;;
+  p) PACKONLY=1 ;;
   x) VERBOSE=true ;;
   t) TAGS=($OPTARG) ;;
   r) VER=$(latest_tag) ;;
@@ -143,6 +149,10 @@ case $PLATFORM in
   ;;
 esac
 OUT=$DIR/$NAME-$VER-$PLATFORM-$ARCH.$EXT
+
+# The man pages that go in the archive: usql(1), usql-commands(1) and
+# usqlrc(5).
+MANS=($NAME.1 $NAME-commands.1 ${NAME}rc.5)
 
 CARCH=
 QEMUARCH=
@@ -216,6 +226,43 @@ if [ "$PRINTTAGS" = "1" ]; then
   exit
 fi
 
+# pack writes the archive from the binary, the license and the man pages in
+# $DIR, then reports its contents and the checksums of the files in $DIR.
+pack() {
+  cp $SRC/LICENSE $DIR
+  # zip adds to an archive that exists, so remove it first.
+  rm -f $OUT
+  case $EXT in
+    tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE ${MANS[@]} ;;
+    zip) zip $OUT -j $BIN LICENSE ${MANS[@]/#/$DIR/} ;;
+  esac
+
+  echo "PACKED:      $OUT ($(du -sh $OUT|awk '{print $1}'))"
+
+  case $EXT in
+    tar.bz2) (set -x; $TAR  -jvtf $OUT) ;;
+    zip)     (set -x; unzip -l    $OUT) ;;
+  esac
+
+  (set -x;
+    sha256sum $DIR/*
+  )
+}
+
+# pack again the binary of an earlier build of the version, as after it is
+# signed
+if [ "$PACKONLY" = "1" ]; then
+  for FILE in $BIN ${MANS[@]/#/$DIR/}; do
+    if [ ! -f $FILE ]; then
+      echo "ERROR: $FILE does not exist (build version $VER first)"
+      exit 1
+    fi
+  done
+  echo "APP:         $NAME/${VER} ($PLATFORM/$ARCH)"
+  pack
+  exit
+fi
+
 # check not overwriting existing build artifacts
 if [[ -e $OUT && "$FORCE" != "1" && "$INSTALL" == "0" ]]; then
   echo "ERROR: $OUT exists and FORCE != 1 (try $0 -f)"
@@ -240,6 +287,26 @@ if [ -f $OUT ]; then
 fi
 mkdir -p $DIR
 echo "BUILDING:    $BIN"
+
+# A Windows binary gets a version resource, which sets the product name, the
+# product version and the file description that Windows shows for it. go build
+# links the .syso file in $SRC, and the script removes it when it exits.
+if [ "$PLATFORM" = "windows" ]; then
+  SYSO=$SRC/rsrc_windows_$ARCH.syso
+  trap 'rm -f $SYSO' EXIT
+  (set -x;
+    go run github.com/tc-hib/go-winres@v0.3.3 simply \
+      --arch $ARCH \
+      --out rsrc \
+      --manifest cli \
+      --product-name $NAME \
+      --product-version $VER \
+      --file-version $VER \
+      --file-description "$NAME, a universal command-line interface for SQL databases" \
+      --copyright "$(grep -m1 '^Copyright' $SRC/LICENSE)" \
+      --original-filename $NAME.exe
+  )
+fi
 
 # build
 echo "BUILD:"
@@ -351,32 +418,13 @@ if [[ "$CHECK" == "1" ]]; then
   echo "REPORTED:    $BUILT_VER"
 fi
 
-# write the man pages: usql(1), usql-commands(1) and usqlrc(5)
-MANS=()
-for PAGE in man:$NAME.1 $NAME-commands:$NAME-commands.1 ${NAME}rc:${NAME}rc.5; do
+# write the man pages, each from its sub command of __docs
+for PAGE in man:${MANS[0]} $NAME-commands:${MANS[1]} ${NAME}rc:${MANS[2]}; do
   MAN=$DIR/${PAGE#*:}
   SOURCE_DATE_EPOCH=$DATE_EPOCH man_page ${PAGE%%:*} > $MAN
   echo "MAN PAGE:    $MAN ($(head -1 $MAN))"
-  MANS+=($(basename $MAN))
 done
 
-# pack
-cp $SRC/LICENSE $DIR
-case $EXT in
-  tar.bz2) $TAR -C $DIR -cjf $OUT $(basename $BIN) LICENSE ${MANS[@]} ;;
-  zip) zip $OUT -j $BIN LICENSE ${MANS[@]/#/$DIR/} ;;
-esac
-
-# report
-echo "PACKED:      $OUT ($(du -sh $OUT|awk '{print $1}'))"
-
-case $EXT in
-  tar.bz2) (set -x; $TAR  -jvtf $OUT) ;;
-  zip)     (set -x; unzip -l    $OUT) ;;
-esac
-
-(set -x;
-  sha256sum $DIR/*
-)
+pack
 
 popd &> /dev/null

@@ -4,6 +4,7 @@
 /coverage.out
 /*.sql
 /*.txt
+/*.syso
 
 .usql_history*
 .[a-f0-9]*
@@ -16,6 +17,7 @@
 !/.gitignore
 !/.gitattributes
 !/.github/
+!/.signpath/
 !/.agents/
 /.agents/*
 !/.agents/skills/

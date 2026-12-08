@@ -6146,7 +6146,7 @@ them, so a style of rline in `editor.styles` colors that text too.
 session through `Session.Set`, and a new `history.file` reads that file. That
 answers choices 1 and 4. Choices 2 and 3 wait for a maintainer.
 
-## W91. Publish an RPM package repository at rpm.usql.app
+## W91. Publish an RPM package repository at rpm.usql.app: Done
 
 Source: asked on 2026-12-07, after the apt repository of W86 went live.
 
@@ -6183,9 +6183,11 @@ the repo file, the key and the index with `Cache-Control: no-cache`.
 
 ### Status
 
+Done on 2026-12-07. The repository at rpm.usql.app serves the packages of
+v0.21.4, v0.21.5 and v0.21.6, for x86_64 and aarch64.
+
 `.github/workflows/rpm.yml` runs every 12 hours, at minute 53, and when it
-is run by hand. It does nothing until the repository variable `RPM_ENABLED`
-is `true`. It reads `R2_ACCOUNT_ID`, `APT_GPG_PRIVATE_KEY` and
+is run by hand. The repository variable `RPM_ENABLED` is `true`. It reads `R2_ACCOUNT_ID`, `APT_GPG_PRIVATE_KEY` and
 `APT_GPG_PASSPHRASE`, and these secrets of `xo/usql`, which exist since
 2026-12-07:
 
@@ -6209,9 +6211,110 @@ a query on SQLite, downgraded to 0.21.5, upgraded to 0.21.6, and removed
 8 and 9 and Oracle 9 shows the time of the signature as 1970, and accepts
 the signature. Newer rpm shows the time that nFPM signed the package.
 
-What is left:
+The first run of the workflow, on 2026-12-07, built and signed the six
+packages, and `rpm --checksig` passed on each. rpm.usql.app serves
+`repodata/`, `usql.repo` and `usql.asc` with `Cache-Control: no-cache`, and
+Cloudflare does not cache them, so the zone needs no cache rule. The steps
+of the install page then installed usql over HTTPS on Rocky Linux 9, Fedora
+45 and openSUSE Leap 16.1. dnf showed the fingerprint
+`4C6300F4960A98D408109437FB6FCA29DBB4FBA2` before it imported the key.
 
-1. Set `RPM_ENABLED` to `true`, run the workflow, and check the headers
-   that rpm.usql.app serves for `repodata/repomd.xml`, `usql.repo` and
-   `usql.asc`.
-2. Install from rpm.usql.app over HTTPS in a container.
+## W92. Sign the Windows and macOS binaries of a release
+
+Source: asked on 2026-12-09, after SignPath Foundation accepted usql and the
+maintainer enrolled in the Apple Developer Program.
+
+Windows and macOS warn about a program that has no signature. The goal is
+that SignPath Foundation signs `usql.exe`, and that the macOS binaries have a
+Developer ID signature and are notarized by Apple.
+
+### The design
+
+The Release workflow builds and packs each binary as before. When signing is
+on, it signs the binary, then runs `build.sh -p`, which packs the binary of
+that build again, with its man pages and the license.
+
+Windows:
+
+1. `build.sh` runs go-winres v0.3.3 before `go build` on Windows. It writes
+   `rsrc_windows_amd64.syso`, a version resource with the product name
+   `usql`, the version, the file description and the copyright line of
+   `LICENSE`. SignPath Foundation requires that resource. `build.sh`
+   removes the file when it exits, and `.gitignore` ignores it.
+2. The workflow uploads `usql.exe` as the artifact `unsigned-windows`, and
+   `signpath/github-action-submit-signing-request@v3` sends it to the
+   project `usql`, the signing policy `release-signing` and the artifact
+   configuration `release`. It passes the version as the parameter
+   `version`.
+3. The step waits for up to 4 hours, because an approver approves each
+   request in SignPath. It then makes sure that `Get-AuthenticodeSignature`
+   reports `Valid`.
+4. `.signpath/policies/usql/release-signing.yml` lets SignPath sign only a
+   binary from a runner that GitHub hosts.
+5. The notes of a release end with the attribution and a link to the code
+   signing policy, which the terms of SignPath Foundation require. The page
+   is `project/code-signing-policy` in usql-site. The home page, the
+   install page and `README.md` link to it.
+
+macOS:
+
+1. `.github/scripts/sign-macos.sh` imports the certificate into a keychain
+   of its own, signs with the hardened runtime, a secure timestamp and the
+   identifier `app.usql.usql`, and sends a zip of the binary to
+   `notarytool`. It fails unless the status is `Accepted`, because
+   `notarytool submit --wait` exits with 0 for `Invalid`. It deletes the
+   keychain when it exits.
+2. The workflow runs it on the amd64 and arm64 binaries, and on the
+   universal binary after `lipo`.
+3. Apple cannot staple a ticket to a bare binary, so macOS checks the
+   notarization online the first time the binary runs.
+
+### Status
+
+The workflow, `build.sh`, the script and the policy file are written. Each
+kind of signing is off until its variable is `true`. On 2026-12-09
+`build.sh -p` packed a Linux build again, and refused a version with no
+build. actionlint found no new error. go-winres did not run on Linux. The
+Test workflow runs `build.sh -b` on Windows, so it is the first run of
+go-winres.
+
+What is left for a maintainer, in SignPath:
+
+1. Make sure that the project `usql` uses the GitHub.com trusted build
+   system, for `xo/usql`.
+2. Add the artifact configuration `release`:
+
+       <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+         <parameters>
+           <parameter name="version" required="true" />
+         </parameters>
+         <zip-file>
+           <pe-file path="usql.exe" product-name="usql" product-version="${version}">
+             <authenticode-sign />
+           </pe-file>
+         </zip-file>
+       </artifact-configuration>
+
+   The root is `zip-file`, because SignPath gets the artifact of GitHub as
+   a zip.
+3. Add the signing policy `release-signing`, with the certificate of
+   SignPath Foundation, manual approval and origin verification.
+4. Make an API token for a CI user with the submitter role.
+5. In `xo/usql`, set the secret `SIGNPATH_API_TOKEN`, the variable
+   `SIGNPATH_ORGANIZATION_ID` and the variable `SIGNPATH_ENABLED` to `true`.
+
+What is left for a maintainer, for Apple:
+
+1. Make a Developer ID Application certificate, and export it with its key
+   as a `.p12` file with a password.
+2. Make an app-specific password for the Apple ID, at account.apple.com.
+3. In `xo/usql`, set these secrets: `APPLE_CERTIFICATE_P12`, the `.p12`
+   file as base64, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
+   such as `Developer ID Application: NAME (TEAMID)`, `APPLE_ID`,
+   `APPLE_APP_PASSWORD` and `APPLE_TEAM_ID`.
+4. Set the variable `APPLE_SIGNING_ENABLED` to `true`.
+
+The first tag after that tests both. Its draft release must hold a
+`usql.exe` that Windows shows as signed by SignPath Foundation, and macOS
+binaries for which `spctl -a -vv -t install` reports `Notarized Developer
+ID`.
