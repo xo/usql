@@ -2,6 +2,12 @@
 
 Status: Decided.
 
+Later work removed more fields than this record lists. `UseColumnTypes` and
+`RowsAffected` are functions that read dbmeta, and `AlwaysQuery` and
+`LexerName` are no longer fields. On 2026-12-09 `Name`, `ForceParams`,
+`ConvertMap`, `ConvertSlice` and `ConvertDefault` were removed, because no
+driver set them.
+
 The maintainer decided on 2026-09-30 which fields of `drivers.Driver` move to dbmeta.
 The rule is that a field which says something about the database, and alters
 what usql does or how it uses a dialect's queries, belongs in dbmeta, keyed by

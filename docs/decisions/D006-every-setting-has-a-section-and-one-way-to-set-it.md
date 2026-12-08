@@ -2,6 +2,8 @@
 
 Status: Decided. Amended on 2026-11-30 by W90.
 
+xo/ox replaced cobra and viper for the command line in W83.
+
 The maintainer decided on 2026-11-09 that every setting of usql has a full name,
 SECTION.NAME, and that one model sets them all. W80 in
 [BACKLOG.md](../BACKLOG.md) holds the plan and its steps.
