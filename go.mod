@@ -27,7 +27,7 @@ require (
 	github.com/xo/cassandra v0.2.6
 	github.com/xo/dbfwd v0.3.2
 	github.com/xo/dbimp v0.26.1
-	github.com/xo/dbmeta v0.54.0
+	github.com/xo/dbmeta v0.54.1
 	github.com/xo/dburl v0.59.2
 	github.com/xo/odbc v0.4.1
 	github.com/xo/oracle v0.4.2
@@ -36,24 +36,24 @@ require (
 	github.com/xo/rline/config v0.2.0
 	github.com/xo/sqlite3wasm v0.1.0
 	github.com/xo/tblfmt v0.24.1
-	github.com/xo/transit v0.8.1
-	github.com/xo/transit/grammars/clickhouse v0.8.1
-	github.com/xo/transit/grammars/cql v0.8.1
-	github.com/xo/transit/grammars/duckdb v0.8.1
-	github.com/xo/transit/grammars/mysql v0.8.1
-	github.com/xo/transit/grammars/neo4j v0.8.1
-	github.com/xo/transit/grammars/oracle v0.8.1
-	github.com/xo/transit/grammars/postgres v0.8.1
-	github.com/xo/transit/grammars/sql v0.8.1
-	github.com/xo/transit/grammars/sqlite3 v0.8.1
-	github.com/xo/transit/grammars/sqlserver v0.8.1
-	github.com/xo/transit/grammars/surrealdb v0.8.1
-	github.com/xo/transit/grammars/trino v0.8.1
-	github.com/xo/transit/grammars/usql v0.8.1
-	github.com/xo/transit/grammars/ydb v0.8.1
-	github.com/xo/transit/styles v0.8.1
+	github.com/xo/transit v0.8.2
+	github.com/xo/transit/grammars/clickhouse v0.8.2
+	github.com/xo/transit/grammars/cql v0.8.2
+	github.com/xo/transit/grammars/duckdb v0.8.2
+	github.com/xo/transit/grammars/mysql v0.8.2
+	github.com/xo/transit/grammars/neo4j v0.8.2
+	github.com/xo/transit/grammars/oracle v0.8.2
+	github.com/xo/transit/grammars/postgres v0.8.2
+	github.com/xo/transit/grammars/sql v0.8.2
+	github.com/xo/transit/grammars/sqlite3 v0.8.2
+	github.com/xo/transit/grammars/sqlserver v0.8.2
+	github.com/xo/transit/grammars/surrealdb v0.8.2
+	github.com/xo/transit/grammars/trino v0.8.2
+	github.com/xo/transit/grammars/usql v0.8.2
+	github.com/xo/transit/grammars/ydb v0.8.2
+	github.com/xo/transit/styles v0.8.2
 	github.com/xo/zuzu v0.12.0
-	github.com/ydb-platform/ydb-go-sdk/v3 v3.158.15
+	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.0
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.64.0
@@ -61,9 +61,9 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.0 // indirect
+	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0 // indirect
-	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.0 // indirect
+	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.1 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1.6.0 // indirect
 	github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 // indirect
 	github.com/DataDog/zstd v1.5.7 // indirect
@@ -149,8 +149,7 @@ require (
 	github.com/xo/okage v0.26.0 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20261203151458-31e18c080d07 // indirect
-	github.com/zeebo/assert v1.3.1 // indirect
-	github.com/zeebo/xxh3 v1.1.1-0.20261202184556-c6fdb4dbc380 // indirect
+	github.com/zeebo/xxh3 v1.2.0 // indirect
 	gitlab.com/nyarla/go-crypt v0.0.0-20160106005555-d9a5dc2b789b // indirect
 	go.duckdb.org/libduckdb/darwin-amd64 v0.20001.0 // indirect
 	go.duckdb.org/libduckdb/darwin-arm64 v0.20001.0 // indirect
@@ -163,11 +162,11 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf // indirect
 	golang.org/x/image v0.48.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect

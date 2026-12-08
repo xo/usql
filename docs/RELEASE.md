@@ -63,8 +63,8 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.54.0, dburl v0.59.2, ox v0.9.0,
-tblfmt v0.24.1, transit v0.8.1, rline v0.18.0, rasterm v0.3.1 and zuzu
+usql requires dbfwd v0.3.2, dbmeta v0.54.1, dburl v0.59.2, ox v0.9.0,
+tblfmt v0.24.1, transit v0.8.2, rline v0.18.0, rasterm v0.3.1 and zuzu
 v0.12.0, all in `go.mod`.
 It builds with no `go.work`.
 
