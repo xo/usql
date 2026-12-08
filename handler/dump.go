@@ -51,7 +51,7 @@ func (h *Handler) Dump(ctx context.Context, w io.Writer, opts dump.Options) erro
 			return drivers.WrapErr(h.u.SchemeName, err)
 		}
 		// the transaction only reads
-		defer func() { _ = tx.Rollback() }()
+		defer tx.Rollback()
 		err = h.dumpIn(ctx, m, tx, w, opts, warn)
 		warn = false
 		return err

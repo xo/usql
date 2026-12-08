@@ -45,10 +45,13 @@ W15 were added from work that followed. W16 is the roadmap that used to live in
 the GitHub issue tracker, and W17 came from it. W18 and after were added later,
 and each says where it came from.
 
-W1, bringing CI and CD up to date, is finished.
-
 The last sections hold the GitHub working list, drivers that could be added,
 and items that have been raised but have no priority yet.
+
+## W1. Bring CI and CD up to date: Done
+
+W1 was finished before this file kept a record of each item, so it has no
+details.
 
 ## W2. Fix the unit tests: Done
 
@@ -6274,23 +6277,19 @@ macOS:
 The workflow, `build.sh`, the script and the policy file are written. Each
 kind of signing is off until its variable is `true`. On 2026-12-09
 `build.sh -p` packed a Linux build again, and refused a version with no
-build. actionlint found no new error. go-winres did not run on Linux. The
-Test workflow runs `build.sh -b` on Windows, so it is the first run of
-go-winres.
+build. actionlint found no new error.
 
 SignPath Foundation set up the project `usql`, with the GitHub.com trusted
 build system and the signing policies `release-signing` and `test-signing`.
-`release-signing` has no certificate until the foundation reviews a test
-signing and orders the production certificate. `test-signing` signs with a
-self-signed test certificate. The workflow `.github/workflows/signpath-test.yml`
-is run by hand. It builds a Windows binary with no driver, has
-`test-signing` sign it with the action of the Release workflow, and keeps the
-signed binary as the artifact `signed-windows`.
+`release-signing` has no certificate, and SignPath shows it as invalid, until
+the foundation reviews a test signing and orders the production certificate.
+`test-signing` signs with a self-signed test certificate, and needs no
+approval.
 
-What is left for a maintainer, in SignPath:
+The maintainer set up the rest on 2026-12-09:
 
-1. Make sure that the CI user is a submitter of both signing policies.
-2. Add the artifact configuration `release`:
+1. The artifact configuration `release`, next to the default one, which
+   takes a bare `.exe` and does not fit the zip that GitHub sends:
 
        <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
          <parameters>
@@ -6303,15 +6302,30 @@ What is left for a maintainer, in SignPath:
          </zip-file>
        </artifact-configuration>
 
-   The root is `zip-file`, because SignPath gets the artifact of GitHub as
-   a zip.
-3. Make an API token for the CI user.
-4. In `xo/usql`, set the secret `SIGNPATH_API_TOKEN` and the variable
-   `SIGNPATH_ORGANIZATION_ID`.
-5. Run the SignPath test workflow, and send the link of the run to SignPath
-   Foundation, to ask for the production certificate.
-6. When `release-signing` has the certificate, set the variable
-   `SIGNPATH_ENABLED` to `true`.
+2. The secret `SIGNPATH_API_TOKEN` and the variable
+   `SIGNPATH_ORGANIZATION_ID` in `xo/usql`.
+3. The SignPath GitHub App, on `xo/usql` only. The connector needs it to
+   read the artifact. Without it, a request fails with "Failed to retrieve
+   GitHub App token". The app holds `administration` and
+   `organization_administration` write, and no permission on members.
+
+The workflow `.github/workflows/signpath-test.yml` is run by hand. It builds a
+Windows binary with no driver, has `test-signing` sign it with the action of
+the Release workflow, and keeps the signed binary as the artifact
+`signed-windows`. Its run 48172083339 on 2026-12-09 passed. SignPath completed
+request `37021295-d7da-4862-a62a-c61b0248a14e` in 10 seconds. The binary is
+signed by "Test certificate for 'usql [OSS]'", which Windows reports as
+`UnknownError`, because the test root is not trusted. go-winres wrote the
+product name `usql`, the version `0.0.0-signtest` and the file description,
+and SignPath accepted them under the artifact configuration `release`.
+
+What is left for a maintainer, in SignPath:
+
+1. Send the link of run 48172083339 to SignPath Foundation, to ask for the
+   production certificate.
+2. When `release-signing` has the certificate, set the variable
+   `SIGNPATH_ENABLED` to `true`. The first tag after that tests the
+   approval of `release-signing`.
 
 What is left for a maintainer, for Apple:
 

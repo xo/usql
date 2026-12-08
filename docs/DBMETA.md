@@ -6,8 +6,8 @@
 > every statement is a query, the product string and the scan by type) from
 > dbmeta, and `go.mod` names its release. The steps below are the plan as it was
 > written, kept for what they decided and why. W46 holds what the describe
-> commands still lack against psql. W28 holds the statement handling of four
-> drivers, which still waits for dbmeta (D5).
+> commands still lack against psql. W28, the statement handling of four
+> drivers, is done (D5).
 
 This is the plan for moving usql off its own metadata `Reader` and `Writer` and
 onto [dbmeta](https://github.com/xo/dbmeta). It was implemented on 2026-09-30,

@@ -44,7 +44,8 @@ add a row for it or delete it.
 
 ## Hard rules
 
-1. Do not edit generated files. `internal/*.go`, `metacmd/descs.go`,
+1. Do not edit generated files. `internal/*.go` other than `internal/z.go`,
+   `metacmd/descs.go`,
    `metacmd/help/commands.go`, the driver tables in `README.md`, the blocks
    of `README.md` that have an `<!-- EXAMPLE name -->` marker, `LICENSE` and
    `text/license.go` are all produced by `gen.go`.
@@ -108,7 +109,9 @@ add a row for it or delete it.
     how. The maintainer decided it on 2026-11-29, for the drivers that
     `TestNoDriverWritesProcessState` found. Each fault is reported
     upstream. If the fault is not fixed by 2027-02-28, the driver leaves
-    usql. That test exempts a finding only for an opt-in driver.
+    usql. saphana is the exception: the maintainer decided on 2026-12-02
+    that it returns to the default build with Go 1.28 (W89). That test
+    exempts a finding only for an opt-in driver.
 
 11. The repository root holds four documents: `README.md`, `AGENTS.md`,
     `CLAUDE.md` and `CONTRIBUTING.md`. Every other document goes under

@@ -860,17 +860,6 @@ func (d desc) help() string {
 	return fmt.Sprintf("{`%s`, `%s`, `%s`, %t, %t}", d.Name, d.Params, s, d.Hidden, d.Deprecated)
 }
 
-func findCommand(name string) string {
-	for _, s := range sections {
-		for _, d := range cmds[s] {
-			if d.Func == name {
-				return d.Name
-			}
-		}
-	}
-	panic(fmt.Sprintf("unable to find command for %s", name))
-}
-
 func buildDriverTable(includeTagSummary bool) string {
 	hdr := []string{"Database", "Scheme / Tag", "Scheme Aliases", "Driver Package / Notes"}
 	widths := []int{len(hdr[0]), len(hdr[1]), len(hdr[2]), len(hdr[3])}
@@ -1055,12 +1044,13 @@ func decodeCommandDoc(f *ast.FuncDecl) (string, []desc, error) {
 	}
 	descs, err := decodeCommandDescs(f.Name.String(), doc[i+len("Descs:\n\n"):])
 	if err != nil {
-		return "", nil, fmt.Errorf("meta command %s has invalid desc: %v", f.Name, err)
+		return "", nil, fmt.Errorf("meta command %s has invalid desc: %w", f.Name, err)
 	}
 	return section, descs, nil
 }
 
-// decodeCommandDescs
+// decodeCommandDescs reads the Descs section of the doc comment of the meta
+// command funcName, one description to a line.
 func decodeCommandDescs(funcName string, doc string) ([]desc, error) {
 	s := bufio.NewScanner(strings.NewReader(doc))
 	var descs []desc
@@ -1116,7 +1106,6 @@ var sections = []string{
 var (
 	buildRE = regexp.MustCompile(`(?m)^Build:\s+(.*)$`)
 	tagsRE  = regexp.MustCompile(`(?m)^Tags:\s+(.*)$`)
-	cleanRE = regexp.MustCompile(`[\r\n]`)
 	dirRE   = regexp.MustCompile(`^([^/]+)/([^\./]+)\.go$`)
 )
 

@@ -95,10 +95,15 @@ func newDumpHandler(t *testing.T, side dumpSide, out *bytes.Buffer) *handler.Han
 // does, and stops at the first error.
 func (side dumpSide) load(t *testing.T, path string) {
 	t.Helper()
+	old, _ := env.Vars().Setting("on_error_stop")
 	if err := env.Vars().SetSetting("on_error_stop", "on"); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = env.Vars().SetSetting("on_error_stop", "off") }()
+	defer func() {
+		if err := env.Vars().SetSetting("on_error_stop", old); err != nil {
+			t.Error(err)
+		}
+	}()
 	out := new(bytes.Buffer)
 	h := newDumpHandler(t, side, out)
 	defer h.Close()
@@ -646,7 +651,9 @@ func runTool(environ []string, out, in, name string, args ...string) error {
 	if _, err := exec.LookPath(name); err != nil {
 		return fmt.Errorf("%s is not on the path", name)
 	}
-	cmd := exec.Command(name, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = environ
 	stderr := new(bytes.Buffer)
 	cmd.Stderr = stderr
@@ -666,14 +673,6 @@ func runTool(environ []string, out, in, name string, args ...string) error {
 		defer f.Close()
 		cmd.Stdin = f
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	go func() {
-		<-ctx.Done()
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-	}()
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
 	}

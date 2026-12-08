@@ -28,7 +28,7 @@ func (s source) Objects(kind complete.Kind, f complete.Filter) ([]complete.Objec
 	f.Catalog, f.Schema, f.Parent, f.Name = s.fold(f.Catalog), s.fold(f.Schema), s.fold(f.Parent), s.fold(f.Name)
 	objs, err := s.objects(kind, f)
 	for i := range objs {
-		objs[i].Catalog, objs[i].Schema, objs[i].Name = s.quote(objs[i].Catalog), s.quote(objs[i].Schema), s.quote(objs[i].Name)
+		objs[i].Catalog, objs[i].Schema, objs[i].Name = s.f.quoteName(objs[i].Catalog), s.f.quoteName(objs[i].Schema), s.f.quoteName(objs[i].Name)
 	}
 	return objs, err
 }
@@ -46,11 +46,6 @@ func (s source) fold(part string) string {
 		}
 	}
 	return s.f.meta.Dialect().FoldIdentifier(part)
-}
-
-// quote returns name between the quotes of the database when it needs them.
-func (s source) quote(name string) string {
-	return s.f.quoteName(name)
 }
 
 // objects returns the objects of kind that f selects.

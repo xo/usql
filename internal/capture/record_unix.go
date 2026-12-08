@@ -49,7 +49,7 @@ func Record(ctx context.Context, path string, s Session) (*Transcript, error) {
 		if err != nil {
 			return nil, fmt.Errorf("creating home directory: %w", err)
 		}
-		defer func() { _ = os.RemoveAll(made) }()
+		defer os.RemoveAll(made)
 		home = made
 	}
 	leader, follower, err := OpenPTY()

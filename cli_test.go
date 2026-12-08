@@ -53,7 +53,7 @@ func runMain(m *testing.M) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("creating build directory: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer os.RemoveAll(dir)
 	usqlPath = filepath.Join(dir, "usql")
 	// -buildvcs=false keeps the version 0.0.0-dev, as the golden files hold
 	// it. Without it, the version is the pseudo-version of the checkout of

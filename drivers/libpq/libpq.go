@@ -64,10 +64,14 @@ func Driver() drivers.Driver {
 				if err != nil {
 					return nil, err
 				}
-				// special retry handling case, since there's no lib/pq retry mode
+				// lib/pq defaults to sslmode=require. When the setting sslmode
+				// is retry and the URL sets no sslmode, a server with no SSL
+				// is opened again with sslmode=disable. lib/pq v1.12 also has
+				// sslmode=prefer, which could replace this.
 				if env.Setting("sslmode") == "retry" && !u.Query().Has("sslmode") {
 					switch err = conn.PingContext(ctx); {
 					case errors.Is(err, pq.ErrSSLNotSupported):
+						conn.Close()
 						s := "sslmode=disable " + dsn
 						conn, err = openConn(stdout, stderr, s)
 						if err != nil {
@@ -75,6 +79,7 @@ func Driver() drivers.Driver {
 						}
 						u.DSN = s
 					case err != nil:
+						conn.Close()
 						return nil, err
 					}
 				}
@@ -82,7 +87,8 @@ func Driver() drivers.Driver {
 			}, nil
 		},
 		Err: func(err error) (string, string) {
-			if e, ok := err.(*pq.Error); ok {
+			var e *pq.Error
+			if errors.As(err, &e) {
 				return string(e.Code), e.Message
 			}
 			return "", err.Error()
@@ -116,11 +122,12 @@ func Driver() drivers.Driver {
 				Routine:          e.Routine,
 			}, query)
 		},
+		// Any code of class 28, invalid authorization, is a wrong password, as
+		// in the pgx driver: Redshift sends 28000 where PostgreSQL sends 28P01.
+		// lib/pq wraps the error when the DSN names more than one host.
 		IsPasswordErr: func(err error) bool {
-			if e, ok := err.(*pq.Error); ok {
-				return e.Code.Name() == "invalid_password"
-			}
-			return false
+			var e *pq.Error
+			return errors.As(err, &e) && strings.HasPrefix(string(e.Code), "28")
 		},
 		// lib/pq copies through a prepared COPY statement, which takes a row for
 		// each Exec, and an Exec with no arguments ends the stream
@@ -135,12 +142,12 @@ func Driver() drivers.Driver {
 			}
 			tx, err := db.BeginTx(ctx, nil)
 			if err != nil {
-				return 0, fmt.Errorf("failed to begin transaction: %w", err)
+				return 0, fmt.Errorf("beginning the transaction: %w", err)
 			}
 			defer tx.Rollback()
 			stmt, err := tx.PrepareContext(ctx, "COPY "+target+" ("+strings.Join(quoted, ", ")+") FROM STDIN")
 			if err != nil {
-				return 0, fmt.Errorf("failed to prepare copy: %w", err)
+				return 0, fmt.Errorf("preparing the copy: %w", err)
 			}
 			defer stmt.Close()
 			// dbmeta's loader gives bytes only for a binary column, so a text
@@ -151,7 +158,7 @@ func Driver() drivers.Driver {
 					return 0, err
 				}
 				if _, err := stmt.ExecContext(ctx, values...); err != nil {
-					return 0, fmt.Errorf("failed to exec copy: %w", err)
+					return 0, fmt.Errorf("sending a row: %w", err)
 				}
 			}
 			if err := rows.Err(); err != nil {
@@ -159,14 +166,14 @@ func Driver() drivers.Driver {
 			}
 			res, err := stmt.ExecContext(ctx)
 			if err != nil {
-				return 0, fmt.Errorf("failed to end copy: %w", err)
+				return 0, fmt.Errorf("ending the copy: %w", err)
 			}
 			n, err := res.RowsAffected()
 			if err != nil {
-				return 0, fmt.Errorf("failed to check rows affected: %w", err)
+				return 0, fmt.Errorf("reading the rows affected: %w", err)
 			}
 			if err := tx.Commit(); err != nil {
-				return n, fmt.Errorf("failed to commit transaction: %w", err)
+				return n, fmt.Errorf("committing the copy: %w", err)
 			}
 			return n, nil
 		},

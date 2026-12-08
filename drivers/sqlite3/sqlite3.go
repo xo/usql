@@ -16,12 +16,14 @@ import (
 func init() {
 	drivers.Register("sqlite3", drivers.Driver{
 		Err: func(err error) (string, string) {
-			if e, ok := err.(sqlite3.Error); ok {
+			var e sqlite3.Error
+			if errors.As(err, &e) {
 				return strconv.Itoa(int(e.Code)), e.Error()
 			}
 			code, msg := "", err.Error()
-			if e, ok := err.(sqlite3.ErrNo); ok {
-				code = strconv.Itoa(int(e))
+			var no sqlite3.ErrNo
+			if errors.As(err, &no) {
+				code = strconv.Itoa(int(no))
 			}
 			return code, msg
 		},

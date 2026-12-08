@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -1565,8 +1566,8 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 				return err
 			}
 		}
-		// force parameters
-		h.forceParams(u)
+		// the URL of the forward gets the parameters of every URL
+		h.reparseURL(u)
 	}
 	// the new connection replaces the current one
 	h.drop()
@@ -1642,13 +1643,12 @@ func (h *Handler) connStrings() []string {
 	return append(names, slices.Sorted(maps.Keys(env.Vars().Conn()))...)
 }
 
-// forceParams forces connection parameters on a database URL, adding any
-// driver specific required parameters.
-func (h *Handler) forceParams(u *dburl.URL) {
-	drivers.ForceParams(u)
-	// copy back to u
-	z, _ := drivers.ParseURL(u.String())
-	*u = *z
+// reparseURL parses the URL of a forward again, so that it gets the
+// parameters that usql adds to each URL, such as the application name.
+func (h *Handler) reparseURL(u *dburl.URL) {
+	if z, err := drivers.ParseURL(u.String()); err == nil {
+		*u = *z
+	}
 }
 
 // Password collects a password from input, and returns a modified DSN
@@ -2802,7 +2802,7 @@ func (h *Handler) scan(rows *sql.Rows, clen int, tfmt string, kinds []dbmeta.Tim
 		return nil, err
 	}
 	// get conversion funcs
-	cb, cm, cs, cd := drivers.ConvertBytes(h.u), drivers.ConvertMap(h.u), drivers.ConvertSlice(h.u), drivers.ConvertDefault(h.u)
+	cb := drivers.ConvertBytes(h.u)
 	row := make([]string, clen)
 	for n, z := range r {
 		j := z.(*interface{})
@@ -2830,23 +2830,20 @@ func (h *Handler) scan(rows *sql.Rows, clen int, tfmt string, kinds []dbmeta.Tim
 		case map[string]interface{}:
 			if x != nil {
 				var err error
-				if row[n], err = cm(x); err != nil {
+				if row[n], err = jsonString(x); err != nil {
 					return nil, err
 				}
 			}
 		case []interface{}:
 			if x != nil {
 				var err error
-				if row[n], err = cs(x); err != nil {
+				if row[n], err = jsonString(x); err != nil {
 					return nil, err
 				}
 			}
 		default:
 			if x != nil {
-				var err error
-				if row[n], err = cd(x); err != nil {
-					return nil, err
-				}
+				row[n] = fmt.Sprintf("%v", x)
 			}
 		}
 	}
@@ -2904,7 +2901,7 @@ func (h *Handler) Begin(txOpts *sql.TxOptions) error {
 	return h.BeginTx(context.Background(), txOpts)
 }
 
-// Begin begins a transaction in a context.
+// BeginTx begins a transaction in a context.
 func (h *Handler) BeginTx(ctx context.Context, txOpts *sql.TxOptions) error {
 	if h.db == nil {
 		return text.ErrNotConnected
@@ -3256,4 +3253,14 @@ func columnAlign(d dbmeta.Dialect) func(*sql.ColumnType) (tblfmt.Align, bool) {
 		}
 		return tblfmt.AlignLeft, true
 	}
+}
+
+// jsonString returns v as JSON, for a map or a slice that a driver gives as
+// the value of a column.
+func jsonString(v any) (string, error) {
+	buf, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	return string(buf), nil
 }

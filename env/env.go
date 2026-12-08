@@ -424,7 +424,7 @@ func Unquote(s string) (string, error) {
 	for len(s) > 0 {
 		c, multibyte, ss, err := strconv.UnquoteChar(s, quote)
 		switch {
-		case err != nil && err == strconv.ErrSyntax:
+		case errors.Is(err, strconv.ErrSyntax):
 			return "", text.ErrInvalidQuotedString
 		case err != nil:
 			return "", err

@@ -24,7 +24,8 @@ func init() {
 func Driver() drivers.Driver {
 	return drivers.Driver{
 		Err: func(err error) (string, string) {
-			if e, ok := err.(*mysql.MySQLError); ok {
+			var e *mysql.MySQLError
+			if errors.As(err, &e) {
 				return strconv.Itoa(int(e.Number)), e.Message
 			}
 			return "", err.Error()
@@ -50,7 +51,8 @@ func Driver() drivers.Driver {
 			return string(e.SQLState[:])
 		},
 		IsPasswordErr: func(err error) bool {
-			if e, ok := err.(*mysql.MySQLError); ok {
+			var e *mysql.MySQLError
+			if errors.As(err, &e) {
 				return e.Number == 1045
 			}
 			return false

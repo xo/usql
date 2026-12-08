@@ -228,7 +228,7 @@ func TestQueryBufferRaw(t *testing.T) {
 	if err := env.Vars().Set("qbuf_x", "42"); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = env.Vars().Unset("qbuf_x") }()
+	defer env.Vars().Unset("qbuf_x")
 	// a meta command reads a backslash as the start of another command, so
 	// the paths are written with forward slashes, which Windows also takes
 	exp, raw := filepath.ToSlash(filepath.Join(dir, "exp.sql")), filepath.ToSlash(filepath.Join(dir, "raw.sql"))

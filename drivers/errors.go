@@ -18,7 +18,8 @@ func WrapErr(driver string, err error) error {
 		return nil
 	}
 	// avoid double wrapping error
-	if _, ok := err.(*Error); ok {
+	var e *Error
+	if errors.As(err, &e) {
 		return err
 	}
 	return &Error{driver, err}
@@ -28,11 +29,7 @@ func WrapErr(driver string, err error) error {
 // wrapped error in standardized way.
 func (e *Error) Error() string {
 	if d, ok := drivers[e.Driver]; ok {
-		n := e.Driver
-		if d.Name != "" {
-			n = d.Name
-		}
-		s := n
+		s := e.Driver
 		var msg string
 		if d.Err != nil {
 			var code string
@@ -43,7 +40,7 @@ func (e *Error) Error() string {
 		} else {
 			msg = e.Err.Error()
 		}
-		return s + ": " + chop(msg, n)
+		return s + ": " + chop(msg, e.Driver)
 	}
 	return e.Driver + ": " + chop(e.Err.Error(), e.Driver)
 }
@@ -126,15 +123,11 @@ func Message(err error) string {
 	if !ok {
 		return chop(e.Err.Error(), e.Driver)
 	}
-	n := e.Driver
-	if d.Name != "" {
-		n = d.Name
-	}
 	msg := e.Err.Error()
 	if d.Err != nil {
 		_, msg = d.Err(e.Err)
 	}
-	return chop(msg, n)
+	return chop(msg, e.Driver)
 }
 
 // Verbose writes an error in psql's verbose layout, for \errverbose, so that

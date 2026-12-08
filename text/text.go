@@ -89,7 +89,7 @@ var (
 	PasswordsDoNotMatch       = `Passwords do not match, trying again ...`
 	NewPassword               = `Enter new password: `
 	ConfirmPassword           = `Confirm password: `
-	PasswordChangeFailed      = `\password for %q failed: %v`
+	PasswordChangeFailed      = `\password for %q failed: %w`
 	PasswordCommandTimeout    = `the password command %q did not end in %v, so it was stopped`
 	PasswordCommandFailed     = `the password command %q did not run: %w`
 	PasswordCommandUnusable   = `the password command %q gave a password that the URL cannot hold`
@@ -106,7 +106,7 @@ var (
 	CommandIgnoredUseEndIf    = `\%s command ignored; use \endif or Ctrl-C to exit current \if block`
 	QueryIgnoredUseEndIf      = `query ignored; use \endif or Ctrl-C to exit current \if block`
 	UnrecognizedValueForCond  = `unrecognized value %q for "\%s expression": Boolean expected`
-	// PasswordChangeSucceeded = `\password succeeded for %q`
+
 	HelpDesc          string
 	HelpDescShort     = `Use \? for help or press control-C to clear the input buffer.`
 	HelpBanner        = `You are using ` + CommandName + ", " + Banner + `.`

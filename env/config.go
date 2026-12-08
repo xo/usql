@@ -245,7 +245,7 @@ func (v *Variables) Config(section, name string, password bool) (string, bool) {
 	switch section {
 	case SectionUsql:
 		if _, ok := v.uset[name]; ok {
-			return v.settingText(name), true
+			return v.SettingText(name), true
 		}
 	case SectionPrint:
 		if _, ok := v.prnt[name]; ok {

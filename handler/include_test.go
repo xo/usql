@@ -141,7 +141,7 @@ func TestIncludeStatus(t *testing.T) {
 				if err := env.Vars().SetSetting("on_error_stop", "on"); err != nil {
 					t.Fatal(err)
 				}
-				defer func() { _ = env.Vars().SetSetting("on_error_stop", "off") }()
+				defer env.Vars().SetSetting("on_error_stop", "off")
 			}
 			err := h.IncludeReader(strings.NewReader(test.script), "s.sql")
 			if (err != nil) != test.stop {

@@ -464,7 +464,7 @@ func (v *Variables) DumpSettings(w io.Writer) error {
 		width = max(len(k), width)
 	}
 	for _, k := range slices.Sorted(keys) {
-		fmt.Fprintf(w, "%-*s %s\n", width, k, v.settingText(k))
+		fmt.Fprintf(w, "%-*s %s\n", width, k, v.SettingText(k))
 	}
 	return nil
 }
@@ -491,10 +491,6 @@ func (v *Variables) DumpConn(w io.Writer) error {
 // SettingText returns the value of a setting as it is shown: text that can
 // hold spaces is quoted.
 func (v *Variables) SettingText(name string) string {
-	return v.settingText(name)
-}
-
-func (v *Variables) settingText(name string) string {
 	val := v.uset[name]
 	switch name {
 	case "editor", "pager", "password_command", "prompt1", "prompt2", "prompt3":

@@ -79,9 +79,9 @@ the configuration files. On Linux and macOS, copy `usql.1` and
 `/usr/local/share/man/man5`. Then `man usql`, `man usql-commands` and
 `man usqlrc` show them.
 
-The Windows executable is signed by SignPath Foundation, and the macOS
-executables are signed with a Developer ID and notarized by Apple. Free code
-signing provided by [SignPath.io](https://about.signpath.io), certificate by
+From a coming release, the Windows executable is signed by SignPath
+Foundation, and the macOS executables are signed with a Developer ID and
+notarized by Apple. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org). See the
 [Code signing policy](https://usql.app/project/code-signing-policy/).
 
@@ -184,7 +184,7 @@ $ makepkg -si
 Install `usql` in the usual Go fashion:
 
 ```sh
-# install the latest usql version, with every driver
+# install the latest usql version, with every driver except the opt-in drivers
 $ go install github.com/xo/usql@latest
 ```
 
@@ -1085,8 +1085,8 @@ An overview of `usql`'s features, functionality, and compatibility with `psql`:
 - [History][history]
 
 The `usql` project's goal is to support as much of `psql`'s core features and
-functionality, and aims to be as compatible as possible - [contributions are
-always appreciated][contributing]!
+functionality, and aims to be as compatible as possible.
+[Contributions are always appreciated][contributing]!
 
 #### Configuration
 
@@ -1153,8 +1153,8 @@ exist, it makes the directory. It writes a `config.yaml` in which each key is
 commented out and shows its default, and an `init.sql` that holds only
 comments. To change a key, remove the `#` in front of it and in front of its
 section. When the directory exists, `usql` writes nothing, even when a file is
-missing. A run that is not at a terminal, or that has `-c` or `-f`, writes
-nothing.
+missing. A run that is not at a terminal, or that has `-c`, `-f` or
+`--dump`, writes nothing.
 
 Each section of the file is a map of names and values:
 
@@ -2264,7 +2264,8 @@ The following are additional notes and miscellania related to `usql`:
 
 ### Release Builds
 
-[Release builds][releases] include every driver, and are built with
+[Release builds][releases] include every driver except the opt-in drivers,
+and are built with
 additional [SQLite3 build tags (see: `build.sh`)](build.sh). The 32 bit arm
 build leaves out ChaiSQL and DuckDB.
 

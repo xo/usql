@@ -23,7 +23,8 @@ func init() {
 		// go-sqlite3 says "message", so the code and the name of the code are
 		// taken off the text, and the two drivers print the same
 		Err: func(err error) (string, string) {
-			if e, ok := err.(*sqlite.Error); ok {
+			var e *sqlite.Error
+			if errors.As(err, &e) {
 				msg := e.Error()
 				if m := errorRE.FindStringSubmatch(msg); m != nil {
 					msg = m[1]

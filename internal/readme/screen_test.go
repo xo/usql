@@ -23,7 +23,7 @@ func TestRender(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := Render([]byte(test.in)); got != test.want {
+			if got := RenderFrom(nil, []byte(test.in)); got != test.want {
 				t.Errorf("expected %q, got: %q", test.want, got)
 			}
 		})
@@ -40,7 +40,7 @@ func TestRenderFrom(t *testing.T) {
 	if got := RenderFrom(before, b); got != want {
 		t.Errorf("RenderFrom = %q, want %q", got, want)
 	}
-	if got, want := Render(b), "                  \\set\n(not connected)=>"; got != want {
+	if got, want := RenderFrom(nil, b), "                  \\set\n(not connected)=>"; got != want {
 		t.Errorf("Render = %q, want %q", got, want)
 	}
 }

@@ -21,24 +21,6 @@ import (
 
 func init() {
 	drivers.Register("sqlserver", drivers.Driver{
-		/*
-			// NOTE: this has been commented out, as it is not necessary. if
-			// NOTE: the azuread.DriverName is changed from `azuresql`, then
-			// NOTE: this func will be necessary as dburl will never import non
-			// NOTE: stdlib package. as is, dburl.Open will handle the call
-			// NOTE: to sql.Open and will pass the `azuresql` driver name
-			Open: func(_ context.Context, u *dburl.URL, _, _ func() io.Writer) (func(string, string) (*sql.DB, error), error) {
-				return func(_ string, params string) (*sql.DB, error) {
-					driver := "sqlserver"
-					switch {
-					case u.Query().Has("fedauth"),
-						strings.Contains(strings.ToLower(u.OriginalScheme), "azuresql"):
-						driver = azuread.DriverName
-					}
-					return sql.Open(driver, params)
-				}, nil
-			},
-		*/
 		ColumnTypes: func(col *sql.ColumnType) (interface{}, error) {
 			switch col.DatabaseTypeName() {
 			case "UNIQUEIDENTIFIER":
@@ -57,7 +39,8 @@ func init() {
 			return new(interface{}), nil
 		},
 		Err: func(err error) (string, string) {
-			if e, ok := err.(sqlserver.Error); ok {
+			var e sqlserver.Error
+			if errors.As(err, &e) {
 				return strconv.Itoa(int(e.Number)), e.Message
 			}
 			return "", err.Error()

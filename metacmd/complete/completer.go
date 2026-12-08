@@ -678,7 +678,8 @@ func CompleteFromList(text []rune, options ...string) [][]rune {
 	return CompleteFromListCase(IGNORE_CASE, text, options...)
 }
 
-// CompleteFromList where items starts with text
+// CompleteFromListCase returns the options that start with text, and ignores
+// case when ct is IGNORE_CASE.
 func CompleteFromListCase(ct caseType, text []rune, options ...string) [][]rune {
 	if len(options) == 0 {
 		return nil

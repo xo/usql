@@ -4,8 +4,11 @@ This file says where the work in progress stands, so that a session that
 stops can be picked up again. Update it at each checkpoint.
 
 No work is in progress across sessions. W36, which this file followed, is
-done, and [BACKLOG.md](BACKLOG.md) holds its record. The items below wait on
-another repository. Each is open in the item that it names.
+done, and [BACKLOG.md](BACKLOG.md) holds its record. Two items wait for a
+maintainer. W90 waits until a maintainer confirms the choices in its Status.
+W92 waits for the production certificate of SignPath Foundation and the
+certificate of Apple. The items below wait on another repository. Each is
+open in the item that it names.
 
 ## Work modes
 
@@ -21,9 +24,6 @@ low-resource mode:
 
 ## Open in other repositories
 
-- rline: a module that holds the `history` and `editor` stanzas of
-  `config.yaml`, which usql and hail share, and the history behavior that
-  they need (W90).
 - dburl: `Merge`, which merges a partial URL over the current one for `\c`
   (W69). The maintainer put it on hold.
 

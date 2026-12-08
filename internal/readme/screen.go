@@ -8,22 +8,20 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// Render returns the text that b leaves on a terminal, as a person reads it.
+// RenderFrom returns the text that b leaves on a terminal, as a person reads
+// it.
 //
 // b is what a program wrote to a terminal: text, carriage returns, line feeds
-// and escape sequences. Render keeps every line that scrolled past, so the
+// and escape sequences. RenderFrom keeps every line that scrolled past, so the
 // result is the whole session and not only the last screen. It follows the
 // sequences that a line editor uses to redraw a line: the cursor movements, and
 // erasing to the end of a line or of the screen. It drops the rest, such as
 // colors and the titles of windows.
-func Render(b []byte) string {
-	return RenderFrom(nil, b)
-}
-
-// RenderFrom returns the text that b leaves on a terminal after before, from
-// the row that the cursor is on when b starts. A line editor can write a prompt
-// once and then move the cursor past it, so the prompt that b continues is in
-// before, on that row.
+//
+// b continues the output in before, which can be nil, from the row that the
+// cursor is on when b starts. A line editor can write a prompt once and then
+// move the cursor past it, so the prompt that b continues is in before, on
+// that row.
 func RenderFrom(before, b []byte) string {
 	s := &screen{lines: [][]rune{nil}}
 	s.write(before)

@@ -37,11 +37,9 @@ import (
 type Highlighter struct {
 	prompt *rline.Prompt
 
-	mu sync.Mutex
-	// the dialect that the queries and the configurations are for
-	dialect string
-	usql    *inject.Config
-	usqlQ   *transit.Query
+	mu    sync.Mutex
+	usql  *inject.Config
+	usqlQ *transit.Query
 	// the configuration of each language name that an injection gives
 	configs map[string]*inject.Config
 	// the highlight query of each configuration of configs, or nil for a
@@ -113,7 +111,7 @@ func (h *Highlighter) SetDialect(dialect string, lang *transit.Language) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.dialect, h.usql, h.usqlQ, h.configs, h.queries = dialect, u, uq, configs, queries
+	h.usql, h.usqlQ, h.configs, h.queries = u, uq, configs, queries
 	// the old tree is of another language
 	h.src, h.tree = nil, nil
 	return nil

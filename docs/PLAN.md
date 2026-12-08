@@ -13,9 +13,9 @@ a `D` number.
 
 - Connection string parsing lives in `dburl`, and the README driver tables are
   generated from its registry by `gen.go`.
-- Database metadata moves out of `drivers/metadata` into `dbmeta`, and no
-  metadata reader is written here (D3). W7 and W21 track it, and
-  [DBMETA.md](DBMETA.md) holds the steps.
+- Database metadata comes from `dbmeta`, and no metadata reader is written
+  here (D3). W7 and W21, which moved it out of `drivers/metadata`, are done,
+  and [DBMETA.md](DBMETA.md) holds the steps that they took.
 - Drivers for databases whose upstream Go driver is missing, dead or heavy come
   from `dbimp`, which is now most of them: it is pure Go, and a driver of it is a
   bare registration, because its errors, row counts and refused credentials are

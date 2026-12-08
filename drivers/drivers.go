@@ -5,7 +5,6 @@ package drivers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -38,10 +37,6 @@ type DB interface {
 
 // Driver holds funcs for a driver.
 type Driver struct {
-	// Name is a name to override the driver name with.
-	Name string
-	// ForceParams will be used to force parameters if defined.
-	ForceParams func(*dburl.URL)
 	// Open will be used by Open if defined.
 	Open func(context.Context, *dburl.URL, func() io.Writer, func() io.Writer) (func(string, string) (*sql.DB, error), error)
 	// Version will be used by Version if defined, for a database that dbmeta
@@ -49,7 +44,8 @@ type Driver struct {
 	Version func(context.Context, DB) (string, error)
 	// IsPasswordErr will be used by IsPasswordErr if defined.
 	IsPasswordErr func(error) bool
-	// ColumnTypes is a callback that will be used if
+	// ColumnTypes returns the value to scan a column of a result into, for a
+	// driver whose columns need a type that database/sql does not pick.
 	ColumnTypes func(*sql.ColumnType) (interface{}, error)
 	// Err will be used by Error.Error if defined.
 	Err func(error) (string, string)
@@ -70,15 +66,6 @@ type Driver struct {
 	// ConvertBytes will be used by ConvertBytes to convert a raw []byte
 	// slice to a string if defined.
 	ConvertBytes func([]byte, string) (string, error)
-	// ConvertMap will be used by ConvertMap to convert a map[string]interface{}
-	// to a string if defined.
-	ConvertMap func(map[string]interface{}) (string, error)
-	// ConvertSlice will be used by ConvertSlice to convert a []interface{} to
-	// a string if defined.
-	ConvertSlice func([]interface{}) (string, error)
-	// ConvertDefault will be used by ConvertDefault to convert a interface{}
-	// to a string if defined.
-	ConvertDefault func(interface{}) (string, error)
 	// Copy sends the rows of \copy into the table with a protocol of the Go
 	// driver, such as the COPY of PostgreSQL. dbmeta read the table, and the
 	// rows give one value for each column of the table, which dbmeta's loader
@@ -120,18 +107,12 @@ func Available() map[string]Driver {
 	return drivers
 }
 
-// Register registers driver d with name and associated aliases.
-func Register(name string, d Driver, aliases ...string) {
+// Register registers driver d with name.
+func Register(name string, d Driver) {
 	if _, ok := drivers[name]; ok {
 		panic(fmt.Sprintf("driver %s is already registered", name))
 	}
 	drivers[name] = d
-	for _, alias := range aliases {
-		if _, ok := drivers[alias]; ok {
-			panic(fmt.Sprintf("alias %s is already registered", name))
-		}
-		drivers[alias] = d
-	}
 }
 
 // Registered returns whether or not a driver is registered.
@@ -158,14 +139,6 @@ func IgnoresReadOnly(u *dburl.URL) bool {
 // database rather than from the raw bytes.
 func UseColumnTypes(u *dburl.URL) bool {
 	return dbmeta.Dialect(u.Dialect).ScanTypes()
-}
-
-// ForceParams forces parameters on the DSN for a driver.
-func ForceParams(u *dburl.URL) {
-	d, ok := drivers[u.SchemeName]
-	if ok && d.ForceParams != nil {
-		d.ForceParams(u)
-	}
 }
 
 // Open opens a sql.DB connection for a driver.
@@ -305,7 +278,8 @@ func ColumnTypes(u *dburl.URL) func(*sql.ColumnType) (interface{}, error) {
 // IsPasswordErr returns true if an err is a password error for a driver.
 func IsPasswordErr(u *dburl.URL, err error) bool {
 	drv := u.SchemeName
-	if e, ok := err.(*Error); ok {
+	var e *Error
+	if errors.As(err, &e) {
 		drv, err = e.Driver, e.Err
 	}
 	// an error of the driver says that the server refused the credential, as
@@ -360,7 +334,7 @@ func RequirePreviousPassword(u *dburl.URL) bool {
 	return ok && info.OldPassword
 }
 
-// CanChangePassword returns whether or not the a driver supports changing
+// CanChangePassword returns whether or not a driver supports changing
 // passwords.
 func CanChangePassword(u *dburl.URL) error {
 	if info, ok := dbmeta.Dialect(u.Dialect).Info(); ok && info.ChangePassword != nil {
@@ -369,7 +343,7 @@ func CanChangePassword(u *dburl.URL) error {
 	return text.ErrPasswordNotSupportedByDriver
 }
 
-// ChangePassword initiates a user password change for the a driver. If user is
+// ChangePassword initiates a user password change for a driver. If user is
 // not supplied, then the current user will be retrieved from User.
 //
 // dbmeta builds the statement, with the quoting rules of the database, and
@@ -430,47 +404,6 @@ func ConvertBytes(u *dburl.URL) func([]byte, string) (string, error) {
 	}
 	return func(buf []byte, _ string) (string, error) {
 		return string(buf), nil
-	}
-}
-
-// ConvertMap returns a func to handle converting a map[string]interface{} for
-// a driver.
-func ConvertMap(u *dburl.URL) func(map[string]interface{}) (string, error) {
-	if d, ok := drivers[u.SchemeName]; ok && d.ConvertMap != nil {
-		return d.ConvertMap
-	}
-	return func(v map[string]interface{}) (string, error) {
-		buf, err := json.Marshal(v)
-		if err != nil {
-			return "", err
-		}
-		return string(buf), nil
-	}
-}
-
-// ConvertSlice returns a func to handle converting a []interface{} for a
-// driver.
-func ConvertSlice(u *dburl.URL) func([]interface{}) (string, error) {
-	if d, ok := drivers[u.SchemeName]; ok && d.ConvertSlice != nil {
-		return d.ConvertSlice
-	}
-	return func(v []interface{}) (string, error) {
-		buf, err := json.Marshal(v)
-		if err != nil {
-			return "", err
-		}
-		return string(buf), nil
-	}
-}
-
-// ConvertDefault returns a func to handle converting a interface{} for a
-// driver.
-func ConvertDefault(u *dburl.URL) func(interface{}) (string, error) {
-	if d, ok := drivers[u.SchemeName]; ok && d.ConvertDefault != nil {
-		return d.ConvertDefault
-	}
-	return func(v interface{}) (string, error) {
-		return fmt.Sprintf("%v", v), nil
 	}
 }
 

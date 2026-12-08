@@ -5,10 +5,12 @@ package vertica
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -31,33 +33,39 @@ func init() {
 	drivers.Register("vertica", drivers.Driver{
 		Open: func(_ context.Context, u *dburl.URL, stdout, stderr func() io.Writer) (func(string, string) (*sql.DB, error), error) {
 			return func(driver, dsn string) (*sql.DB, error) {
-				u, err := url.Parse(dsn)
+				v, err := url.Parse(dsn)
 				if err != nil {
 					return nil, err
 				}
-				q := u.Query()
+				q := v.Query()
 				if name := q.Get("ca_path"); name != "" {
 					if q.Get("tlsmode") != "server-strict" {
 						return nil, errors.New("tlsmode must be set to server-strict: ca_path is set")
 					}
 					cfg := &tls.Config{
-						ServerName: u.Hostname(),
+						ServerName: v.Hostname(),
 					}
 					if err := addCA(name, cfg); err != nil {
 						return nil, err
 					}
-					if err := vertica.RegisterTLSConfig("custom_tls_config", cfg); err != nil {
+					// The name of the config comes from the host and the
+					// file, so that a connection with another CA does not
+					// replace the config of this one. vertica-sql-go looks
+					// the name up in lower case.
+					tlsName := fmt.Sprintf("usql-%x", sha256.Sum256([]byte(v.Hostname()+"\x00"+name)))
+					if err := vertica.RegisterTLSConfig(tlsName, cfg); err != nil {
 						return nil, err
 					}
-					q.Set("tlsmode", "custom_tls_config")
+					q.Set("tlsmode", tlsName)
+					v.RawQuery = q.Encode()
 				}
-				return sql.Open(driver, u.String())
+				return sql.Open(driver, v.String())
 			}, nil
 		},
 		Err: func(err error) (string, string) {
 			msg := strings.TrimSpace(strings.TrimPrefix(err.Error(), "Error:"))
-			if m := errCodeRE.FindAllStringSubmatch(msg, -1); m != nil {
-				return m[0][1], strings.TrimSpace(m[0][2])
+			if m := errCodeRE.FindStringSubmatch(msg); m != nil {
+				return m[1], strings.TrimSpace(m[2])
 			}
 			return "", msg
 		},
@@ -74,7 +82,7 @@ func addCA(name string, cfg *tls.Config) error {
 	case err != nil:
 		return err
 	case !pool.AppendCertsFromPEM(pem):
-		return errors.New("failed to append pem to cert pool")
+		return fmt.Errorf("no PEM certificate in %s", name)
 	}
 	cfg.RootCAs = pool
 	return nil

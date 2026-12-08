@@ -471,8 +471,10 @@ and that is not yet what psql prints (W46). The test replaces the password,
 and the names that SQL Server and Oracle make up for a constraint, so a
 recording does not change from one run to the next.
 
-CI runs the same tests, in the workflow `test.yml`, on each push. It tests
-only the main databases: `postgres-18`, `sqlserver-2025`, `mysql-26.7`,
+CI runs four of these tests, `TestConnect`, `TestDescribe`, `TestCopy` and
+`TestDump`, in the workflow `test.yml`, on each push. It does not run
+`TestCopyValues`, `TestCopyFromStdin` or `TestDumpFixture`, and it loads the
+fixture `examples` and not `dump`. It tests only the main databases: `postgres-18`, `sqlserver-2025`, `mysql-26.7`,
 `oracle-26ai`, `sqlite3` and `duckdb`, which the workflow names. Test every other database
 locally with dbrun, as above. dbrun is built from the release of dbmeta that
 `go.mod` pins.
@@ -543,8 +545,8 @@ Claude Code then loads no skill and says nothing. `TestSkillsAreCopies` fails
 on a link, on a missing copy, and when the two folders differ. See D1.
 
 The root `.gitignore` ignores every entry at the root whose name starts with a
-dot, apart from `.gitignore`, `.gitattributes`, `.github`, and the skills of
-`.agents` and `.claude`. The other entries hold the settings of one person or
+dot, apart from `.gitignore`, `.gitattributes`, `.github`, `.signpath`, and
+the skills of `.agents` and `.claude`. The other entries hold the settings of one person or
 one tool, such as `.claude/settings.local.json`, the Claude Code permissions
 of one person, and `.claude/launch.json`. To commit a new file of that kind,
 name it in `.gitignore`.

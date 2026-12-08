@@ -71,7 +71,7 @@ It builds with no `go.work`.
 ### One build, with every driver
 
 usql has one build. A `go build` or `go install` with no build tags includes
-every driver and the chart renderer, apart from the five opt-in drivers
+every driver and the chart renderer, apart from the four opt-in drivers
 below. A release build is that build, with the features of SQLite that
 `build.sh` adds.
 
@@ -128,7 +128,8 @@ below. A release build is that build, with the features of SQLite that
   opt-in too, until voltdb-client-go v1.0.19 stopped changing the flags of
   the standard logger. It is in the default build again. A driver whose
   upstream project does not fix this by 2027-02-28 leaves usql, and its
-  scheme leaves dburl.
+  scheme leaves dburl. saphana instead returns to the default build with
+  Go 1.28 (W89).
 
 ### Input: rline and transit's usql grammar
 
@@ -794,7 +795,7 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   `snowflake://user:key@host/database/schema?role=r` (the password is the private
   key as base64url PKCS8 DER) and `exasol://user:password@host:8563/schema`.
   Every earlier URL must change. Cosmos DB reads only. They ran through usql on
-  the hosted services, or their emulators, on 2026-10-11 (W55); check each again
+  the hosted services, or their emulators, on 2026-10-11 (W55). Check each again
   by hand before the release: a query, a wrong credential, `\dt`, `\d` and `\copy`.
 - New drivers:
   - CockroachDB, CrateDB, Neo4j, InfluxDB and InfluxQL
@@ -903,7 +904,7 @@ the XDG Base Directory specification on Linux and other Unix systems.
   key of `config.yaml` is commented out and shows its default, and `init.sql`
   holds only comments, so neither changes a setting. When the directory
   exists, usql writes nothing, even when a file is missing. A run that is not
-  at a terminal, or that has `-c` or `-f`, writes nothing.
+  at a terminal, or that has `-c`, `-f` or `--dump`, writes nothing.
 - `config.yaml` no longer runs an `init:` script. usql prints an error, with
   the path of `init.sql`, when the file still holds one.
 - The `.usqlpass` password file is gone, with no warning. Named connections in

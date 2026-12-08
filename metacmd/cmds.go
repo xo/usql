@@ -450,12 +450,15 @@ func Password(p *Params) error {
 	}
 	user, err := p.Handler.ChangePassword(username)
 	switch {
-	case err == text.ErrPasswordNotSupportedByDriver || err == text.ErrNotConnected:
+	case errors.Is(err, text.ErrPasswordNotSupportedByDriver), errors.Is(err, text.ErrNotConnected):
 		return err
 	case err != nil:
+		// a change that fails before it knows the user names no user
+		if user == "" {
+			user = username
+		}
 		return fmt.Errorf(text.PasswordChangeFailed, user, err)
 	}
-	// p.Handler.Print(text.PasswordChangeSucceeded, user)
 	return nil
 }
 
@@ -1113,6 +1116,9 @@ func Transact(p *Params) error {
 	// read begin params
 	readOnly := false
 	n, ok, err := p.NextOpt(true)
+	if err != nil {
+		return err
+	}
 	if ok {
 		if n != "read-only" {
 			return fmt.Errorf(text.InvalidOption, n)

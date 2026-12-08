@@ -58,10 +58,8 @@ func Driver() drivers.Driver {
 					}
 					fmt.Fprintln(stdout(), fmt.Sprintf(text.NotificationReceived, notification.Channel, payload, notification.PID))
 				}
-				// NOTE: as opposed to the github.com/lib/pq driver, this
-				// NOTE: driver has a "prefer" mode that is enabled by default.
-				// NOTE: as such there is no logic here to try to reconnect as
-				// NOTE: in the postgres driver.
+				// pgx defaults to sslmode=prefer, so it needs none of the
+				// retry of the lib/pq driver, which defaults to require.
 				return stdlib.OpenDB(*config), nil
 			}, nil
 		},
@@ -138,13 +136,17 @@ func Driver() drivers.Driver {
 			}
 			conn, err := db.Conn(ctx)
 			if err != nil {
-				return 0, fmt.Errorf("failed to get a connection from pool: %w", err)
+				return 0, fmt.Errorf("getting a connection from the pool: %w", err)
 			}
 			defer conn.Close()
 			var n int64
 			err = conn.Raw(func(driverConn any) error {
+				c, ok := driverConn.(*stdlib.Conn)
+				if !ok {
+					return fmt.Errorf("the connection is a %T, not a pgx connection", driverConn)
+				}
 				var err error
-				n, err = driverConn.(*stdlib.Conn).Conn().CopyFrom(ctx, ident, table.Columns, rows)
+				n, err = c.Conn().CopyFrom(ctx, ident, table.Columns, rows)
 				return err
 			})
 			return n, err

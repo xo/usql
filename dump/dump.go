@@ -253,11 +253,6 @@ func Dialect(name string) (dbmeta.Dialect, error) {
 	return "", fmt.Errorf("%w: %s", ErrUnknownTarget, name)
 }
 
-// Snapshot returns the snapshot of the schema.
-func (d *Dumper) Snapshot() *dbdump.Snapshot {
-	return d.snap
-}
-
 // Plan returns what the dump does with each column.
 func (d *Dumper) Plan() (Plan, error) {
 	p, err := dbdump.MakePlan(d.snap, d.target, d.policy)
