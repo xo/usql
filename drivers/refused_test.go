@@ -51,8 +51,8 @@ func TestRefusedCredential(t *testing.T) {
 			{"other", errors.New("boom"), false},
 		}},
 		{"cassandra://user:x@localhost/keyspace", []refusedTest{
-			{"sentinel", cassandra.ErrAuthentication, true},
-			{"wrapped", fmt.Errorf("connecting: %w", cassandra.ErrAuthentication), true},
+			{"sentinel of dbimp", dbimp.ErrAuthentication, true},
+			{"wrapped", fmt.Errorf("connecting: %w", dbimp.ErrAuthentication), true},
 			{"other error of the driver", cassandra.ErrConnectorClosed, false},
 			{"other", errors.New("Provided username and/or password are incorrect"), false},
 		}},

@@ -3,7 +3,7 @@ module github.com/xo/usql
 go 1.27.4
 
 require (
-	github.com/SAP/go-hdb v1.23.2
+	github.com/SAP/go-hdb v1.23.3
 	github.com/VoltDB/voltdb-client-go v1.0.19
 	github.com/apache/arrow-go/v18 v18.9.0
 	github.com/chaisql/chai v0.18.0
@@ -17,25 +17,25 @@ require (
 	github.com/kenshaw/rasterm v0.3.1
 	github.com/lib/pq v1.12.3
 	github.com/mattn/go-isatty v0.0.24
-	github.com/mattn/go-runewidth v0.0.31
+	github.com/mattn/go-runewidth v0.0.32
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/mithrandie/csvq v1.18.1
 	github.com/mithrandie/csvq-driver v1.7.0
 	github.com/nakagami/firebirdsql v0.9.24
 	github.com/vertica/vertica-sql-go v1.4.0
-	github.com/xo/cassandra v0.2.6
-	github.com/xo/dbfwd v0.3.2
-	github.com/xo/dbimp v0.26.1
+	github.com/xo/cassandra v0.3.0
+	github.com/xo/dbfwd v0.3.3
+	github.com/xo/dbimp v0.26.2
 	github.com/xo/dbmeta v0.54.1
 	github.com/xo/dburl v0.59.2
-	github.com/xo/odbc v0.4.1
-	github.com/xo/oracle v0.4.2
-	github.com/xo/ox v0.9.0
+	github.com/xo/odbc v0.4.2
+	github.com/xo/oracle v0.4.4
+	github.com/xo/ox v0.9.1
 	github.com/xo/rline v0.18.0
 	github.com/xo/rline/config v0.2.0
-	github.com/xo/sqlite3wasm v0.1.0
-	github.com/xo/tblfmt v0.24.1
+	github.com/xo/sqlite3wasm v0.1.1
+	github.com/xo/tblfmt v0.25.1
 	github.com/xo/transit v0.8.2
 	github.com/xo/transit/grammars/clickhouse v0.8.2
 	github.com/xo/transit/grammars/cql v0.8.2
@@ -52,10 +52,10 @@ require (
 	github.com/xo/transit/grammars/usql v0.8.2
 	github.com/xo/transit/grammars/ydb v0.8.2
 	github.com/xo/transit/styles v0.8.2
-	github.com/xo/zuzu v0.12.0
-	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.0
+	github.com/xo/zuzu v0.12.2
+	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.1
 	github.com/yookoala/realpath v1.0.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -146,7 +146,7 @@ require (
 	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/xo/hail/pattern v0.1.0 // indirect
 	github.com/xo/inputrc v0.11.6 // indirect
-	github.com/xo/okage v0.26.0 // indirect
+	github.com/xo/okage v0.26.1 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20261203151458-31e18c080d07 // indirect
 	github.com/zeebo/xxh3 v1.2.0 // indirect
@@ -159,15 +159,15 @@ require (
 	go.uber.org/mock v0.6.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf // indirect
-	golang.org/x/image v0.48.0 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/image v0.49.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
-	google.golang.org/grpc v1.85.0 // indirect
+	google.golang.org/grpc v1.85.1 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	howett.net/plist v1.0.1 // indirect

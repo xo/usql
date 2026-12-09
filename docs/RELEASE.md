@@ -63,9 +63,9 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.2, dbmeta v0.54.1, dburl v0.59.2, ox v0.9.0,
-tblfmt v0.24.1, transit v0.8.2, rline v0.18.0, rasterm v0.3.1 and zuzu
-v0.12.0, all in `go.mod`.
+usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.59.2, ox v0.9.1,
+tblfmt v0.25.1, transit v0.8.2, rline v0.18.0, rasterm v0.3.1 and zuzu
+v0.12.2, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -723,7 +723,10 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   `_loc=auto` or `_timezone=Local` still gets the old reading.
 - An aligned table measures a cell by grapheme cluster (tblfmt v0.19.2), so
   an emoji with a skin tone, a flag, a keycap or U+FE0F keeps its column
-  aligned (W63).
+  aligned (W63). From tblfmt v0.25.0, go-runewidth v0.0.32 gives the width,
+  and tblfmt has no emoji code of its own. U+1F3F3 U+FE0F U+200D with nothing
+  joined after it is now 2 columns wide, so its column has 1 column less of
+  padding.
 - Every format writes what psql 18 writes (tblfmt v0.21.0). An aligned table
   has no space after its last column, a tab becomes spaces, a result with
   columns and no rows has its header, and expanded, html and asciidoc output
@@ -825,7 +828,11 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   database no longer gets `default`. The driver has no transactions, and
   writes each argument into the text of the statement. Impala does not
   report how many rows a statement changed.
-- Oracle moves from sijms/go-ora to `github.com/xo/oracle` v0.4.2, pure Go.
+- Oracle moves from sijms/go-ora to `github.com/xo/oracle` v0.4.4, pure Go.
+  PL/SQL that raises `NO_DATA_FOUND` now prints ORA-01403, where go-ora
+  reported no error, so a script with `ON_ERROR_STOP` set stops there
+  (xo/oracle v0.4.3, sijms/go-ora#798). A batch that waits on a lock returns
+  on Oracle 19c, and a batch of 65,536 rows runs.
   A wrong user or password now prints ORA-01017, where go-ora printed
   "message code error", and usql prompts for the password. An error no longer
   ends with the line " error occur at position: N". The driver
