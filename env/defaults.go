@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/xo/usql/text"
@@ -41,12 +40,12 @@ func CreateConfigDir() (string, error) {
 // dir does not exist. The files can come to hold passwords, so only the user
 // can read them.
 func createConfigDir(dir string) (bool, error) {
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+	if err := MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return false, err
 	}
 	// Mkdir fails when dir exists, so that a directory that another usql
 	// made at the same time is left alone
-	switch err := os.Mkdir(dir, 0o700); {
+	switch err := files.Mkdir(dir, 0o700); {
 	case errors.Is(err, fs.ErrExist):
 		return false, nil
 	case err != nil:
@@ -68,7 +67,7 @@ func createConfigDir(dir string) (bool, error) {
 
 // writeNew writes data to the file name, which must not exist.
 func writeNew(name string, data []byte) error {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := CreateNew(name, 0o600)
 	if err != nil {
 		return err
 	}

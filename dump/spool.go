@@ -1,11 +1,14 @@
 package dump
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"os"
 	"time"
+
+	"github.com/xo/usql/env"
 )
 
 // Waits are the pauses before each new try of a dump that failed while it
@@ -45,16 +48,13 @@ func Retryable(err error) error {
 // pause of waits. The file can be read by its owner only, because it holds the
 // rows of the database, and Spool removes it.
 func Spool(ctx context.Context, w io.Writer, waits []time.Duration, write func(io.Writer) error, again func(error, time.Duration)) error {
-	f, err := os.CreateTemp("", "usql-dump-*.sql")
+	sp, err := newSpool()
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = f.Close()
-		_ = os.Remove(f.Name())
-	}()
+	defer sp.remove()
 	for i := 0; ; i++ {
-		err := write(f)
+		err := write(sp)
 		if err == nil {
 			break
 		}
@@ -70,16 +70,85 @@ func Spool(ctx context.Context, w io.Writer, waits []time.Duration, write func(i
 			return ctx.Err()
 		case <-time.After(waits[i]):
 		}
-		if err := f.Truncate(0); err != nil {
-			return err
-		}
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
+		if err := sp.reset(); err != nil {
 			return err
 		}
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	r, err := sp.reader()
+	if err != nil {
 		return err
 	}
-	_, err = io.Copy(w, f)
+	_, err = io.Copy(w, r)
 	return err
+}
+
+// spool holds a dump until it is complete.
+type spool interface {
+	io.Writer
+	// reset empties the spool.
+	reset() error
+	// reader returns the dump from its start.
+	reader() (io.Reader, error)
+	// remove throws the spool away.
+	remove()
+}
+
+// newSpool returns a temporary file, or a buffer in memory where usql does
+// not reach the files of the process, such as in a browser.
+func newSpool() (spool, error) {
+	if !env.ProcessFiles() {
+		return new(memSpool), nil
+	}
+	f, err := os.CreateTemp("", "usql-dump-*.sql")
+	if err != nil {
+		return nil, err
+	}
+	return fileSpool{f}, nil
+}
+
+// fileSpool is a spool in a temporary file.
+type fileSpool struct {
+	*os.File
+}
+
+// reset satisfies spool.
+func (f fileSpool) reset() error {
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	_, err := f.Seek(0, io.SeekStart)
+	return err
+}
+
+// reader satisfies spool.
+func (f fileSpool) reader() (io.Reader, error) {
+	_, err := f.Seek(0, io.SeekStart)
+	return f.File, err
+}
+
+// remove satisfies spool.
+func (f fileSpool) remove() {
+	_ = f.Close()
+	_ = os.Remove(f.Name())
+}
+
+// memSpool is a spool in memory.
+type memSpool struct {
+	bytes.Buffer
+}
+
+// reset satisfies spool.
+func (m *memSpool) reset() error {
+	m.Reset()
+	return nil
+}
+
+// reader satisfies spool.
+func (m *memSpool) reader() (io.Reader, error) {
+	return &m.Buffer, nil
+}
+
+// remove satisfies spool.
+func (m *memSpool) remove() {
+	m.Reset()
 }

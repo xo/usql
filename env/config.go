@@ -372,7 +372,7 @@ func hidePasswords(vals []string) []string {
 // the file, the line and the setting. isCommand reports whether a meta command
 // of usql has a name, which an alias cannot take.
 func (v *Variables) LoadConfig(name string, isCommand func(string) bool) []error {
-	buf, err := os.ReadFile(name)
+	buf, err := ReadFile(name)
 	if err != nil {
 		return []error{err}
 	}

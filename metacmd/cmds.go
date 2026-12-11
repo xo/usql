@@ -613,7 +613,7 @@ func Write(p *Params) error {
 		return text.ErrMissingRequiredArgument
 	}
 	s := buffer(p, raw)
-	return os.WriteFile(name, []byte(strings.TrimSuffix(s, "\n")+"\n"), 0o644)
+	return env.WriteFile(name, []byte(strings.TrimSuffix(s, "\n")+"\n"), 0o644)
 }
 
 // buffer returns the query buffer, or the last query that ran when the buffer
@@ -676,7 +676,7 @@ func SaveHistory(p *Params) error {
 	for _, entry := range entries {
 		b.WriteString(entry + "\n")
 	}
-	if err := os.WriteFile(name, []byte(b.String()), 0o600); err != nil {
+	if err := env.WriteFile(name, []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("\\s: %w", err)
 	}
 	p.Handler.Print(text.HistoryWritten, name)
@@ -776,7 +776,7 @@ func Out(p *Params) error {
 	if pipe[0] == '|' {
 		out, _, err = env.Pipe(p.Handler.IO(), p.Handler.IO().Stderr(), pipe[1:])
 	} else {
-		out, err = os.OpenFile(pipe, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0o644)
+		out, err = env.Create(pipe)
 	}
 	if err != nil {
 		return err

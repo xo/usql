@@ -945,6 +945,11 @@ the XDG Base Directory specification on Linux and other Unix systems.
   Another program runs usql with `cli.Main`, and gives it the command line,
   the streams, a terminal, the directory and the environment. The demo of
   usql.app runs usql this way, inside the hail shell in a browser (W84).
+  `cli.Config` also gives usql the files that it reads and writes, and what
+  runs its programs, such as the shell of `\!` and the editor (W94). The
+  demo gives usql the files and the programs of the shell, so that `\i`,
+  `\o`, `\w`, `\cd`, `\!` and `\e` work in the browser. The history file
+  and the pager still use the process.
 - On PostgreSQL, CockroachDB, CrateDB and Redshift, usql names itself as the
   application, as psql does: the server shows `usql` in
   `pg_stat_activity` and `\dconfig` (W46). An `application_name` in the URL

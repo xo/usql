@@ -5732,16 +5732,18 @@ request to another host.
    `app.Main` with an applet that runs `cli.Main`. hail's packer builds it
    with Go and writes the page. A page of the site loads the demo.
 
-What `cli` does not give yet, for a later step:
+What `cli` did not give, for a later step:
 
-- The files of the shell. usql reaches files through `os`, which reaches
-  none in a browser. So `\i`, `\o`, `\w` and `\copy` fail there, the
-  history and `config.yaml` stay in memory, and usql reads no `init.sql`. The fix is an interface of
-  usql's own for files, which the program of the demo adapts to the files of
-  the applet.
-- A way to run a program. `\!`, the pager and the editor fail in the
+- The files of the shell. usql reached files through `os`, which reaches
+  none in a browser. So `\i`, `\o`, `\w` and `\copy` failed there, the
+  history and `config.yaml` stayed in memory, and usql read no `init.sql`.
+  The fix is an interface of usql's own for files, which the program of the
+  demo adapts to the files of the applet. W94 did it on 2026-12-12, except
+  for the history file.
+- A way to run a program. `\!`, the pager and the editor failed in the
   browser. The fix is a func that runs a command line, which the program of
-  the demo maps to the runner of the applet.
+  the demo maps to the runner of the applet. W94 did it on 2026-12-12,
+  except for the pager.
 
 ## W85. A one-character answer to `\prompt` deletes a line of the history: Done
 
@@ -6539,3 +6541,63 @@ those out saves 0.5 MiB or less.
            0.4  github.com/xo/ox
 
 Every other module of that build is 0.3 MiB or less.
+
+## W94. The files and the programs of the caller of Main: Done
+
+Source: on 2026-12-12 the maintainer said that the browser demo felt
+completely broken, and asked that usql do what hail did for its browser
+build. hail gave its page the files of a Linux system and a user (hail's
+W135 and W136).
+
+Before, in the demo on usql.app, `\!` failed with `no SHELL available`,
+and `\cd`, `\o FILE` and `\w` failed with `not implemented on js`. usql
+reached files and programs through `os` and `os/exec`, which reach none in
+a browser. W84 named the fix: an interface of usql's own for files, and one
+that runs a program.
+
+What changed:
+
+- `env/system.go` holds the interface `Files`, for the files that usql
+  reads and writes, and `Runner`, which runs a program and finds one on the
+  path. Their defaults are the files and the programs of the process, so
+  that the binary does as before. Every file and program of usql goes
+  through them: `\i`, `\o`, `\w`, `\s`, `\cd`, `\!`, `\e`, a backtick,
+  `\o |`, `-o`, `--dump` to a file, `\chart file=`, the completion of a
+  file name, `config.yaml`, `init.sql` and the password command.
+- `cli.Config` gives them, in the fields `Files` and `Runner` (D9). `Main`
+  also gives `Stdin`, `Stdout` and `Stderr` to the shell of `\!` and to the
+  editor, where they used the streams of the process.
+- `\cd` changes the directory of `Files`, and a program starts in it. In
+  the process, it is still the directory of the process.
+- A dump that `Spool` holds stays in memory where `Files` is not the files
+  of the process.
+- With no `editor` setting, `\e` reads `EDITOR` and `VISUAL` when it runs.
+  In a browser the process has no environment when the defaults are made.
+
+`TestMainWithFilesAndRunnerOfTheCaller` runs `Main` with files in memory
+and a runner that records each program. It checks that `\i`, `\o`, `\cd`
+and `\!` reach them, and that the directory of the process does not change.
+
+usql-site adapts the invocation of hail to both, in `demo/system.go`. In
+the page on 2026-12-12, built from the local checkouts of usql and of hail
+at b7edf25, `\cd`, `\o FILE`, `\w`, `\i`, `\! pwd` and a backtick worked,
+and the first start wrote `~/.config/usql` in the files of the shell.
+
+What is left:
+
+1. The history file. rline opens it with `os`, so it stays in memory where
+   `Files` is not the files of the process. rline would need a file system
+   of the caller.
+2. The pager. It lends the terminal of the process to the pager as an
+   `*os.File`, which a browser does not have.
+3. In the page, `\! ls` failed with `cannot execute: this build of hail
+   cannot start a process`. The `sh` that usql starts through the runner of
+   the shell ran builtins but no applets. hail fixed it the same day, in its
+   commit 7d28809. Then `\! ls`, a backtick and `\o | tr` ran applets.
+4. `\e` failed in the page with `nano: the standard output is not a
+   terminal`. The `sh` that the shell starts saw no terminal. hail fixed it
+   the same day, in its commit 6b5b27d. Then nano opened the file of `\e`,
+   and usql read the file back after nano saved it.
+5. While nano runs under usql, some typed keys go to usql and not to nano.
+   The terminal session that usql holds keeps taking keys of the console.
+   hail was asked on 2026-12-12.

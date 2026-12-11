@@ -17,6 +17,7 @@ import (
 
 	"github.com/xo/rline"
 	"github.com/xo/usql/drivers"
+	"github.com/xo/usql/env"
 	"github.com/xo/usql/handler"
 	"github.com/xo/usql/internal"
 	"github.com/xo/usql/text"
@@ -43,11 +44,29 @@ type Config struct {
 	// Main replaces the environment of the process with Env while usql
 	// runs, and puts the old environment back when usql ends.
 	Env []string
+	// Files is the file system that usql reads and writes, such as the
+	// files of \i, \o and \w, config.yaml and init.sql. When it is nil,
+	// usql uses the files of the process. A Files of the caller holds no
+	// history file, because the line editor writes it through the os
+	// package.
+	Files env.Files
+	// Runner runs the shell of \!, of a backtick and of \o |, the editor
+	// and the password command. When it is nil, usql runs the programs of
+	// the process. They get Stdin, Stdout and Stderr.
+	Runner env.Runner
 }
 
 // Main runs usql as the command usql does, and returns its exit status.
 func Main(ctx context.Context, cfg Config) int {
 	cfg = cfg.withDefaults()
+	env.SetFiles(cfg.Files)
+	env.SetRunner(cfg.Runner)
+	env.SetStdio(cfg.Stdin, cfg.Stdout, cfg.Stderr)
+	defer func() {
+		env.SetFiles(nil)
+		env.SetRunner(nil)
+		env.SetStdio(nil, nil, nil)
+	}()
 	if cfg.Env != nil {
 		defer setEnviron(os.Environ())
 		setEnviron(cfg.Env)

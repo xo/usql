@@ -67,22 +67,27 @@ func Chdir(u *user.User, path string) error {
 	} else {
 		path = u.HomeDir
 	}
-	return os.Chdir(path)
+	return files.Chdir(path)
 }
 
 // OpenFile opens a file for read (os.O_RDONLY), returning the full, expanded
 // path of the file. Callers are responsible for closing the returned file.
-func OpenFile(u *user.User, path string) (string, *os.File, error) {
+// In the files of the process, the path has no symbolic link.
+func OpenFile(u *user.User, path string) (string, File, error) {
 	// the errors name the path as it was given, as psql names it
 	name := path
-	path, err := filepath.EvalSymlinks(passfile.Expand(u.HomeDir, path))
-	switch {
-	case err != nil && os.IsNotExist(err):
-		return "", nil, fmt.Errorf("%s: %w", name, text.ErrNoSuchFileOrDirectory)
-	case err != nil:
-		return "", nil, err
+	path = passfile.Expand(u.HomeDir, path)
+	if ProcessFiles() {
+		var err error
+		path, err = filepath.EvalSymlinks(path)
+		switch {
+		case err != nil && os.IsNotExist(err):
+			return "", nil, fmt.Errorf("%s: %w", name, text.ErrNoSuchFileOrDirectory)
+		case err != nil:
+			return "", nil, err
+		}
 	}
-	fi, err := os.Stat(path)
+	fi, err := files.Stat(path)
 	switch {
 	case err != nil && os.IsNotExist(err):
 		return "", nil, fmt.Errorf("%s: %w", name, text.ErrNoSuchFileOrDirectory)
@@ -91,7 +96,7 @@ func OpenFile(u *user.User, path string) (string, *os.File, error) {
 	case fi.IsDir():
 		return "", nil, fmt.Errorf("%s: %w", name, text.ErrCannotIncludeDirectories)
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY, 0)
+	f, err := files.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {
 		return "", nil, err
 	}
@@ -106,7 +111,12 @@ func OpenFile(u *user.User, path string) (string, *os.File, error) {
 func EditFile(u *user.User, path, line string, buf []byte) ([]byte, error) {
 	ed, _ := vars.Setting("editor")
 	if ed == "" {
-		vi, err := exec.LookPath("vi")
+		// the environment can come after the defaults, as in a browser,
+		// where a caller of Main gives it
+		ed, _ = Getenv("EDITOR", "VISUAL")
+	}
+	if ed == "" {
+		vi, err := runner.LookPath("vi")
 		if err != nil {
 			return nil, text.ErrNoEditorDefined
 		}
@@ -115,7 +125,7 @@ func EditFile(u *user.User, path, line string, buf []byte) ([]byte, error) {
 	if path != "" {
 		path = passfile.Expand(u.HomeDir, path)
 	} else {
-		f, err := os.CreateTemp("", text.CommandLower()+".*.sql")
+		f, err := CreateTemp("", text.CommandLower()+".*.sql")
 		if err != nil {
 			return nil, err
 		}
@@ -142,13 +152,15 @@ func EditFile(u *user.User, path, line string, buf []byte) ([]byte, error) {
 	if shell == "" {
 		return nil, text.ErrNoShellAvailable
 	}
-	c := exec.Command(shell, param, cmd)
-	c.Stdin, c.Stdout, c.Stderr, c.Env = os.Stdin, os.Stdout, os.Stderr, vars.Environ()
-	if err := c.Run(); err != nil {
+	if _, err := run(context.Background(), Command{
+		Args:  []string{shell, param, cmd},
+		Stdin: stdin, Stdout: stdout, Stderr: stderr,
+		Env: vars.Environ(),
+	}); err != nil {
 		return nil, err
 	}
 	// read
-	buf, err := os.ReadFile(path)
+	buf, err := ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -250,14 +262,14 @@ func Getshell() (string, string) {
 	}
 	// look up path for "cmd.exe" if no other SHELL
 	if shell == "" && runtime.GOOS == "windows" {
-		shell, _ = exec.LookPath("cmd.exe")
+		shell, _ = runner.LookPath("cmd.exe")
 		if shell != "" {
 			param = "/c"
 		}
 	}
 	// lookup path for "sh" if no other SHELL
 	if shell == "" {
-		shell, _ = exec.LookPath("sh")
+		shell, _ = runner.LookPath("sh")
 		if shell != "" {
 			param = "-c"
 		}
@@ -272,7 +284,7 @@ func Getshell() (string, string) {
 func Shell(s string) error {
 	shell, param := Getshell()
 	if shell == "" {
-		setShellResult(text.ErrNoShellAvailable)
+		setShellResult(-1)
 		return text.ErrNoShellAvailable
 	}
 	s = strings.TrimSpace(s)
@@ -281,18 +293,20 @@ func Shell(s string) error {
 		params = append(params, param, s)
 	}
 	// drop to shell
-	cmd := exec.Command(shell, params...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = os.Stdin, os.Stdout, os.Stderr, vars.Environ()
-	setShellResult(cmd.Run())
+	code, _ := run(context.Background(), Command{
+		Args:  append([]string{shell}, params...),
+		Stdin: stdin, Stdout: stdout, Stderr: stderr,
+		Env: vars.Environ(),
+	})
+	setShellResult(code)
 	return nil
 }
 
-// setShellResult sets SHELL_ERROR and SHELL_EXIT_CODE from err, the error of
-// a shell command that ran, as psql sets them. SHELL_ERROR is true when the
+// setShellResult sets SHELL_ERROR and SHELL_EXIT_CODE from code, the exit
+// status of a shell command, as psql sets them. SHELL_ERROR is true when the
 // command failed. SHELL_EXIT_CODE is the exit status of the command, 128 plus
 // the number of the signal that ended it, or -1 when it could not start.
-func setShellResult(err error) {
-	code := exitCode(err)
+func setShellResult(code int) {
 	vars.vars["SHELL_ERROR"] = strconv.FormatBool(code != 0)
 	vars.vars["SHELL_EXIT_CODE"] = strconv.Itoa(code)
 }
@@ -316,19 +330,18 @@ func exitCode(err error) int {
 	return ee.ExitCode()
 }
 
-// Pipe starts a command and returns its input for writing.
-func Pipe(stdout, stderr io.Writer, c string) (io.WriteCloser, *exec.Cmd, error) {
+// Pipe starts a command and returns its input for writing, which the caller
+// closes, and the Waiter of the command.
+func Pipe(stdout, stderr io.Writer, c string) (io.WriteCloser, Waiter, error) {
 	shell, param := Getshell()
 	if shell == "" {
 		return nil, nil, text.ErrNoShellAvailable
 	}
-	cmd := exec.Command(shell, param, c)
-	cmd.Stdout, cmd.Stderr, cmd.Env = stdout, stderr, vars.Environ()
-	out, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, nil, err
-	}
-	return out, cmd, cmd.Start()
+	return pipe(Command{
+		Args:   []string{shell, param, c},
+		Stdout: stdout, Stderr: stderr,
+		Env: vars.Environ(),
+	})
 }
 
 // Exec executes s using the user's shell / COMSPEC with -c (or /c) and
@@ -346,16 +359,20 @@ func Exec(s string) (string, error) {
 	}
 	shell, param := Getshell()
 	if shell == "" {
-		setShellResult(text.ErrNoShellAvailable)
+		setShellResult(-1)
 		return "", text.ErrNoShellAvailable
 	}
-	cmd := exec.Command(shell, param, s)
-	cmd.Env = vars.Environ()
-	buf, err := cmd.CombinedOutput()
-	setShellResult(err)
+	var out bytes.Buffer
+	code, err := run(context.Background(), Command{
+		Args:   []string{shell, param, s},
+		Stdout: &out, Stderr: &out,
+		Env: vars.Environ(),
+	})
+	setShellResult(code)
 	if err != nil {
 		return "", err
 	}
+	buf := out.Bytes()
 	// remove ending \r\n
 	buf = bytes.TrimSuffix(buf, lineend)
 	buf = bytes.TrimSuffix(buf, []byte{'\r'})
@@ -376,25 +393,26 @@ func ReadPassword(ctx context.Context, command string, input []byte, stderr io.W
 	}
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(tctx, shell, param, command)
-	cmd.Stdin, cmd.Stderr, cmd.Env = bytes.NewReader(input), stderr, vars.Environ()
 	// a program that the command started, and that keeps the output of the
 	// command open, does not keep usql waiting after the command ends
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	var out bytes.Buffer
+	code, err := run(tctx, Command{
+		Args:  []string{shell, param, command},
+		Stdin: bytes.NewReader(input), Stdout: &out, Stderr: stderr,
+		Env: vars.Environ(),
+	})
 	if err != nil {
-		var ee *exec.ExitError
 		switch {
 		case ctx.Err() != nil:
 			return "", ctx.Err()
 		case tctx.Err() != nil:
 			return "", fmt.Errorf(text.PasswordCommandTimeout, command, timeout)
-		case errors.As(err, &ee):
+		case code > 0:
 			return "", nil
 		}
 		return "", fmt.Errorf(text.PasswordCommandFailed, command, err)
 	}
-	line, _, _ := bytes.Cut(out, lineend)
+	line, _, _ := bytes.Cut(out.Bytes(), lineend)
 	return string(bytes.TrimSuffix(line, []byte{'\r'})), nil
 }
 

@@ -4,7 +4,6 @@ package complete
 
 import (
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -944,7 +943,7 @@ func (c completer) getNames(kind Kind, f Filter) []string {
 func completeFromFiles(text []rune) [][]rune {
 	// TODO handle quotes properly
 	dir := filepath.Dir(string(text))
-	dirs, err := os.ReadDir(dir)
+	dirs, err := env.ReadDir(dir)
 	if err != nil {
 		return nil
 	}

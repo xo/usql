@@ -3,11 +3,20 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"io/fs"
+	"os"
+	"path"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/go-git/go-billy/v5"
+	"github.com/go-git/go-billy/v5/memfs"
+	"github.com/go-git/go-billy/v5/util"
+	"github.com/xo/usql/env"
 )
 
 // memTerminal is a terminal in memory, as a page in a browser gives one. The
@@ -86,5 +95,165 @@ func TestMainOnATerminalOfTheCaller(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("the terminal does not hold %q:\n%s", want, out)
 		}
+	}
+}
+
+// memFiles is a file system in memory, as the shell of the browser demo
+// gives one.
+type memFiles struct {
+	fs  billy.Filesystem
+	dir string
+}
+
+// abs returns name as an absolute path.
+func (m *memFiles) abs(name string) string {
+	if path.IsAbs(name) {
+		return path.Clean(name)
+	}
+	return path.Join(m.dir, name)
+}
+
+// OpenFile satisfies env.Files.
+func (m *memFiles) OpenFile(name string, flag int, perm fs.FileMode) (env.File, error) {
+	return m.fs.OpenFile(m.abs(name), flag, perm)
+}
+
+// Stat satisfies env.Files.
+func (m *memFiles) Stat(name string) (fs.FileInfo, error) {
+	return m.fs.Stat(m.abs(name))
+}
+
+// ReadDir satisfies env.Files.
+func (m *memFiles) ReadDir(name string) ([]fs.DirEntry, error) {
+	infos, err := m.fs.ReadDir(m.abs(name))
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]fs.DirEntry, len(infos))
+	for i, fi := range infos {
+		entries[i] = fs.FileInfoToDirEntry(fi)
+	}
+	return entries, nil
+}
+
+// Mkdir satisfies env.Files.
+func (m *memFiles) Mkdir(name string, perm fs.FileMode) error {
+	return m.fs.MkdirAll(m.abs(name), perm)
+}
+
+// Rename satisfies env.Files.
+func (m *memFiles) Rename(oldname, newname string) error {
+	return m.fs.Rename(m.abs(oldname), m.abs(newname))
+}
+
+// Remove satisfies env.Files.
+func (m *memFiles) Remove(name string) error {
+	return m.fs.Remove(m.abs(name))
+}
+
+// Getwd satisfies env.Files.
+func (m *memFiles) Getwd() (string, error) {
+	return m.dir, nil
+}
+
+// Chdir satisfies env.Files.
+func (m *memFiles) Chdir(dir string) error {
+	fi, err := m.Stat(dir)
+	switch {
+	case err != nil:
+		return err
+	case !fi.IsDir():
+		return fmt.Errorf("%s: not a directory", dir)
+	}
+	m.dir = m.abs(dir)
+	return nil
+}
+
+// TempDir satisfies env.Files.
+func (m *memFiles) TempDir() string {
+	return "/tmp"
+}
+
+// read returns the content of the file name, or its error.
+func (m *memFiles) read(name string) string {
+	buf, err := util.ReadFile(m.fs, name)
+	if err != nil {
+		return err.Error()
+	}
+	return string(buf)
+}
+
+// fakeRunner records the programs that usql runs, and runs none.
+type fakeRunner struct {
+	ran []env.Command
+}
+
+// Run satisfies env.Runner.
+func (r *fakeRunner) Run(_ context.Context, c env.Command) (int, error) {
+	r.ran = append(r.ran, c)
+	fmt.Fprintln(c.Stdout, "ran", strings.Join(c.Args, " "))
+	return 0, nil
+}
+
+// LookPath satisfies env.Runner.
+func (r *fakeRunner) LookPath(file string) (string, error) {
+	return "/bin/" + file, nil
+}
+
+// TestMainWithFilesAndRunnerOfTheCaller runs usql with the files and the
+// runner of its caller, as the shell of the browser demo gives them. \i,
+// \o, \cd and \! reach the files and the programs of the caller, and not
+// those of the process.
+func TestMainWithFilesAndRunnerOfTheCaller(t *testing.T) {
+	files := &memFiles{fs: memfs.New(), dir: "/home/demo"}
+	if err := files.fs.MkdirAll("/home/demo/sub", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := util.WriteFile(files.fs, "/home/demo/in.sql", []byte("\\echo included\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := new(fakeRunner)
+	var stdout, stderr bytes.Buffer
+	code := Main(context.Background(), Config{
+		Args: []string{
+			"usql", "-X",
+			"-c", `\i in.sql`,
+			"-c", `\o out.txt`,
+			"-c", `\qecho written`,
+			"-c", `\o`,
+			"-c", `\cd sub`,
+			"-c", `\! echo hi`,
+			"-c", `\o rel.txt`,
+			"-c", `\qecho relative`,
+		},
+		Stdin:  strings.NewReader(""),
+		Stdout: &stdout,
+		Stderr: &stderr,
+		Dir:    "/home/demo",
+		Env:    []string{"HOME=/home/demo", "USER=demo", "SHELL=/bin/sh"},
+		Files:  files,
+		Runner: runner,
+	})
+	if code != 0 {
+		t.Fatalf("exit status %d, want 0\nstderr:\n%s", code, stderr.String())
+	}
+	if got := stdout.String(); !strings.Contains(got, "included\n") || !strings.Contains(got, "ran /bin/sh -c echo hi\n") {
+		t.Errorf("stdout = %q, want the line of in.sql and the line of the runner", got)
+	}
+	if got := files.read("/home/demo/out.txt"); got != "written\n" {
+		t.Errorf("out.txt = %q, want %q", got, "written\n")
+	}
+	if got := files.read("/home/demo/sub/rel.txt"); got != "relative\n" {
+		t.Errorf("sub/rel.txt = %q, want %q", got, "relative\n")
+	}
+	if len(runner.ran) != 1 || runner.ran[0].Dir != "/home/demo/sub" {
+		t.Errorf("the runner ran %+v, want one program in /home/demo/sub", runner.ran)
+	}
+	if now, _ := os.Getwd(); now != wd {
+		t.Errorf("the working directory of the process changed from %s to %s", wd, now)
 	}
 }

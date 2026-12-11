@@ -3,10 +3,10 @@ package dump
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 
+	"github.com/xo/usql/env"
 	"github.com/xo/usql/text"
 )
 
@@ -147,7 +147,7 @@ func LookupFlag(name string) (Flag, bool) {
 // directory, which replaces name only when write returns no error. The file
 // can be read by its owner only, because it holds the rows of the database.
 func WriteFile(name string, write func(io.Writer) error) error {
-	f, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".*")
+	f, err := env.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".*")
 	if err != nil {
 		return err
 	}
@@ -157,10 +157,10 @@ func WriteFile(name string, write func(io.Writer) error) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(tmp, name)
+		err = env.Rename(tmp, name)
 	}
 	if err != nil {
-		_ = os.Remove(tmp)
+		_ = env.Remove(tmp)
 	}
 	return err
 }

@@ -16,7 +16,6 @@ import (
 	"maps"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"os/user"
 	"path"
@@ -2246,7 +2245,7 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 		if err != nil {
 			return drawError(err)
 		}
-		if err := os.WriteFile(cfg.File, res, 0o644); err != nil {
+		if err := env.WriteFile(cfg.File, res, 0o644); err != nil {
 			return chartError(err)
 		}
 		// the message comes after the file is written, so that it never
@@ -2550,7 +2549,7 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 	}
 	delete(params, "timezone")
 	var pipe io.WriteCloser
-	var cmd *exec.Cmd
+	var cmd env.Waiter
 	if pipeName := params["pipe"]; pipeName != "" || h.out != nil {
 		if params["expanded"] == "auto" && params["columns"] == "" {
 			// don't rely on terminal size when piping output to a file or cmd
@@ -2560,7 +2559,7 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 			if pipeName[0] == '|' {
 				pipe, cmd, err = env.Pipe(h.l, h.l.Stderr(), pipeName[1:])
 			} else {
-				pipe, err = os.OpenFile(pipeName, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0o644)
+				pipe, err = env.Create(pipeName)
 			}
 			if err != nil {
 				return err

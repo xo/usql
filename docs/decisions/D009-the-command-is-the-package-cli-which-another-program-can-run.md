@@ -1,6 +1,6 @@
 # D9. The command is the package cli, which another program can run
 
-Status: Decided.
+Status: Decided. Amended on 2026-12-12 by W94.
 
 Before this decision, the code of the command usql was in package main, so
 no other program could import it. W84 left one question open: whether the
@@ -36,6 +36,12 @@ The first version of `Config` does not give usql the files of the shell or
 a way to run a program. In the browser, `\i`, `\o`, `\w`, `\copy`, `\!`,
 the pager and the editor report an error, the history and `config.yaml` stay
 in memory, and usql reads no `init.sql`. W84 holds that work.
+
+On 2026-12-12, W94 added the fields `Files` and `Runner` to `Config`.
+`Files` is the file system that usql reads and writes. `Runner` runs the
+shell of `\!`, the editor and the other programs of usql. A field that is
+not set gives the files or the programs of the process. The history file
+and the pager still use the process.
 
 Where the system cannot name the user, usql takes the user from `USER` and
 `HOME`. In a browser, `os/user` keeps the answer of its first call in the

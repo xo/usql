@@ -35,7 +35,7 @@ func run(ctx context.Context, cfg Config, args *arguments) error {
 	// get working directory
 	wd := cfg.Dir
 	if wd == "" {
-		if wd, err = os.Getwd(); err != nil {
+		if wd, err = env.Getwd(); err != nil {
 			return err
 		}
 	}
@@ -57,7 +57,7 @@ func run(ctx context.Context, cfg Config, args *arguments) error {
 	// at the first start at a terminal, make the configuration directory,
 	// with a config.yaml and an init.sql to fill in. A directory that exists
 	// stays as it is.
-	if interactive && !forceNonInteractive && osFiles {
+	if interactive && !forceNonInteractive && hasFiles() {
 		if dir, err := env.CreateConfigDir(); err != nil {
 			fmt.Fprintf(cfg.Stderr, text.ConfigDirNotCreated+"\n", dir, err)
 		}
@@ -172,7 +172,7 @@ func run(ctx context.Context, cfg Config, args *arguments) error {
 	}()
 	// -o sends the results to a file, as \o does
 	if args.Out != "" && !args.Dump {
-		f, err := os.OpenFile(args.Out, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0o644)
+		f, err := env.Create(args.Out)
 		if err != nil {
 			return err
 		}
@@ -202,9 +202,8 @@ func run(ctx context.Context, cfg Config, args *arguments) error {
 	if args.Dump {
 		return dumpTo(ctx, h, args.Out, args.DumpOptions, cfg.Stdout)
 	}
-	// init.sql. Where the os package reaches no files, there is no init.sql
-	// to read.
-	if !args.NoInit && osFiles {
+	// init.sql. Where usql reaches no files, there is no init.sql to read.
+	if !args.NoInit && hasFiles() {
 		if name := env.InitFile(u); name != "" {
 			// a statement of init.sql that fails writes its error where it
 			// runs, and usql goes on. The file fails only when on_error_stop
@@ -329,7 +328,7 @@ func applyConfig(name string, interactive bool, stderr io.Writer) (string, error
 	}
 	if name == "" {
 		name = defaultConfigFile()
-	} else if _, err := os.Stat(name); err != nil {
+	} else if _, err := env.Stat(name); err != nil {
 		return "", err
 	}
 	if name != "" {
@@ -378,11 +377,11 @@ func lineConfig(u *user.User, c config.Config, interactive bool, stderr io.Write
 		c.History.File = p.HistoryFile
 	}
 	c.History.File = passfile.Expand(u.HomeDir, c.History.File)
-	if !osFiles {
+	if !osFiles || !env.ProcessFiles() {
 		c.History.File, p.HistoryFile = "", ""
 	}
 	if c.History.File != "" && interactive {
-		if err := os.MkdirAll(filepath.Dir(c.History.File), 0o700); err != nil {
+		if err := env.MkdirAll(filepath.Dir(c.History.File), 0o700); err != nil {
 			fmt.Fprintf(stderr, text.HistoryNotSaved+"\n", err)
 			c.History.File, p.HistoryFile = "", ""
 		}
@@ -435,7 +434,7 @@ func defaultConfigFile() string {
 	}
 	for _, ext := range []string{".yaml", ".yml"} {
 		name := filepath.Join(dir, text.ConfigName+ext)
-		if _, err := os.Stat(name); err == nil {
+		if _, err := env.Stat(name); err == nil {
 			return name
 		}
 	}
@@ -580,4 +579,10 @@ func currentUser() (*user.User, error) {
 		return nil, err
 	}
 	return &user.User{Username: name, Name: name, HomeDir: home}, nil
+}
+
+// hasFiles reports whether usql reaches a file system: the files of the
+// process, or the files that the caller of Main gives.
+func hasFiles() bool {
+	return osFiles || !env.ProcessFiles()
 }

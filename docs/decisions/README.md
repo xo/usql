@@ -28,4 +28,4 @@ reference to one of theirs names the repository, as in "dburl's D22".
 | [D6](D006-every-setting-has-a-section-and-one-way-to-set-it.md) | Every setting has a section, and one way to set it | Decided. Amended on 2026-11-30 by W90 |
 | [D7](D007-a-release-builds-only-for-a-version-tag.md) | A release builds only for a version tag | Decided |
 | [D8](D008-the-first-start-at-a-terminal-writes-a-commented-configuration.md) | The first start at a terminal writes a commented configuration | Decided |
-| [D9](D009-the-command-is-the-package-cli-which-another-program-can-run.md) | The command is the package cli, which another program can run | Decided |
+| [D9](D009-the-command-is-the-package-cli-which-another-program-can-run.md) | The command is the package cli, which another program can run | Decided. Amended on 2026-12-12 by W94 |
