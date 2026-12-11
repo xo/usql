@@ -87,7 +87,10 @@ func parseDiagram(src []byte, lang charts.Language) (*zuzu.Chart, error) {
 	default:
 		return nil, fmt.Errorf("reading the diagram: unknown language %d", lang)
 	}
-	c, _, err := zuzu.Parse(src, zuzu.WithDialect(d))
+	// a table that no foreign key joins is a part of its own. Packing puts
+	// the parts in rows, where they would otherwise all be in one rank, as
+	// one row of a schema with no foreign keys
+	c, _, err := zuzu.Parse(src, zuzu.WithDialect(d), zuzu.WithPack(true))
 	if err != nil {
 		return nil, fmt.Errorf("reading the diagram: %w", err)
 	}

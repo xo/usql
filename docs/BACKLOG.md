@@ -6688,6 +6688,14 @@ What changed:
   `usql --help`. Now the error names the option and the help of the
   command, as in `\erd: option "file" has no value: \erd help lists the
   options`. An unknown option of `\erd` names `\erd help` too.
+- A schema whose tables have few or no foreign keys drew as one row of
+  tables, or one column with `syntax=dot`, because zuzu v0.12.4 put every
+  table that no line joins in the same rank. 35 tables with no foreign keys
+  made an image of 6598x138, which a terminal scaled to a thin strip that
+  looked like an empty line. The maintainer saw it on 2026-12-12 on a
+  PostgreSQL schema of 35 tables. zuzu v0.13.0 packs the unconnected parts
+  of a graph in rows (its D64), and usql passes `zuzu.WithPack(true)` for
+  both syntaxes. The same 35 tables are now 1125x868, a grid of 6 by 6.
 
 What is left:
 

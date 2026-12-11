@@ -2,6 +2,7 @@ package zuzu
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -98,5 +99,36 @@ func TestDrawDiagram(t *testing.T) {
 	}
 	if _, err := charts.DiagramSVG(ctx, []byte("erDiagram\n    a ||--\n"), charts.Mermaid, charts.DiagramOptions{}); err == nil {
 		t.Error("drawing a diagram that is not valid = nil error, want an error")
+	}
+}
+
+// TestDrawDiagramPacks draws 16 tables that no line joins, in each language,
+// and checks that they are packed in rows and not drawn in one rank.
+func TestDrawDiagramPacks(t *testing.T) {
+	var mermaid, dot strings.Builder
+	mermaid.WriteString("erDiagram\n")
+	dot.WriteString("digraph erd {\n")
+	for i := range 16 {
+		fmt.Fprintf(&mermaid, "    t%02d {\n        integer id PK\n        text name\n    }\n", i)
+		fmt.Fprintf(&dot, "    t%02d [shape=box, label=\"t%02d\\nid integer PK\\nname text\"];\n", i, i)
+	}
+	dot.WriteString("}\n")
+	ctx := context.Background()
+	for _, test := range []struct {
+		lang charts.Language
+		src  string
+	}{
+		{charts.Mermaid, mermaid.String()},
+		{charts.DOT, dot.String()},
+	} {
+		img, err := charts.DiagramImage(ctx, []byte(test.src), test.lang, charts.DiagramOptions{})
+		if err != nil {
+			t.Fatalf("drawing the image of %d: %v", test.lang, err)
+		}
+		// one rank of 16 tables is about 16 times as wide as it is high, or
+		// as high as it is wide
+		if w, h := img.Bounds().Dx(), img.Bounds().Dy(); w > 4*h || h > 4*w {
+			t.Errorf("the image of %d of 16 tables is %dx%d, want the tables packed in rows", test.lang, w, h)
+		}
 	}
 }

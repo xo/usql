@@ -53,7 +53,7 @@ require (
 	github.com/xo/transit/grammars/usql v0.9.0
 	github.com/xo/transit/grammars/ydb v0.9.0
 	github.com/xo/transit/styles v0.9.0
-	github.com/xo/zuzu v0.12.4
+	github.com/xo/zuzu v0.13.0
 	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.1
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0

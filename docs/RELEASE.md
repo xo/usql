@@ -65,7 +65,7 @@ Read these first. Some of them can stop the release.
 
 usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.60.0, ox v0.9.1,
 tblfmt v0.25.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
-v0.12.4, all in `go.mod`.
+v0.13.0, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -1342,7 +1342,8 @@ the XDG Base Directory specification on Linux and other Unix systems.
   keys. usql writes the diagram as a Mermaid `erDiagram` or, with
   `syntax=dot`, as Graphviz DOT, and `\erd source` writes that text. The
   default syntax is Mermaid, which the maintainer chose on 2026-12-12.
-  `size=WxH` sets the size of the image or of the SVG file.
+  `size=WxH` sets the size of the image or of the SVG file. Tables that no
+  foreign key joins are packed in rows, not drawn in one long row.
 
 ### `\copy` and dbmeta's loader
 

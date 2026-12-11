@@ -356,8 +356,8 @@ github.com/xo/transit/grammars/ydb v0.9.0 h1:KlhZ9zRUVbRg3HLBAQUXgBUHR6CEkm9iYi8
 github.com/xo/transit/grammars/ydb v0.9.0/go.mod h1:0BaJkxQmrj61zHIg5KC+V54L7Uw34D3VbnfWtl0Puyk=
 github.com/xo/transit/styles v0.9.0 h1:WRHRW40uVH4I+nTC853CQY4ZDBjPeqTk5Xq3rYdHHEI=
 github.com/xo/transit/styles v0.9.0/go.mod h1:VSvOlIHSFF048RVnU7zEGYO5TbgPt4d4IwGYqTa0C6g=
-github.com/xo/zuzu v0.12.4 h1:U70+l5FiHc9bZifHaSuOZR0+i7VxZBYQsmeiZ32kRgc=
-github.com/xo/zuzu v0.12.4/go.mod h1:p99YkzmK7kC2Q06Q/5WnpRa1bQNlWUUTB3U4CsqfNDg=
+github.com/xo/zuzu v0.13.0 h1:rnW7OXjyHkq1hrwmJ2ntDXy0VrijM5DurHH7a+oUdyU=
+github.com/xo/zuzu v0.13.0/go.mod h1:p99YkzmK7kC2Q06Q/5WnpRa1bQNlWUUTB3U4CsqfNDg=
 github.com/ydb-platform/ydb-go-genproto v0.0.0-20261203151458-31e18c080d07 h1:N6WIT09bqvXuKj7cqcGCIBQRtzeTzpTM3SJWXXCA0Sk=
 github.com/ydb-platform/ydb-go-genproto v0.0.0-20261203151458-31e18c080d07/go.mod h1:Er+FePu1dNUieD+XTMDduGpQuCPssK5Q4BjF+IIXJ3I=
 github.com/ydb-platform/ydb-go-sdk/v3 v3.159.1 h1:zXmJtqi1MGnNjCyeYCJpPaM1FGo8BBIHUC6QwUmvotQ=

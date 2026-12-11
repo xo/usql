@@ -2141,7 +2141,8 @@ it does not support, and usql does not report it.
 `\erd` draws an entity relationship diagram of the tables of the schema that
 the connection uses by default, such as `public` on PostgreSQL. Each table is a
 box with its columns, their types and their keys. Each foreign key is a line
-between two tables. `schema=NAME` draws another schema.
+between two tables. Tables that no foreign key joins are packed in rows.
+`schema=NAME` draws another schema.
 
 usql writes the diagram as the source of a Mermaid `erDiagram`, or of a graph
 of Graphviz DOT with `syntax=dot`, and zuzu draws it. `\erd source` writes the
