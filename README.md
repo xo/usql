@@ -1012,6 +1012,7 @@ Informational
   \sf[+] FUNCNAME                   show a function's definition
   \sv[+] VIEWNAME                   show a view's definition
   \ss[+] TABLE [k]                  show stats for the columns of a table
+  \erd [(OPTIONS)]                  draw an entity relationship diagram of the current schema
   \k[+] [OPTIONS] [SCOPE]           list databases in Kubernetes, with the URL for \c (OPTIONS:
                                     -A, -n NAMESPACE, --context NAME)
 
@@ -1126,7 +1127,7 @@ print.border 2
 vars.FOO                 'bar'
 vars.LAST_ERROR_MESSAGE  ''
 vars.LAST_ERROR_SQLSTATE '00000'
-vars.VERSION             'usql 0.0.0-dev on linux/amd64, compiled by go1.27.4'
+vars.VERSION             'usql 0.0.0-dev on linux/amd64, compiled by go1.27.5'
 vars.VERSION_NAME        '0.0.0-dev'
 vars.VERSION_NUM         '0'
 (not connected)=>
@@ -1345,7 +1346,7 @@ Script variables can be displayed with `\set`:
 FOO = 'bar'
 LAST_ERROR_MESSAGE = ''
 LAST_ERROR_SQLSTATE = '00000'
-VERSION = 'usql 0.0.0-dev on linux/amd64, compiled by go1.27.4'
+VERSION = 'usql 0.0.0-dev on linux/amd64, compiled by go1.27.5'
 VERSION_NAME = '0.0.0-dev'
 VERSION_NUM = '0'
 (not connected)=>
@@ -1581,7 +1582,7 @@ LAST_ERROR_SQLSTATE = '00000'
 MYVAR = 'Linux'
 SHELL_ERROR = 'false'
 SHELL_EXIT_CODE = '0'
-VERSION = 'usql 0.0.0-dev on linux/amd64, compiled by go1.27.4'
+VERSION = 'usql 0.0.0-dev on linux/amd64, compiled by go1.27.5'
 VERSION_NAME = '0.0.0-dev'
 VERSION_NUM = '0'
 (not connected)=> \echo :MYVAR
@@ -2146,8 +2147,9 @@ usql writes the diagram as the source of a Mermaid `erDiagram`, or of a graph
 of Graphviz DOT with `syntax=dot`, and zuzu draws it. `\erd source` writes the
 source and does not draw it, so it also works in a build without the chart
 renderer. `file`, `bg` and `title` work as for `\chart`. A file whose name ends
-in `.png` gets a PNG image, and any other file gets SVG. `size=WxH` scales the
-image to fit in that size. `\erd help` lists the options.
+in `.png` gets a PNG image, and any other file gets SVG. `size=WxH` sets the
+size of the image or of the SVG file, and scales the diagram to fit in it.
+`\erd help` lists the options.
 
 ```sql
 \erd file=northwind.png

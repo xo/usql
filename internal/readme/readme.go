@@ -271,9 +271,11 @@ func Replace(readme []byte, name, text string) ([]byte, error) {
 	return out, nil
 }
 
-// build builds usql with tags into bin.
+// build builds usql with tags into bin. -buildvcs=false keeps the version of
+// git out of the build, so that usql prints the version 0.0.0-dev, and the
+// variable VERSION of an example does not change with each commit.
 func build(ctx context.Context, dir, bin, tags string) error {
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", bin, "-tags", tags, ".")
+	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", bin, "-tags", tags, ".")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("building usql with the tags %q: %w\n%s", tags, err, out)

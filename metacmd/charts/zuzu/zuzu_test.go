@@ -54,8 +54,7 @@ func TestDraw(t *testing.T) {
 }
 
 // TestDrawDiagram draws a diagram of each language as SVG and as an image,
-// and checks that an image with a size fits in the size and keeps the shape
-// of the layout.
+// and checks that an image and an SVG document with a size have that size.
 func TestDrawDiagram(t *testing.T) {
 	tests := []struct {
 		lang charts.Language
@@ -84,9 +83,17 @@ func TestDrawDiagram(t *testing.T) {
 		if err != nil {
 			t.Fatalf("drawing the image of %d with a size: %v", test.lang, err)
 		}
-		sw, sh := small.Bounds().Dx(), small.Bounds().Dy()
-		if sw > w/2+1 || sh > h/2+1 || sw < w/2-1 || sh < h/2-1 {
-			t.Errorf("the image of %d in %dx%d is %dx%d, want about %dx%d", test.lang, w/2, h, sw, sh, w/2, h/2)
+		if sw, sh := small.Bounds().Dx(), small.Bounds().Dy(); sw != w/2 || sh != h {
+			t.Errorf("the image of %d with the size %dx%d is %dx%d", test.lang, w/2, h, sw, sh)
+		}
+		sized, err := charts.DiagramSVG(ctx, []byte(test.src), test.lang, charts.DiagramOptions{Width: 640, Height: 480})
+		if err != nil {
+			t.Fatalf("drawing the SVG of %d with a size: %v", test.lang, err)
+		}
+		for _, s := range []string{`width="640"`, `height="480"`} {
+			if !strings.Contains(string(sized), s) {
+				t.Errorf("the SVG of %d with the size 640x480 does not hold %s", test.lang, s)
+			}
 		}
 	}
 	if _, err := charts.DiagramSVG(ctx, []byte("erDiagram\n    a ||--\n"), charts.Mermaid, charts.DiagramOptions{}); err == nil {

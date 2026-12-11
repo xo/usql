@@ -44,10 +44,10 @@ type DiagramOptions struct {
 	// Background is the color behind the diagram, or nil for the background
 	// of the renderer.
 	Background color.Color
-	// Width and Height are the largest size of the image of a diagram, in
-	// pixels, or 0 for the size that the layout of the diagram gives. The
-	// image keeps the shape of the layout. An SVG document has a view box,
-	// so that a viewer scales it, and the size does not change it.
+	// Width and Height are the size of the image or the SVG document of a
+	// diagram, in pixels, or 0 for the size that the layout of the diagram
+	// gives. The diagram keeps the shape of its layout. It is scaled to fit
+	// in the size, and sits in the middle.
 	Width, Height int
 }
 

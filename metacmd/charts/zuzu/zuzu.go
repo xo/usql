@@ -69,19 +69,7 @@ func (renderer) DiagramImage(ctx context.Context, src []byte, lang charts.Langua
 	if err != nil {
 		return nil, err
 	}
-	ropts := diagramOptions(opts)
-	// zuzu lays out a diagram at its own size, so the image is scaled to
-	// fit the size
-	if opts.Width > 0 && opts.Height > 0 {
-		sc, _, err := c.Render(ctx, ropts...)
-		if err != nil {
-			return nil, fmt.Errorf("drawing the diagram: %w", err)
-		}
-		if sc.Width > 0 && sc.Height > 0 {
-			ropts = append(ropts, zuzu.WithScale(min(float64(opts.Width)/sc.Width, float64(opts.Height)/sc.Height)))
-		}
-	}
-	img, _, err := c.Image(ctx, ropts...)
+	img, _, err := c.Image(ctx, diagramOptions(opts)...)
 	if err != nil {
 		return nil, fmt.Errorf("drawing the diagram: %w", err)
 	}
@@ -111,6 +99,9 @@ func diagramOptions(opts charts.DiagramOptions) []zuzu.RenderOption {
 	var o []zuzu.RenderOption
 	if opts.Background != nil {
 		o = append(o, zuzu.WithBackground(opts.Background))
+	}
+	if opts.Width > 0 && opts.Height > 0 {
+		o = append(o, zuzu.WithSize(float64(opts.Width), float64(opts.Height)))
 	}
 	return o
 }

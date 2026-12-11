@@ -271,14 +271,14 @@ source                  write the source of the diagram, not the image
 syntax   [mermaid|dot]  syntax of the source (default %s)
 schema   [name]         schema of the tables (default the current schema)
 title    [title]        diagram title
-size     NxN            largest image size (width x height)
+size     NxN            diagram size (width x height)
 bg       [color]        diagram background color
 file     [path]         write diagram to file (png when the name ends in .png, else svg)
 
 The diagram has a box for each table, with its columns, their types and
 their keys. Each foreign key is a line between two tables. The image has the
-size of the layout, or is scaled down or up to fit in size. An SVG file has no
-fixed size. With source and file, the file holds the source.`
+size of the layout. With size, the diagram is scaled to fit in that size, and
+sits in the middle. With source and file, the file holds the source.`
 
 	// CopyIntro is what psql writes when the rows of a COPY ... FROM STDIN
 	// are typed at a terminal. The setting prompt3 is the prompt for each

@@ -6664,25 +6664,23 @@ What changed:
 - The chart renderer also draws a diagram. `charts.Renderer` has the methods
   `DiagramSVG` and `DiagramImage`, which call `zuzu.Parse` with the dialect
   of Mermaid or of DOT.
-- `size=WxH` scales the image to fit in that size with `zuzu.WithScale`.
-  zuzu v0.12.2 does not apply `zuzu.WithSize` to a diagram.
+- `size=WxH` sets the size of the image or of the SVG file with
+  `zuzu.WithSize`, which scales the diagram to fit and puts it in the
+  middle. zuzu v0.12.2 did not apply `WithSize` to a diagram, so usql first
+  drew the diagram twice and scaled it with `WithScale`. zuzu fixed it in
+  v0.12.3, its D63, and usql moved to v0.12.4 the same day.
+- zuzu v0.12.3 also draws the edge of a DOT table to itself between the two
+  rows that its ports name, such as from `reports_to` to `employee_id` of
+  `employees` in Northwind. An edge to a port with no side takes the side
+  that faces the other end, as Graphviz does, so it crosses no box.
+- The example of `\?` in `README.md` has the line of `\erd`. Its build
+  passes `-buildvcs=false`, so that the variable `VERSION` of the examples
+  stays `0.0.0-dev` and does not take the version of the commit.
 - The default syntax is Mermaid, in `erd.DefaultSyntax`. The maintainer
   chose it on 2026-12-12, after a look at both diagrams of Northwind.
 
 What is left:
 
-Items 1 to 3 are faults of zuzu. zuzu was asked on 2026-12-12.
-
-1. zuzu v0.12.2 does not apply `WithSize` to a diagram of Mermaid or of DOT.
-   The image has the size of the layout.
-2. In DOT, zuzu draws an edge from a table to itself, such as
-   `"employees":c17e:e -> "employees":c1w:w`, as a loop over the top of the
-   node. It does not use the two rows that the ports name.
-3. In DOT, an edge to a port with no side can cross another node. Before
-   `\erd` gave each end of an edge a side, the edge from `orders` to
-   `customers` of Northwind crossed the box of `products`.
-4. Mermaid takes no comma in the type of an attribute. So the Mermaid source
+1. Mermaid takes no comma in the type of an attribute. So the Mermaid source
    writes `numeric(10, 2)` as `numeric(10_2)`. DOT keeps the type as dbmeta
    gives it.
-5. The example of `\?` in `README.md` has no line for `\erd`. Regenerate it
-   with `go run gen.go -examples`, which needs SQL Server through `dbrun`.
