@@ -132,6 +132,16 @@ func TestChartErrors(t *testing.T) {
 	}
 }
 
+// TestChartMissingValue checks that an option of \chart with no value names
+// the option and \chart help.
+func TestChartMissingValue(t *testing.T) {
+	h, _, _ := newChartHandler(t)
+	err := h.RunCommand(`select 'x' as a, 2 as b \chart file`)
+	if want := `\chart: option "file" has no value: \chart help lists the options`; err == nil || err.Error() != want {
+		t.Fatalf("RunCommand = %v, want %q", err, want)
+	}
+}
+
 // newChartHandler returns a handler that is connected to a SQLite database,
 // and whose terminal cannot draw images, with its standard output and
 // standard error.

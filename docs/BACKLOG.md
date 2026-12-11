@@ -6678,6 +6678,16 @@ What changed:
   stays `0.0.0-dev` and does not take the version of the commit.
 - The default syntax is Mermaid, in `erd.DefaultSyntax`. The maintainer
   chose it on 2026-12-12, after a look at both diagrams of Northwind.
+- `\erd schema=NAME` with a schema that does not exist wrote an empty image.
+  The page of usql-site found it on 2026-12-12. Now a schema with no tables
+  is an error. It is `\erd: no schema "NAME"` when dbmeta lists the schemas
+  and NAME is not one of them, and `\erd: schema "NAME" has no tables`
+  otherwise.
+- An option of `\erd` or of `\chart` with no value, as in `\erd file`,
+  returned "wrong number of arguments", and `usql -c` then suggested
+  `usql --help`. Now the error names the option and the help of the
+  command, as in `\erd: option "file" has no value: \erd help lists the
+  options`. An unknown option of `\erd` names `\erd help` too.
 
 What is left:
 

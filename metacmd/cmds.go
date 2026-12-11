@@ -300,7 +300,7 @@ func Chart(p *Params) error {
 		equal := strings.IndexByte(param, '=')
 		switch {
 		case equal == -1 && i >= len(params)-1:
-			return text.ErrWrongNumberOfArguments
+			return fmt.Errorf(text.ChartMissingValue, param)
 		case equal == -1:
 			i++
 			p.Option.Params[param] = params[i]
@@ -1597,7 +1597,7 @@ func ERD(p *Params) error {
 		switch {
 		case !ok && (name == "help" || name == "source"):
 		case !ok && i >= len(params)-1:
-			return text.ErrWrongNumberOfArguments
+			return fmt.Errorf(text.ERDMissingValue, name)
 		case !ok:
 			i++
 			value = params[i]

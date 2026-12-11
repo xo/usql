@@ -141,8 +141,10 @@ func TestERDErrors(t *testing.T) {
 		{`\erd syntax=plantuml source`, `\erd: invalid argument for "syntax": use mermaid or dot`},
 		{`\erd size=big file=` + missing, `\erd: invalid argument for "size": provide size as NxN`},
 		{`\erd bg=nocolor file=` + missing, `\erd: invalid argument for "bg": `},
-		{`\erd color=red source`, `\erd: unknown option "color"`},
-		{`\erd file`, `wrong number of arguments`},
+		{`\erd color=red source`, `\erd: unknown option "color": \erd help lists the options`},
+		{`\erd file`, `\erd: option "file" has no value: \erd help lists the options`},
+		{`\erd bogus`, `\erd: option "bogus" has no value: \erd help lists the options`},
+		{`\erd schema=nosuch source`, `\erd: no schema "nosuch"`},
 		{`\erd file=` + missing, `\erd: open ` + missing + `: `},
 	}
 	for _, test := range tests {

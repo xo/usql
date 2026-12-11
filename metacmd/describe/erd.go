@@ -3,11 +3,14 @@ package describe
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/xo/dbmeta"
 	"github.com/xo/usql/metacmd/erd"
+	"github.com/xo/usql/text"
 )
 
 // Diagram reads the tables of a schema, their columns and the foreign keys
@@ -47,6 +50,9 @@ func (f *Formatter) Diagram(ctx context.Context, schema string) (erd.Schema, err
 	tables = slices.DeleteFunc(tables, func(t dbmeta.Table) bool {
 		return classOf(t.Type) != classTable || !in(t.Schema)
 	})
+	if len(tables) == 0 {
+		return erd.Schema{}, f.noTables(ctx, schema)
+	}
 	slices.SortStableFunc(tables, func(a, b dbmeta.Table) int {
 		return cmp.Or(cmp.Compare(a.Schema, b.Schema), cmp.Compare(a.Name, b.Name))
 	})
@@ -139,6 +145,27 @@ func (f *Formatter) foreignKeys(ctx context.Context, args dbmeta.Args, names map
 		fks = append(fks, *fk)
 	}
 	return fks, nil
+}
+
+// noTables returns the error of \erd for a schema that has no tables. When
+// dbmeta lists the schemas, a schema that is not among them has no schema
+// error, so that a schema with a wrong name does not draw an empty
+// diagram.
+func (f *Formatter) noTables(ctx context.Context, schema string) error {
+	if schema == "" {
+		return errors.New(text.ERDNoTablesInDatabase)
+	}
+	if f.supports(dbmeta.Schemas) {
+		// the name is a pattern of dbmeta, so each answer is compared again
+		schemas, err := all(ctx, f, dbmeta.Schemas, dbmeta.Args{Name: schema, WithSystem: true})
+		if err != nil {
+			return f.check(`\erd`, err)
+		}
+		if !slices.ContainsFunc(schemas, func(s dbmeta.Schema) bool { return s.Name == schema }) {
+			return fmt.Errorf(text.ERDNoSchema, schema)
+		}
+	}
+	return fmt.Errorf(text.ERDNoTables, schema)
 }
 
 // lookupTable returns the name in the diagram of the table name in schema.

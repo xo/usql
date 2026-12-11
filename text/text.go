@@ -96,6 +96,7 @@ var (
 	CouldNotSetVariable       = `could not set variable %q`
 	FileDoesNotExist          = `%s does not exist: to create it, name its driver, as in %s:%s`
 	ChartParseFailed          = `\chart: invalid argument for %q: %v`
+	ChartMissingValue         = `\chart: option %q has no value: \chart help lists the options`
 	ChartWritten              = `Wrote chart to file "%s".`
 	ChartSpecConflict         = `\chart: %q cannot be used with "spec"`
 	ChartSpecNotLocal         = `\chart: spec %q is not a file name in charts.path`
@@ -104,7 +105,11 @@ var (
 	ChartSpecInvalid          = `\chart: spec %s is not a Vega-Lite spec: %w`
 	ChartSpecFillFailed       = `\chart: filling spec %s: %w`
 	ERDParseFailed            = `\erd: invalid argument for %q: %v`
-	ERDUnknownOption          = `\erd: unknown option %q`
+	ERDUnknownOption          = `\erd: unknown option %q: \erd help lists the options`
+	ERDMissingValue           = `\erd: option %q has no value: \erd help lists the options`
+	ERDNoSchema               = `\erd: no schema %q`
+	ERDNoTables               = `\erd: schema %q has no tables`
+	ERDNoTablesInDatabase     = `\erd: the database has no tables`
 	ERDWritten                = `Wrote diagram to file "%s".`
 	CommandIgnoredUseEndIf    = `\%s command ignored; use \endif or Ctrl-C to exit current \if block`
 	QueryIgnoredUseEndIf      = `query ignored; use \endif or Ctrl-C to exit current \if block`
