@@ -28,7 +28,7 @@ require (
 	github.com/xo/dbfwd v0.3.3
 	github.com/xo/dbimp v0.26.2
 	github.com/xo/dbmeta v0.54.1
-	github.com/xo/dburl v0.59.2
+	github.com/xo/dburl v0.60.0
 	github.com/xo/odbc v0.4.2
 	github.com/xo/oracle v0.4.4
 	github.com/xo/ox v0.9.1
@@ -144,6 +144,7 @@ require (
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/stretchr/objx v0.8.0 // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect
+	github.com/xo/duckdbwasm v0.1.0 // indirect
 	github.com/xo/hail/pattern v0.1.0 // indirect
 	github.com/xo/inputrc v0.11.6 // indirect
 	github.com/xo/okage v0.26.1 // indirect

@@ -198,7 +198,9 @@ The first is a driver in `tagOnlyDrivers` in `gen.go`. A build links it only
 when it names the tag, and in that build it replaces the drivers that its
 entry lists. dburl defines its scheme only under the same tag, so `gen.go`
 writes no README row for it and adds `&& !<tag>` to the drivers that it
-replaces. `sqlite3wasm` is the only one (W84).
+replaces. When its entry names a build constraint in `Build`, `gen.go` adds
+it to the constraint of the driver. `sqlite3wasm` and `duckdbwasm` are the
+tag-only drivers (W84). A build links `duckdbwasm` only for `GOOS=js`.
 
 The second is an opt-in driver, which is a driver in `optInDrivers` in
 `gen.go`. A build links it only when it names the tag, with or without

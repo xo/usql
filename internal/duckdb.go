@@ -1,4 +1,4 @@
-//go:build (!no_drivers || duckdb) && !no_duckdb && !(linux && arm)
+//go:build (!no_drivers || duckdb) && !no_duckdb && !(linux && arm) && !duckdbwasm
 
 package internal
 

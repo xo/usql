@@ -244,7 +244,7 @@ func writeInternal(wd string) error {
 	var tagOnlyStr string
 	for _, tag := range slices.Sorted(maps.Keys(tagOnlyDrivers)) {
 		var names []string
-		for _, name := range tagOnlyDrivers[tag] {
+		for _, name := range tagOnlyDrivers[tag].Replaces {
 			names = append(names, strconv.Quote(name))
 		}
 		tagOnlyStr += fmt.Sprintf("\n%q: {%s},", tag, strings.Join(names, ", "))
@@ -277,7 +277,7 @@ func writeInternal(wd string) error {
 		tags := buildConstraint(v.Tag, v.Tags, also, v.Build, v.OptIn)
 		// a driver that a tag-only driver replaces goes when its tag is set
 		for _, t := range slices.Sorted(maps.Keys(tagOnlyDrivers)) {
-			if slices.Contains(tagOnlyDrivers[t], v.Tag) {
+			if slices.Contains(tagOnlyDrivers[t].Replaces, v.Tag) {
 				tags += " && !" + t
 			}
 		}
@@ -296,7 +296,11 @@ func writeInternal(wd string) error {
 	// write each tag-only driver, which a build links only when it names the
 	// tag
 	for _, tag := range tagOnlyFound {
-		buf, err := format.Source([]byte(fmt.Sprintf(internalTagGo, tag, "github.com/xo/usql/drivers/"+tag, tag)))
+		tags := tag
+		if b := tagOnlyDrivers[tag].Build; b != "" {
+			tags += " && (" + b + ")"
+		}
+		buf, err := format.Source([]byte(fmt.Sprintf(internalTagGo, tags, "github.com/xo/usql/drivers/"+tag, tag)))
 		if err != nil {
 			return err
 		}
@@ -505,16 +509,31 @@ type Plain struct {
 	Build string
 }
 
+// TagOnly is a driver that a build links only when it names the driver's
+// tag. In that build it replaces other drivers.
+type TagOnly struct {
+	// Replaces are the tags of the drivers that the driver replaces. dburl
+	// gives their names and aliases to the scheme of the driver.
+	Replaces []string
+	// Build is an extra build constraint, such as js. A build that names the
+	// tag and does not meet the constraint links neither the driver nor the
+	// drivers that it replaces.
+	Build string
+}
+
 // tagOnlyDrivers are the drivers that a build links only when it names their
-// tag, each with the drivers that it replaces in that build. dburl defines
-// the scheme of such a driver only under the same tag, so the README has no
-// row for it, and no_drivers does not select it. See the exception to hard
-// rule 10 in AGENTS.md.
-var tagOnlyDrivers = map[string][]string{
+// tag. dburl defines the scheme of such a driver only under the same tag, so
+// the README has no row for it, and no_drivers does not select it. See the
+// exception to hard rule 10 in AGENTS.md.
+var tagOnlyDrivers = map[string]TagOnly{
 	// SQLite in a browser (W84). Under the tag, dburl's sqlite3wasm scheme
 	// takes the names, the aliases and the file types of sqlite3 and
-	// moderncsqlite.
-	"sqlite3wasm": {"sqlite3", "moderncsqlite"},
+	// moderncsqlite. Elsewhere, wazero runs SQLite, which the tests use.
+	"sqlite3wasm": {Replaces: []string{"sqlite3", "moderncsqlite"}},
+	// DuckDB in a browser (W84). Under the tag, dburl's duckdbwasm scheme
+	// takes the names and the aliases of duckdb. The maintainer decided on
+	// 2026-12-11 that usql links it only in a build for the browser.
+	"duckdbwasm": {Replaces: []string{"duckdb"}, Build: "js"},
 }
 
 // tagOnlyFound are the tag-only drivers that have a package under drivers.

@@ -99,8 +99,11 @@ add a row for it or delete it.
     The first is a driver in `tagOnlyDrivers` in `gen.go`. It is linked
     only when the build names its tag, and in that build it replaces the
     drivers of its entry. dburl defines its scheme only under the same tag,
-    so the README has no row for it. `sqlite3wasm`, for usql in a browser
-    (W84), is the only one. The maintainer decided it on 2026-11-29.
+    so the README has no row for it. Two drivers are tag-only, both for usql
+    in a browser (W84). The maintainer decided `sqlite3wasm` on 2026-11-29,
+    and `duckdbwasm` on 2026-12-11. An entry can also name a build
+    constraint. `duckdbwasm` has `js`, so only a build for the browser
+    links it.
     The second is an opt-in driver, which is a driver in `optInDrivers` in
     `gen.go`. It is linked only when the build names its tag, with or
     without `no_drivers`, and it replaces no driver. The default build and

@@ -5676,6 +5676,30 @@ What is left:
    `osfs.WithBoundOS` for every other system. tblfmt v0.24.1 removed
    consolesize-go, and usql requires it since 2026-11-30.
 
+### DuckDB
+
+github.com/xo/duckdbwasm is the driver for DuckDB. It registers as
+`duckdbwasm`, and holds the extensions `core_functions`, `json` and
+`parquet`. dburl v0.60.0 defines the `duckdbwasm` scheme only under
+`-tags duckdbwasm` (dburl's D80). In that build the scheme takes the names
+and the aliases of `duckdb`, with Dialect `duckdb`. The maintainer decided on
+2026-12-11 that usql adds it as a tag-only driver, as `sqlite3wasm`, and
+links it only in a build for the browser. Its entry in `tagOnlyDrivers`
+names the build constraint `js`. A build for another system with the tag
+links neither DuckDB driver.
+
+On 2026-12-11, `drivers/duckdbwasm` registered with the hooks `Err` and
+`TxStatus`. DuckDB returns a DECIMAL as a string, so the driver needs no
+hook to scan one. Under Node, with `-tags 'no_drivers sqlite3wasm
+duckdbwasm'`, the tests of the root package that check the drivers passed.
+`TestNoDriverWritesProcessState` failed there, as it does without
+`duckdbwasm`. The tests of `drivers` and `handler` do not pass under js, with
+or without `duckdbwasm`, because they run programs and use pipes.
+
+usql for `GOOS=js` with both `sqlite3wasm` and `duckdbwasm` is 103.4 MB.
+GitHub Pages takes no file over 100 MB, so the demo on usql.app cannot
+link both drivers into one module as it is.
+
 ### The question of one binary: decided
 
 The question was whether hail links usql into one binary as a command, which

@@ -63,7 +63,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.59.2, ox v0.9.1,
+usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.60.0, ox v0.9.1,
 tblfmt v0.25.1, transit v0.8.2, rline v0.18.0, rasterm v0.3.1 and zuzu
 v0.12.2, all in `go.mod`.
 It builds with no `go.work`.
@@ -655,6 +655,13 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 
 ### Drivers
 
+- `-tags duckdbwasm`, in a build for `GOOS=js`, builds usql with DuckDB
+  built for WebAssembly, from github.com/xo/duckdbwasm, in place of the
+  `duckdb` driver (W84). It is for usql in a browser, and every database is
+  in memory. A build for another system with the tag links neither DuckDB
+  driver. The README has no row for it, because dburl v0.60.0 defines its
+  scheme only under the same tag. Under the tag, `duckdb:`, `dk:`, `ddb:` and
+  `duck:` open it.
 - `-tags sqlite3wasm` builds usql with SQLite built for WebAssembly, from
   github.com/xo/sqlite3wasm, in place of the `sqlite3` and `moderncsqlite`
   drivers (W84). It is for usql in a browser. Every database is in memory,

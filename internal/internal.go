@@ -74,6 +74,7 @@ func KnownBuildTags() map[string]string {
 // defines the scheme of such a driver only under the same tag.
 func TagOnlyDrivers() map[string][]string {
 	return map[string][]string{
+		"duckdbwasm":  {"duckdb"},
 		"sqlite3wasm": {"sqlite3", "moderncsqlite"},
 	}
 }
