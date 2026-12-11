@@ -2135,6 +2135,28 @@ zuzu draws the marks `bar`, `line`, `area`, `point`, `circle`, `square`,
 `boxplot`, `errorbar` and `errorband`. It leaves out a feature of the spec that
 it does not support, and usql does not report it.
 
+##### Entity Relationship Diagrams
+
+`\erd` draws an entity relationship diagram of the tables of the schema that
+the connection uses by default, such as `public` on PostgreSQL. Each table is a
+box with its columns, their types and their keys. Each foreign key is a line
+between two tables. `schema=NAME` draws another schema.
+
+usql writes the diagram as the source of a Mermaid `erDiagram`, or of a graph
+of Graphviz DOT with `syntax=dot`, and zuzu draws it. `\erd source` writes the
+source and does not draw it, so it also works in a build without the chart
+renderer. `file`, `bg` and `title` work as for `\chart`. A file whose name ends
+in `.png` gets a PNG image, and any other file gets SVG. `size=WxH` scales the
+image to fit in that size. `\erd help` lists the options.
+
+```sql
+\erd file=northwind.png
+\erd syntax=dot source file=northwind.dot
+```
+
+The tables, the columns, the keys and the foreign keys come from dbmeta, so
+`\erd` works on a database that dbmeta has a model for.
+
 ##### Enabling/Disabling Terminal Graphics
 
 Terminal graphics can be forced enabled or disabled by setting the

@@ -6635,3 +6635,54 @@ What is left:
 5. While nano runs under usql, some typed keys go to usql and not to nano.
    The terminal session that usql holds keeps taking keys of the console.
    hail was asked on 2026-12-12.
+
+## W95. Draw an entity relationship diagram with `\erd`
+
+Source: asked on 2026-12-12 by the maintainer. `\erd` draws the tables of a
+schema with zuzu, the renderer of `\chart`. The idea is close to the Graphviz
+output of dbtpl, but `\erd` uses no code and no template of dbtpl.
+
+What changed:
+
+- `\erd` is a new meta command in the section Informational. It reads the
+  tables, their columns and the foreign keys between them from dbmeta. It
+  draws them in the terminal, as `\chart` does. `file=NAME` writes a PNG
+  image for a name that ends in `.png`, and SVG for any other name.
+- The schema is the one that dbmeta's `CurrentSchema` gives, such as the
+  first schema of the search path on PostgreSQL, and `main` on SQLite.
+  `schema=NAME` draws another schema. A database with no `CurrentSchema`
+  draws the tables of every schema that is not a system schema.
+- `metacmd/erd` writes the diagram as a Mermaid `erDiagram` or as a graph of
+  Graphviz DOT, from a `Schema` of Go values. `syntax=mermaid` and
+  `syntax=dot` choose one. `\erd source` writes the text and draws nothing,
+  so it also works in a build with `-tags no_charts`.
+- `metacmd/describe/erd.go` fills the `Schema` from dbmeta's `Tables`,
+  `Columns` and `ConstraintColumns`. `Column.PrimaryKey` marks the primary
+  key. A row of `ConstraintColumns` with a foreign table is a column of a
+  foreign key. A foreign key to a table of another schema marks its columns
+  and has no line.
+- The chart renderer also draws a diagram. `charts.Renderer` has the methods
+  `DiagramSVG` and `DiagramImage`, which call `zuzu.Parse` with the dialect
+  of Mermaid or of DOT.
+- `size=WxH` scales the image to fit in that size with `zuzu.WithScale`.
+  zuzu v0.12.2 does not apply `zuzu.WithSize` to a diagram.
+- The default syntax is Mermaid, in `erd.DefaultSyntax`. The maintainer
+  chose it on 2026-12-12, after a look at both diagrams of Northwind.
+
+What is left:
+
+Items 1 to 3 are faults of zuzu. zuzu was asked on 2026-12-12.
+
+1. zuzu v0.12.2 does not apply `WithSize` to a diagram of Mermaid or of DOT.
+   The image has the size of the layout.
+2. In DOT, zuzu draws an edge from a table to itself, such as
+   `"employees":c17e:e -> "employees":c1w:w`, as a loop over the top of the
+   node. It does not use the two rows that the ports name.
+3. In DOT, an edge to a port with no side can cross another node. Before
+   `\erd` gave each end of an edge a side, the edge from `orders` to
+   `customers` of Northwind crossed the box of `products`.
+4. Mermaid takes no comma in the type of an attribute. So the Mermaid source
+   writes `numeric(10, 2)` as `numeric(10_2)`. DOT keeps the type as dbmeta
+   gives it.
+5. The example of `\?` in `README.md` has no line for `\erd`. Regenerate it
+   with `go run gen.go -examples`, which needs SQL Server through `dbrun`.

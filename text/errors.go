@@ -79,6 +79,12 @@ var (
 	ErrChartsNotSupported = errors.New(`\chart: this build of usql has no chart renderer (its build tags left out charts)`)
 	// ErrNoNumericColumns is the no numeric columns error.
 	ErrNoNumericColumns = errors.New(`\chart: no numeric columns found`)
+	// ErrERDGraphicsNotSupported is the error of \erd when the terminal
+	// cannot draw an image and no file is given.
+	ErrERDGraphicsNotSupported = errors.New(`\erd: graphics not supported in terminal`)
+	// ErrERDNotSupported is the error of \erd that draws a diagram in a
+	// build with no chart renderer.
+	ErrERDNotSupported = errors.New(`\erd: this build of usql has no chart renderer (its build tags left out charts), but \erd source writes the source of the diagram`)
 	// ErrInvalidQuotedString is the invalid quoted string error.
 	ErrInvalidQuotedString = errors.New(`invalid quoted string`)
 	// ErrInvalidFormatOption is the invalid format option error.

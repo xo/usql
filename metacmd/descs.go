@@ -152,6 +152,7 @@ func init() {
 			{ShowSource, `sf[+]`, `FUNCNAME`, `show a function's definition`, false, false},
 			{ShowSource, `sv[+]`, `VIEWNAME`, `show a view's definition`, false, false},
 			{Stats, `ss[+]`, `TABLE [k]`, `show stats for the columns of a table`, false, false},
+			{ERD, `erd`, `[(OPTIONS)]`, `draw an entity relationship diagram of the current schema`, false, false},
 			{Kubernetes, `k[+]`, `[OPTIONS] [SCOPE]`, `list databases in Kubernetes, with the URL for \c (OPTIONS: -A, -n NAMESPACE, --context NAME)`, false, false},
 			{Kubernetes, `kube[+]`, ``, `alias for \k`, true, false},
 		},

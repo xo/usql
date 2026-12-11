@@ -103,6 +103,9 @@ var (
 	ChartSpecReadFailed       = `\chart: reading spec %s: %w`
 	ChartSpecInvalid          = `\chart: spec %s is not a Vega-Lite spec: %w`
 	ChartSpecFillFailed       = `\chart: filling spec %s: %w`
+	ERDParseFailed            = `\erd: invalid argument for %q: %v`
+	ERDUnknownOption          = `\erd: unknown option %q`
+	ERDWritten                = `Wrote diagram to file "%s".`
 	CommandIgnoredUseEndIf    = `\%s command ignored; use \endif or Ctrl-C to exit current \if block`
 	QueryIgnoredUseEndIf      = `query ignored; use \endif or Ctrl-C to exit current \if block`
 	UnrecognizedValueForCond  = `unrecognized value %q for "\%s expression": Boolean expected`
@@ -256,6 +259,26 @@ charts.path. usql sets the data of the spec to the rows of the query, one
 object for each row, with the column names as the keys. size and bg apply
 only when the spec has no width, height or background. title, subtitle and
 type cannot be used with spec.`
+
+	// ERDUsage is the help of \erd. Its verb is the default syntax.
+	ERDUsage = `\erd: draw an entity relationship diagram of the tables of a schema
+usage: \erd [opts]
+
+available options:
+
+help
+source                  write the source of the diagram, not the image
+syntax   [mermaid|dot]  syntax of the source (default %s)
+schema   [name]         schema of the tables (default the current schema)
+title    [title]        diagram title
+size     NxN            largest image size (width x height)
+bg       [color]        diagram background color
+file     [path]         write diagram to file (png when the name ends in .png, else svg)
+
+The diagram has a box for each table, with its columns, their types and
+their keys. Each foreign key is a line between two tables. The image has the
+size of the layout, or is scaled down or up to fit in size. An SVG file has no
+fixed size. With source and file, the file holds the source.`
 
 	// CopyIntro is what psql writes when the rows of a COPY ... FROM STDIN
 	// are typed at a terminal. The setting prompt3 is the prompt for each

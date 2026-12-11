@@ -2,20 +2,26 @@ package metacmd
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"image/color"
+	"image/png"
 	"io"
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/kenshaw/colors"
+	"github.com/kenshaw/rasterm"
 	"github.com/xo/dbfwd"
 	"github.com/xo/dburl"
 	"github.com/xo/rline"
@@ -23,7 +29,9 @@ import (
 	"github.com/xo/usql/drivers"
 	"github.com/xo/usql/dump"
 	"github.com/xo/usql/env"
+	"github.com/xo/usql/metacmd/charts"
 	"github.com/xo/usql/metacmd/describe"
+	"github.com/xo/usql/metacmd/erd"
 	"github.com/xo/usql/text"
 )
 
@@ -1567,6 +1575,168 @@ func Stats(p *Params) error {
 		}
 	}
 	return m.ShowStats(ctx, pattern, verbose, k)
+}
+
+// ERD is a Informational meta command (\erd). Draws an entity relationship
+// diagram of the tables of a schema, which dbmeta reads, with the chart
+// renderer, or writes the source of the diagram.
+//
+// Descs:
+//
+//	erd	[(OPTIONS)]	draw an entity relationship diagram of the current schema
+func ERD(p *Params) error {
+	params, err := p.All(true)
+	if err != nil {
+		return err
+	}
+	// the options are written as those of \chart: name=value, or the name and
+	// the value as two arguments
+	opts := make(map[string]string, len(params))
+	for i := 0; i < len(params); i++ {
+		name, value, ok := strings.Cut(params[i], "=")
+		switch {
+		case !ok && (name == "help" || name == "source"):
+		case !ok && i >= len(params)-1:
+			return text.ErrWrongNumberOfArguments
+		case !ok:
+			i++
+			value = params[i]
+		}
+		opts[name] = value
+	}
+	if _, ok := opts["help"]; ok {
+		fmt.Fprintf(p.Handler.Stdout(), text.ERDUsage+"\n", erd.DefaultSyntax)
+		return nil
+	}
+	cfg, err := parseERDOptions(opts)
+	if err != nil {
+		return err
+	}
+	// a diagram that is drawn needs the renderer, and one that is drawn in
+	// the terminal needs its graphics
+	var enc rasterm.Encoder
+	if !cfg.source {
+		if !charts.Available() {
+			return text.ErrERDNotSupported
+		}
+		if enc = env.TermGraphics().Encoder(); cfg.file == "" && enc == nil {
+			return text.ErrERDGraphicsNotSupported
+		}
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	m, err := p.Handler.Formatter(ctx)
+	if err != nil {
+		return err
+	}
+	s, err := m.Diagram(ctx, cfg.schema)
+	if err != nil {
+		return err
+	}
+	s.Title = cfg.title
+	src, err := erd.Write(cfg.syntax, s)
+	if err != nil {
+		return fmt.Errorf(`\erd: %w`, err)
+	}
+	var out []byte
+	switch {
+	case cfg.source && cfg.file == "":
+		_, err := io.WriteString(p.Handler.GetOutput(), src)
+		return err
+	case cfg.source:
+		out = []byte(src)
+	default:
+		lang := charts.Mermaid
+		if cfg.syntax == erd.DOT {
+			lang = charts.DOT
+		}
+		dopts := charts.DiagramOptions{Background: cfg.bg, Width: cfg.width, Height: cfg.height}
+		if cfg.file == "" || strings.EqualFold(path.Ext(cfg.file), ".png") {
+			img, err := charts.DiagramImage(ctx, []byte(src), lang, dopts)
+			if err != nil {
+				return fmt.Errorf(`\erd: %w`, err)
+			}
+			if cfg.file == "" {
+				// the image goes straight to the terminal, because a pager
+				// shows its escape codes as text
+				if err := enc.Encode(p.Handler.IO(), img); err != nil {
+					return fmt.Errorf(`\erd: %w`, err)
+				}
+				return nil
+			}
+			var b bytes.Buffer
+			if err := png.Encode(&b, img); err != nil {
+				return fmt.Errorf(`\erd: %w`, err)
+			}
+			out = b.Bytes()
+		} else if out, err = charts.DiagramSVG(ctx, []byte(src), lang, dopts); err != nil {
+			return fmt.Errorf(`\erd: %w`, err)
+		}
+	}
+	if err := env.WriteFile(cfg.file, out, 0o644); err != nil {
+		return fmt.Errorf(`\erd: %w`, err)
+	}
+	// the message comes after the file is written, so that it never stands
+	// before an error
+	p.Handler.Print(text.ERDWritten, cfg.file)
+	return nil
+}
+
+// erdConfig is the options of \erd.
+type erdConfig struct {
+	syntax erd.Syntax
+	schema string
+	title  string
+	file   string
+	source bool
+	width  int
+	height int
+	bg     color.Color
+}
+
+// parseERDOptions reads the options of \erd, by their names.
+func parseERDOptions(opts map[string]string) (erdConfig, error) {
+	cfg := erdConfig{syntax: erd.DefaultSyntax, bg: color.White}
+	for name, value := range opts {
+		switch name {
+		case "source":
+			cfg.source = true
+		case "syntax":
+			cfg.syntax = erd.Syntax(strings.ToLower(value))
+			if !slices.Contains(erd.Syntaxes, cfg.syntax) {
+				return erdConfig{}, fmt.Errorf(text.ERDParseFailed, name, "use mermaid or dot")
+			}
+		case "schema":
+			cfg.schema = value
+		case "title":
+			cfg.title = value
+		case "file":
+			if value == "" {
+				return erdConfig{}, fmt.Errorf(text.ERDParseFailed, name, "provide the name of a file")
+			}
+			cfg.file = value
+		case "size":
+			w, h, ok := strings.Cut(value, "x")
+			var err error
+			if ok {
+				if cfg.width, err = strconv.Atoi(w); err == nil {
+					cfg.height, err = strconv.Atoi(h)
+				}
+			}
+			if !ok || err != nil || cfg.width <= 0 || cfg.height <= 0 {
+				return erdConfig{}, fmt.Errorf(text.ERDParseFailed, name, "provide size as NxN")
+			}
+		case "bg":
+			c, err := colors.Parse(value)
+			if err != nil {
+				return erdConfig{}, fmt.Errorf(text.ERDParseFailed, name, err)
+			}
+			cfg.bg = c
+		default:
+			return erdConfig{}, fmt.Errorf(text.ERDUnknownOption, name)
+		}
+	}
+	return cfg, nil
 }
 
 // Kubernetes is a Informational meta command (\k, \kube). Lists the databases that

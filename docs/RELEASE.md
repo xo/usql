@@ -1335,6 +1335,13 @@ the XDG Base Directory specification on Linux and other Unix systems.
   nothing until the maintainer forks `microsoft/winget-pkgs`, stores a token,
   submits the first version by hand, and sets `WINGET_ENABLED` to `true`.
   The README says that winget does not have usql yet.
+- `\erd` draws an entity relationship diagram of the tables of the current
+  schema, with zuzu, in the terminal or to a file as SVG or PNG (W95). Each
+  table shows its columns, their types and the primary key, and each foreign
+  key is a line. dbmeta gives the schema, the tables, the columns and the
+  keys. usql writes the diagram as a Mermaid `erDiagram` or, with
+  `syntax=dot`, as Graphviz DOT, and `\erd source` writes that text. The
+  default syntax is Mermaid until a maintainer chooses.
 
 ### `\copy` and dbmeta's loader
 
@@ -1797,7 +1804,9 @@ that read their arguments in a new way most: `\set`, `\echo`, `\o`, `\g`,
 `\copy`, `\c`, `\cset`, `\prompt`, `\!` and `\setenv`. Run `\conninfo` and
 `\conninfo -password` on pgx, on libpq and on SQLite, and inside a transaction.
 Run `\chart spec=NAME` with a spec in the directory of `charts.path`, in a
-terminal with graphics and with `file=`.
+terminal with graphics and with `file=`. Run `\erd` with each syntax, in a
+terminal with graphics and with `file=NAME.png`, on PostgreSQL, MySQL and
+SQLite, and `\erd source` in a build with `-tags no_charts`.
 
 ### Dates and times
 
