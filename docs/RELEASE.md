@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.60.0, ox v0.9.1,
-tblfmt v0.25.1, transit v0.8.2, rline v0.19.0, rasterm v0.3.1 and zuzu
+tblfmt v0.25.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.12.2, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -88,6 +88,8 @@ below. A release build is that build, with the features of SQLite that
   connection it colors no SQL, because it has no grammar of PostgreSQL.
   `\dump` and `--dump` write a script only for a dialect whose model the
   build has, and say so for another one.
+- With transit v0.9.0, the grammars are smaller. The stripped build with no
+  tags is 137.8 MiB, against 156.7 MiB with transit v0.8.2 (W93).
 - The groups `base`, `most`, `all` and `bad` are gone, with the build tags
   `no_base`, `most`, `all` and `bad`, and the `Group:` line of a driver package.
   A build that used `-tags most` or `-tags all` now uses no tags. A build that

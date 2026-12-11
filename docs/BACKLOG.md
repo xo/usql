@@ -6503,6 +6503,17 @@ ranges of Unicode in each lex state.
 When transit releases a change, move `go.mod` to it, run `./size.sh`, and
 record the result here.
 
+transit released D154 and D155 in v0.9.0 on 2026-12-12. D154 writes the
+tables of each grammar as one compressed string, which `Language()` unpacks
+at its first call. D155 replaced the grammars of CQL, Neo4j, SurrealQL, YDB
+and Oracle with small grammars that xo writes. usql uses the queries of
+transit for them, so no query of usql changed. "The measurement of
+2026-12-12" below has the result.
+
+The import of every model and every grammar in a program that also imports
+`cli` makes the build with `no_drivers` 23.9 MiB, against 17.1 MiB without
+them. With transit v0.8.2 the same import made it 45.8 MiB.
+
 ### The measurement of 2026-12-11
 
 `./size.sh` after the change, with go1.27.4 on linux/amd64. "Added" is what a
@@ -6541,6 +6552,29 @@ those out saves 0.5 MiB or less.
            0.4  github.com/xo/ox
 
 Every other module of that build is 0.3 MiB or less.
+
+### The measurement of 2026-12-12
+
+`./size.sh` with transit v0.9.0, with go1.27.5 on linux/amd64. The build
+with no driver did not change, because it links no grammar.
+
+    build with every driver: 137.8 MiB, stripped
+    build with no driver: 17.1 MiB, stripped
+
+     MiB added   MiB saved  driver or feature
+          73.7        73.7  duckdb
+          13.8        13.5  charts
+           5.9         3.4  sqlserver
+           5.9         3.3  pgx
+           5.1         3.4  oracle
+           5.0         2.8  csvq
+           4.0         3.7  moderncsqlite
+           3.0         1.4  cassandra
+           2.3         0.3  surrealdb
+           2.3         0.2  neo4j
+
+Every other driver adds from 0.4 to 2.9 MiB. On 2026-12-11, oracle added
+8.0 MiB, surrealdb 7.0 MiB and neo4j 6.6 MiB.
 
 ## W94. The files and the programs of the caller of Main: Done
 

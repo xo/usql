@@ -135,7 +135,7 @@ add a row for it or delete it.
     dialect only with a driver for that dialect, through the file that
     `gen.go` writes for the driver in `internal`. One import anywhere else
     links them into every build, and the build with `no_drivers` grows from
-    17 MiB to 46 MiB. To match a dialect to a grammar, edit `grammars` in
+    17 MiB to 24 MiB. To match a dialect to a grammar, edit `grammars` in
     `gen.go` (W93).
 
 ## Writing
