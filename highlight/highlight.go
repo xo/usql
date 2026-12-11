@@ -2,7 +2,9 @@
 //
 // The line editor hands the text to a [Highlighter]. The highlighter parses the
 // text with the usql grammar of transit, parses each statement with the SQL
-// grammar of the dialect, and runs the highlight query of each grammar. The
+// grammar of the dialect, and runs the highlight query of each grammar. A
+// build links the SQL grammar of a dialect only with a driver for that
+// dialect, and leaves the SQL of a dialect with no grammar plain. The
 // SQL grammar hands on the code in a string, such as the body of a function in
 // PL/pgSQL or the SQL of EXECUTE IMMEDIATE, to the grammar of its language,
 // when usql links that grammar (transit's D153). The capture names that the
@@ -54,7 +56,8 @@ type Highlighter struct {
 }
 
 // New returns a highlighter that defines its styles on the prompt. Its
-// language is the one of PostgreSQL until SetDialect changes it.
+// language is the one of PostgreSQL, when the build has it, until SetDialect
+// changes it.
 func New(prompt *rline.Prompt) (*Highlighter, error) {
 	h := &Highlighter{
 		prompt:  prompt,
@@ -86,7 +89,7 @@ func (h *Highlighter) SetDialect(dialect string, lang *transit.Language) error {
 	}
 	configs := make(map[string]*inject.Config)
 	queries := make(map[*inject.Config]*transit.Query)
-	add := func(g grammar, names ...string) error {
+	add := func(g Grammar, names ...string) error {
 		c, q, err := g.compile(names[0])
 		if err != nil {
 			return err
@@ -99,10 +102,12 @@ func (h *Highlighter) SetDialect(dialect string, lang *transit.Language) error {
 	}
 	// the grammar of the dialect names its own code, such as the SQL of
 	// EXECUTE IMMEDIATE, by the name of its language, and the usql grammar
-	// names the SQL of a statement "sql"
-	g := grammarFor(dialect)
-	if err := add(g, g.language().Name(), "sql"); err != nil {
-		return err
+	// names the SQL of a statement "sql". A build with no grammar for the
+	// dialect leaves the SQL plain.
+	if g, ok := grammarFor(dialect); ok {
+		if err := add(g, g.Language().Name(), "sql"); err != nil {
+			return err
+		}
 	}
 	for name, e := range embedded {
 		if err := add(e, name); err != nil {

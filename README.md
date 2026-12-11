@@ -263,6 +263,11 @@ $ go install -tags 'no_drivers pgx mysql' github.com/xo/usql@main
 `no_drivers` also leaves out the chart renderer. Add the tag `charts` to keep
 it. The tag `no_charts` leaves it out of any build.
 
+A build has the metadata of a database, which the describe commands read, and
+the grammar that colors its SQL, only when it has a driver for that database.
+So a build with only the SQLite3 driver colors only the SQL of SQLite, and
+`\dump` writes a script only for SQLite.
+
 The [table of drivers][databases] marks the opt-in drivers with ‡. A build
 includes an opt-in driver only when it names the tag of that driver, with or
 without `no_drivers`. The release builds of usql do not include them. Each

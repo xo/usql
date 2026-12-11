@@ -81,6 +81,13 @@ below. A release build is that build, with the features of SQLite that
   `charts` named by its tag goes back in, so
   `go build -tags 'no_drivers sqlite3'` builds usql with only the sqlite3
   driver.
+- A build links the dbmeta model and the grammar of transit of a dialect only
+  with a driver for that dialect (W93). The stripped build with `no_drivers`
+  is 17.0 MiB, against 45.8 MiB before, because it links no model and no
+  grammar. A build with only sqlite3 colors only the SQL of SQLite. Before a
+  connection it colors no SQL, because it has no grammar of PostgreSQL.
+  `\dump` and `--dump` write a script only for a dialect whose model the
+  build has, and say so for another one.
 - The groups `base`, `most`, `all` and `bad` are gone, with the build tags
   `no_base`, `most`, `all` and `bad`, and the `Group:` line of a driver package.
   A build that used `-tags most` or `-tags all` now uses no tags. A build that
@@ -1184,7 +1191,9 @@ the XDG Base Directory specification on Linux and other Unix systems.
   was used, the version of the server, and the URL. pgx adds the backend PID,
   SSL, superuser and hot standby rows of psql. The password shows as xxxxx.
   `\conninfo -password` shows it, and adds the DSN.
-- `size.sh` measures what each driver adds to the binary (W32).
+- `size.sh` measures what each driver adds to the binary (W32). It measures
+  each driver alone, against the build with no driver, and splits that
+  build by module (W93).
 - `go run gen.go -examples` writes the examples of the README from what usql
   prints, against SQL Server with dbmeta's fixture `examples`. CONTRIBUTING.md
   says how.
@@ -1812,7 +1821,11 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
   `-tags no_charts`
 - `\chart` in a build with `CGO_ENABLED=0`, on macOS, Windows and Linux, with
   `type=bar`, `type=line`, `file`, `bg` and `size`
-- `./size.sh`, compared with W32. The chart renderer is now in the build.
+- `./size.sh`, compared with W32 and W93. The chart renderer is now in the
+  build.
+- `go build -tags 'no_drivers sqlite3'`: the SQL of SQLite in color after
+  `\c sq:test.db`, no SQL in color before it, and `--dump --target duckdb`
+  fails with the error that names the missing model of duckdb (W93)
 - on Linux, an ODBC query through the SQLite ODBC driver in a build with
   `-tags libsqlite3`, and through the PostgreSQL Unicode driver in a build with
   no tags

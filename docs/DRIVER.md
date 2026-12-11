@@ -354,10 +354,14 @@ that holds it.
 These files are generated. Do not edit them by hand:
 
 1. `internal/<tag>.go`, which carries the build constraints, and for a driver
-   in `plainDrivers` the import and the registration.
+   in `plainDrivers` the import and the registration. It also imports the
+   dbmeta model of each dialect of the driver, and registers the SQL grammar
+   of transit that highlights it (W93).
 2. The driver tables in `README.md`.
 3. The blocks of `README.md` that have an `<!-- EXAMPLE name -->` marker.
 4. The bundled license files.
+5. `highlight/grammars_test.go`, which registers every grammar for the tests
+   of the highlighter.
 
 The description, the package, the link, the aliases and the markers of a
 README row come from dburl's registry. Only the `Scheme / Tag` column comes
@@ -380,6 +384,18 @@ dialect that dburl sets. A driver whose database dbmeta has no model for
 reports that its describe commands, such as `\d`, `\dt`, `\l` and `\dp`, are
 not supported. Add it to `noModel` in `metadata_test.go` with the reason,
 because `TestEveryDriverReadsThroughDbmeta` fails until it is there.
+
+`gen.go` links the model with the driver. It reads the module of dbmeta that
+`go.mod` pins, and finds the package under `models` that passes the dialect to
+`dbmeta.RegisterDialect`. The file of the driver in `internal` imports that
+package, so a build that leaves the driver out also leaves out its model.
+Import no model, and not `github.com/xo/dbmeta/all`, anywhere else (hard
+rule 14).
+
+The highlighter colors the SQL of the driver with a grammar of transit. The
+table `grammars` in `gen.go` matches a dialect to its grammar. A dialect that
+is not in the table gets the generic SQL grammar. When transit adds a grammar
+for the database, add the dialect to the table and regenerate.
 
 The metadata for a new database is added in `dbmeta`, which models each
 product and says what it can answer. Ask in dbmeta, or ask a maintainer. W21

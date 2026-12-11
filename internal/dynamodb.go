@@ -6,10 +6,12 @@ package internal
 
 import (
 	_ "github.com/xo/dbimp/dynamodb" // DRIVER
-
+	sqlgrammar "github.com/xo/transit/grammars/sql"
 	"github.com/xo/usql/drivers"
+	"github.com/xo/usql/highlight"
 )
 
 func init() {
 	drivers.Register("dynamodb", drivers.Driver{})
+	highlight.Register(highlight.Grammar{Language: sqlgrammar.Language, Queries: sqlgrammar.Queries, Keywords: sqlgrammar.Keywords}, "dynamodb")
 }

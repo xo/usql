@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/xo/dbmeta"
-	_ "github.com/xo/dbmeta/all" // every model
 	"github.com/xo/usql/text"
 )
 

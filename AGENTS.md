@@ -45,7 +45,7 @@ add a row for it or delete it.
 ## Hard rules
 
 1. Do not edit generated files. `internal/*.go` other than `internal/z.go`,
-   `metacmd/descs.go`,
+   `metacmd/descs.go`, `highlight/grammars_test.go`,
    `metacmd/help/commands.go`, the driver tables in `README.md`, the blocks
    of `README.md` that have an `<!-- EXAMPLE name -->` marker, `LICENSE` and
    `text/license.go` are all produced by `gen.go`.
@@ -129,6 +129,14 @@ add a row for it or delete it.
     new driver registers no reader. Its describe commands work when dbmeta
     has a model for its database, and report that they are not supported
     when it has none. See D3 and D4.
+
+14. Import a dbmeta model, `github.com/xo/dbmeta/all` or a SQL grammar of
+    transit only in a test. A build links the model and the grammar of a
+    dialect only with a driver for that dialect, through the file that
+    `gen.go` writes for the driver in `internal`. One import anywhere else
+    links them into every build, and the build with `no_drivers` grows from
+    17 MiB to 46 MiB. To match a dialect to a grammar, edit `grammars` in
+    `gen.go` (W93).
 
 ## Writing
 

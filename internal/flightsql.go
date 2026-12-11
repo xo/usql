@@ -6,10 +6,12 @@ package internal
 
 import (
 	_ "github.com/apache/arrow-go/v18/arrow/flight/flightsql/driver" // DRIVER
-
+	sqlgrammar "github.com/xo/transit/grammars/sql"
 	"github.com/xo/usql/drivers"
+	"github.com/xo/usql/highlight"
 )
 
 func init() {
 	drivers.Register("flightsql", drivers.Driver{})
+	highlight.Register(highlight.Grammar{Language: sqlgrammar.Language, Queries: sqlgrammar.Queries, Keywords: sqlgrammar.Keywords}, "flightsql")
 }

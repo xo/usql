@@ -19,7 +19,6 @@ import (
 
 	"github.com/goccy/go-yaml"
 	"github.com/xo/dbmeta"
-	_ "github.com/xo/dbmeta/all" // every model
 	dbdump "github.com/xo/dbmeta/dump"
 	"github.com/xo/dburl"
 	"github.com/xo/usql/feed"
@@ -235,7 +234,9 @@ func New(ctx context.Context, m *dbmeta.Meta, q dbmeta.Queryer, opts Options) (*
 }
 
 // Dialect returns the dialect that a scheme or an alias of dburl names, such
-// as duckdb, pg or sqlite.
+// as duckdb, pg or sqlite. A build links the dbmeta model of a dialect only
+// with a driver for it, so a scheme whose model the build does not have is an
+// unknown target too, and the error says so.
 func Dialect(name string) (dbmeta.Dialect, error) {
 	scheme, _ := dburl.SchemeNameAndAliases(strings.ToLower(strings.TrimSuffix(name, ":")))
 	for _, s := range dburl.BaseSchemes() {
@@ -249,6 +250,7 @@ func Dialect(name string) (dbmeta.Dialect, error) {
 		if _, ok := d.Info(); ok {
 			return d, nil
 		}
+		return "", fmt.Errorf("%w: %s: this build of usql has no dbmeta model of %s", ErrUnknownTarget, name, d)
 	}
 	return "", fmt.Errorf("%w: %s", ErrUnknownTarget, name)
 }

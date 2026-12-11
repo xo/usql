@@ -195,17 +195,29 @@ removed instead.
 ## Measuring the size of a driver
 
 `size.sh` measures how much each driver adds to the usql binary. It builds
-usql once with every driver, and once more for each driver with only that
-driver left out, through its `no_<tag>` build tag. The difference is what
-removing that driver saves. It measures the charts feature in the same way.
-The builds are stripped, as `build.sh` strips a release.
+usql with every driver, and with no driver through `no_drivers`. Then it
+builds each driver two more times:
+
+1. With `no_drivers` and the tag of the driver. This build less the build with
+   no driver is what the driver adds. It includes the dbmeta model and the
+   grammar of transit of the driver, because a build links them only with a
+   driver.
+2. With every driver except that one, through its `no_<tag>` build tag. The
+   build with every driver less this build is what removing the driver saves.
+
+It measures the charts feature in the same way. The builds are stripped, as
+`build.sh` strips a release.
 
     ./size.sh
 
-Two drivers that share a module each save only what the other does not use.
-So the savings do not add up to the size of the binary.
+Two drivers that share a module, a model or a grammar each save only what the
+other does not use. So the savings do not add up to the size of the binary.
 
-The run takes one build for each driver. W32 in `docs/BACKLOG.md` holds the
+Last, `size.sh` splits the build with no driver by module, from the sizes of
+the symbols of an unstripped build. The split is an estimate. The tables of
+the runtime and the data that no symbol names have a row of their own.
+
+The run takes two builds for each driver. W32 in `docs/BACKLOG.md` holds the
 last measurement, and when to measure again.
 
 ## Regenerating the examples of the README

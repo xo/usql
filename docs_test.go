@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xo/dbmeta"
 	"github.com/xo/dburl"
 	"github.com/xo/usql/dump"
 	"github.com/xo/usql/internal"
@@ -133,34 +132,6 @@ func TestDocNumbers(t *testing.T) {
 				" handler.passwordSeconds is %d", n, seconds)
 		}
 	})
-	t.Run("dialects with types", func(t *testing.T) {
-		name := filepath.Join("docs", "RELEASE.md")
-		n := docNumber(t, name, `dbmeta records the types of (\d+) dialects\.`)
-		var with, without []string
-		for _, d := range dbmeta.Dialects() {
-			if info, ok := d.Info(); ok && info.ColumnAlign != nil {
-				with = append(with, string(d))
-			} else {
-				without = append(without, string(d))
-			}
-		}
-		slices.Sort(without)
-		if n != len(with) {
-			t.Errorf("%s says dbmeta records the types of %d dialects. It records them for %d", name, n, len(with))
-		}
-		m := regexp.MustCompile(`as before\. ([^.]+) record no types yet\.`).FindStringSubmatch(flatten(readFile(t, name)))
-		if m == nil {
-			t.Fatalf("%s does not name the dialects that record no types", name)
-		}
-		var got []string
-		for _, s := range splitList(m[1]) {
-			got = append(got, strings.ToLower(s))
-		}
-		slices.Sort(got)
-		if !slices.Equal(got, without) {
-			t.Errorf("%s says %v record no types. dbmeta records none for %v", name, got, without)
-		}
-	})
 }
 
 // docNumber returns the number in the one sentence of a document that pattern
@@ -224,20 +195,6 @@ func docSection(t *testing.T, name, head string) string {
 	level, _, _ := strings.Cut(head, " ")
 	section, _, _ := strings.Cut(after, "\n"+level+" ")
 	return section
-}
-
-// flatten turns each run of white space in s into one space.
-func flatten(s string) string {
-	return strings.Join(strings.Fields(s), " ")
-}
-
-// splitList splits a list in prose, such as "a, b and c", into its items.
-func splitList(s string) []string {
-	var out []string
-	for _, part := range strings.Split(s, ", ") {
-		out = append(out, strings.Split(part, " and ")...)
-	}
-	return out
 }
 
 // linkedByDefault returns the scheme name of each driver that the build with

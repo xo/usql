@@ -15,10 +15,14 @@ import (
 // (transit's docs/API.md).
 //
 // The parse tables of a grammar are minimized, so a list can hold a few words
-// more than the dialect allows at that place.
+// more than the dialect allows at that place. A build with no grammar for the
+// dialect has no keywords.
 func Keywords(ctx context.Context, dialect string, src []byte) ([]string, error) {
-	g := grammarFor(dialect)
-	lang := g.language()
+	g, ok := grammarFor(dialect)
+	if !ok {
+		return nil, nil
+	}
+	lang := g.Language()
 	p := transit.NewParser()
 	if err := p.SetLanguage(lang); err != nil {
 		return nil, err
@@ -28,7 +32,7 @@ func Keywords(ctx context.Context, dialect string, src []byte) ([]string, error)
 		return nil, err
 	}
 	known := make(map[string]bool)
-	for _, k := range g.keywords() {
+	for _, k := range g.Keywords() {
 		known[k] = true
 	}
 	var words []string

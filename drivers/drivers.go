@@ -15,7 +15,6 @@ import (
 
 	"github.com/xo/dbimp"
 	"github.com/xo/dbmeta"
-	_ "github.com/xo/dbmeta/all" // every model
 	"github.com/xo/dburl"
 	"github.com/xo/transit"
 	"github.com/xo/usql/feed"

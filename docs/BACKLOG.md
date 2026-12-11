@@ -6406,3 +6406,136 @@ The first tag after that tests both. Its draft release must hold a
 `usql.exe` that Windows shows as signed by SignPath Foundation, and macOS
 binaries for which `spctl -a -vv -t install` reports `Notarized Developer
 ID`.
+
+
+## W93. Link a grammar and a dbmeta model only with its driver: Done
+
+Status: done in usql on 2026-12-11. The size of the grammars is left to
+transit, under "What is left" below.
+
+Source: the maintainer asked on 2026-12-11 why a build with `no_drivers` is
+so large, and decided that a build links a grammar and a model only with a
+driver that needs it.
+
+### What was measured
+
+A stripped build with `no_drivers` was 47,997,191 bytes (45.8 MiB), with
+go1.27.4 on linux/amd64. The named symbols of the build covered only 13 MB
+of it. The rest was mostly one block of data with no symbol name.
+
+Each part was measured as what it adds to a stripped program that imports
+little else:
+
+| Part | Adds |
+| --- | --- |
+| The 15 grammars of transit that `highlight` imported | 23.3 MB |
+| `github.com/xo/dbmeta/all`, every model of dbmeta | 8.3 MB |
+| `github.com/xo/ox` | 2.6 MB |
+| `github.com/xo/dbfwd/k8s` | 2.1 MB |
+| `github.com/xo/dbmeta/dump` | 1.7 MB |
+
+The grammars, from the largest: surrealdb 5.0 MB, neo4j 4.7, oracle 3.2,
+ydb 3.1, postgres 2.0, clickhouse 1.8, sqlserver 1.5, duckdb 1.2, sql 1.2,
+trino 1.0, mysql 0.9, sqlite3 0.6, cql 0.4, plpgsql 0.4 and usql 0.3. Their
+parse tables and lex tables are Go slices and strings. 12.9 MB of them were
+the block with no name, and gzip made that block 1.1 MB.
+
+`highlight/dialect.go` imported every grammar, and `drivers`,
+`metacmd/describe` and `dump` imported `github.com/xo/dbmeta/all`, with no
+build tag. So `no_drivers` could leave out none of them.
+
+### What changed
+
+- `highlight` is a registry. `Register` gives a grammar to dialects, and
+  `RegisterEmbedded` gives one to the code in a string of SQL, such as
+  PL/pgSQL. A dialect with no grammar is plain, and has no keywords for the
+  completer.
+- The table `grammars` in `gen.go` matches a dialect to a grammar, as the
+  switch in `highlight` did. A dialect not in the table gets the generic SQL
+  grammar.
+- `gen.go` finds the package under `models` of dbmeta that registers each
+  dialect, from the source of the dbmeta module that `go.mod` pins.
+- The file of each driver in `internal` imports the model and the grammar of
+  each dialect of the driver, and registers the grammar. A tag-only driver
+  takes the dialects of the drivers that it replaces.
+- No package imports `github.com/xo/dbmeta/all` any more. The tests of
+  `drivers`, `drivers/duckdb`, `dump` and `handler` import it. The tests of
+  the root package do not, so `TestEveryDriverReadsThroughDbmeta` sees only
+  the models that the drivers link. The count of dialects with types in
+  `docs/RELEASE.md` is about dbmeta, so its check moved to
+  `handler/models_test.go`.
+- `gen.go` writes `highlight/grammars_test.go`, which registers every grammar
+  for the tests of `highlight`.
+- `--dump --target` names a target whose model the build does not have in its
+  error.
+- `size.sh` builds each driver alone too, and splits the build with no driver
+  by module.
+- Hard rule 14 in `AGENTS.md` keeps a model and a grammar out of every other
+  import.
+
+After the change, stripped, with go1.27.4 on linux/amd64:
+
+| Build | Bytes | MiB |
+| --- | --- | --- |
+| `no_drivers` | 17,801,479 | 17.0 |
+| `no_drivers sqlite3` | 19,880,144 | 19.0 |
+| `no_drivers pgx` | 25,624,839 | 24.4 |
+| no tags | 164,122,344 | 156.5 |
+
+The build with no tags still links every grammar and every model, except
+those of the opt-in drivers saphana and ydb. Before a connection, a build
+with no PostgreSQL driver colors no SQL, because the grammar of PostgreSQL
+colored it before.
+
+### What is left
+
+The size of the grammars belongs to transit. On 2026-12-11 transit wrote D154
+as Proposed, for its maintainer. Tables compressed with compress/flate, and
+unpacked once in `Language()`, would make the 15 grammars about 1.9 MB,
+against about 23.6 MB. The cost is a copy of each language that a program
+uses on the heap, up to 4.8 MB for SurrealQL, and up to 2.7 ms on the first
+call. Forms of the tables that are read in place save about 5.5 MB at most.
+The grammar of Neo4j is large mostly for its lex table, which repeats the same
+ranges of Unicode in each lex state.
+
+When transit releases a change, move `go.mod` to it, run `./size.sh`, and
+record the result here.
+
+### The measurement of 2026-12-11
+
+`./size.sh` after the change, with go1.27.4 on linux/amd64. "Added" is what a
+driver adds to the build with no driver, with its model and its grammar.
+"Saved" is what leaving it out of the build with every driver saves.
+
+    build with every driver: 156.7 MiB, stripped
+    build with no driver: 17.0 MiB, stripped
+
+     MiB added   MiB saved  driver or feature
+          74.6        74.5  duckdb
+          13.8        13.5  charts
+           8.0         6.3  oracle
+           7.5         3.3  pgx
+           7.0         5.0  surrealdb
+           6.9         4.4  sqlserver
+           6.6         4.6  neo4j
+           5.8         2.9  csvq
+           4.5         0.1  cratedb
+           4.4         0.1  cockroachdb
+           4.3         0.4  libpq
+           4.2         3.7  moderncsqlite
+           4.0         0.1  redshift
+           3.8         1.8  clickhouse
+
+The other 39 drivers each add from 1.2 to 3.6 MiB. Most of them are drivers
+of dbimp, which share one module and the generic grammar. Leaving one of
+those out saves 0.5 MiB or less.
+
+           MiB  module, in the build with no driver
+           7.7  (no symbol: the tables of the runtime, and data with no name)
+           4.5  std
+           1.0  github.com/xo/usql
+           0.9  github.com/xo/dbmeta
+           0.8  golang.org/x/text
+           0.4  github.com/xo/ox
+
+Every other module of that build is 0.3 MiB or less.

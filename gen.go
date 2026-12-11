@@ -16,6 +16,8 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -74,10 +76,16 @@ func run(licenseStart int, licenseAuthor string) error {
 	if err := markOptInDrivers(); err != nil {
 		return err
 	}
+	if err := loadModels(); err != nil {
+		return err
+	}
 	if err := loadCommands(filepath.Join(wd, "metacmd", "cmds.go")); err != nil {
 		return err
 	}
 	if err := writeInternal(filepath.Join(wd, "internal")); err != nil {
+		return err
+	}
+	if err := writeGrammarsTest(filepath.Join(wd, "highlight", "grammars_test.go")); err != nil {
 		return err
 	}
 	if err := writeReadme(wd, true); err != nil {
@@ -281,13 +289,17 @@ func writeInternal(wd string) error {
 				tags += " && !" + t
 			}
 		}
-		src := fmt.Sprintf(internalTagGo, tags, "github.com/xo/usql/drivers/"+v.Tag, v.Desc)
+		dialects, err := driverDialects(v)
+		if err != nil {
+			return err
+		}
+		src := driverFile(tags, "github.com/xo/usql/drivers/"+v.Tag, v.Desc+" driver", "", dialects)
 		if v.Plain {
-			src = fmt.Sprintf(internalPlainGo, tags, v.Pkg, v.Name)
+			src = driverFile(tags, v.Pkg, "DRIVER", v.Name, dialects)
 		}
 		buf, err := format.Source([]byte(src))
 		if err != nil {
-			return err
+			return fmt.Errorf("formatting the file of driver %s: %w", v.Tag, err)
 		}
 		if err := os.WriteFile(filepath.Join(wd, v.Tag+".go"), buf, 0o644); err != nil {
 			return err
@@ -300,9 +312,23 @@ func writeInternal(wd string) error {
 		if b := tagOnlyDrivers[tag].Build; b != "" {
 			tags += " && (" + b + ")"
 		}
-		buf, err := format.Source([]byte(fmt.Sprintf(internalTagGo, tags, "github.com/xo/usql/drivers/"+tag, tag)))
+		// a tag-only driver has the dialects of the drivers that it replaces,
+		// because dburl gives their names to its scheme
+		var dialects []string
+		for _, name := range tagOnlyDrivers[tag].Replaces {
+			d, err := driverDialects(allDrivers[name])
+			if err != nil {
+				return err
+			}
+			for _, dialect := range d {
+				if !slices.Contains(dialects, dialect) {
+					dialects = append(dialects, dialect)
+				}
+			}
+		}
+		buf, err := format.Source([]byte(driverFile(tags, "github.com/xo/usql/drivers/"+tag, tag+" driver", "", dialects)))
 		if err != nil {
-			return err
+			return fmt.Errorf("formatting the file of driver %s: %w", tag, err)
 		}
 		if err := os.WriteFile(filepath.Join(wd, tag+".go"), buf, 0o644); err != nil {
 			return err
@@ -752,6 +778,300 @@ var features = []Feature{
 	},
 }
 
+// Grammar is a SQL grammar of transit, which highlights the input of usql and
+// gives the completer its keywords. A build links a grammar only with a driver
+// whose dialect it parses, because the parse tables of the grammars are about
+// half of the binary.
+type Grammar struct {
+	// Pkg is the package of the grammar.
+	Pkg string
+	// Dialects are the dialects of dbmeta that the grammar parses.
+	Dialects []string
+	// Embedded are the packages of the grammars of the code in a string of
+	// SQL that the grammar hands on, by the name of the language that its
+	// injection query gives.
+	Embedded map[string]string
+}
+
+// grammars are the SQL grammars of transit that usql uses. transit does not
+// know the dialects of dbmeta, so usql keeps the match of a dialect to a
+// grammar (transit's docs/USQL.md). A dialect that no grammar here parses gets
+// genericGrammar.
+var grammars = []Grammar{
+	{
+		Pkg:      "github.com/xo/transit/grammars/postgres/postgres",
+		Dialects: []string{"postgres", "cockroachdb", "cratedb", "redshift"},
+		Embedded: map[string]string{"plpgsql": "github.com/xo/transit/grammars/postgres/plpgsql"},
+	},
+	{Pkg: "github.com/xo/transit/grammars/mysql", Dialects: []string{"mysql", "tidb", "memsql", "vitess"}},
+	{Pkg: "github.com/xo/transit/grammars/sqlserver", Dialects: []string{"sqlserver"}},
+	{Pkg: "github.com/xo/transit/grammars/oracle", Dialects: []string{"oracle"}},
+	{Pkg: "github.com/xo/transit/grammars/cql", Dialects: []string{"cassandra"}},
+	{Pkg: "github.com/xo/transit/grammars/sqlite3", Dialects: []string{"sqlite3", "libsql", "rqlite"}},
+	{Pkg: "github.com/xo/transit/grammars/duckdb", Dialects: []string{"duckdb"}},
+	{Pkg: "github.com/xo/transit/grammars/clickhouse", Dialects: []string{"clickhouse"}},
+	{Pkg: "github.com/xo/transit/grammars/trino", Dialects: []string{"trino", "presto", "athena"}},
+	{Pkg: "github.com/xo/transit/grammars/neo4j", Dialects: []string{"neo4j"}},
+	{Pkg: "github.com/xo/transit/grammars/surrealdb", Dialects: []string{"surrealdb"}},
+	{Pkg: "github.com/xo/transit/grammars/ydb", Dialects: []string{"ydb"}},
+}
+
+// genericGrammar parses the dialects that no grammar in grammars parses.
+var genericGrammar = Grammar{Pkg: "github.com/xo/transit/grammars/sql"}
+
+// grammarFor returns the grammar that parses a dialect.
+func grammarFor(dialect string) Grammar {
+	for _, g := range grammars {
+		if slices.Contains(g.Dialects, dialect) {
+			return g
+		}
+	}
+	return genericGrammar
+}
+
+// models holds the package of the dbmeta model of each dialect, which
+// loadModels reads from the source of dbmeta. A dialect with no model has no
+// entry.
+var models map[string]string
+
+// loadModels reads the dbmeta module that go.mod pins, and finds the package
+// under models that registers each dialect with dbmeta.RegisterDialect.
+func loadModels() error {
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/xo/dbmeta").Output()
+	if err != nil {
+		return fmt.Errorf("finding the dbmeta module: %w", err)
+	}
+	dir := strings.TrimSpace(string(out))
+	// the value of each constant of type Dialect, such as PostgreSQL
+	consts, err := dialectConsts(filepath.Join(dir, "dialect.go"))
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "models"))
+	if err != nil {
+		return err
+	}
+	models = make(map[string]string)
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		pkg := "github.com/xo/dbmeta/models/" + e.Name()
+		names, err := registeredDialects(filepath.Join(dir, "models", e.Name()))
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			d, ok := consts[name]
+			switch {
+			case !ok:
+				return fmt.Errorf("%s registers dbmeta.%s, which is not a constant of type Dialect", pkg, name)
+			case models[d] != "":
+				return fmt.Errorf("both %s and %s register the dialect %s", models[d], pkg, d)
+			}
+			models[d] = pkg
+		}
+	}
+	if len(models) == 0 {
+		return errors.New("no package of dbmeta registers a dialect")
+	}
+	return nil
+}
+
+// dialectConsts returns the value of each constant of type Dialect in the
+// file name, by the name of the constant.
+func dialectConsts(name string) (map[string]string, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	consts := make(map[string]string)
+	for _, decl := range f.Decls {
+		g, ok := decl.(*ast.GenDecl)
+		if !ok || g.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range g.Specs {
+			v := spec.(*ast.ValueSpec)
+			if id, ok := v.Type.(*ast.Ident); !ok || id.Name != "Dialect" {
+				continue
+			}
+			for i, n := range v.Names {
+				lit, ok := v.Values[i].(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				value, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					return nil, err
+				}
+				consts[n.Name] = value
+			}
+		}
+	}
+	return consts, nil
+}
+
+// registeredDialects returns the names of the constants that the package in
+// dir passes to dbmeta.RegisterDialect, such as PostgreSQL.
+func registeredDialects(dir string) ([]string, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 || !isSelector(call.Fun, "dbmeta", "RegisterDialect") {
+				return true
+			}
+			if sel, ok := call.Args[0].(*ast.SelectorExpr); ok && isSelector(sel, "dbmeta", sel.Sel.Name) {
+				names = append(names, sel.Sel.Name)
+			}
+			return true
+		})
+	}
+	return names, nil
+}
+
+// isSelector reports whether e is the selector pkg.name.
+func isSelector(e ast.Expr, pkg, name string) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != name {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == pkg
+}
+
+// driverDialects returns the dialects of a driver: the dialect of its scheme,
+// and the dialect of each scheme that it folds in.
+func driverDialects(v DriverInfo) ([]string, error) {
+	scheme, ok := schemeFor(v.Tag)
+	if !ok {
+		return nil, fmt.Errorf("driver %q has no dburl scheme", v.Tag)
+	}
+	dialects := []string{scheme.Dialect}
+	for _, s := range v.Folded {
+		if !slices.Contains(dialects, s.Dialect) {
+			dialects = append(dialects, s.Dialect)
+		}
+	}
+	return dialects, nil
+}
+
+// writeGrammarsTest writes the file name, which registers every grammar of
+// grammars for the tests of the highlight package, as the files of the drivers
+// in internal do for a build. The generic grammar gets the dialects of the
+// drivers that no other grammar parses.
+func writeGrammarsTest(name string) error {
+	var generic []string
+	for _, v := range sortedDrivers() {
+		dialects, err := driverDialects(v)
+		if err != nil {
+			return err
+		}
+		for _, d := range dialects {
+			if grammarFor(d).Pkg == genericGrammar.Pkg && !slices.Contains(generic, d) {
+				generic = append(generic, d)
+			}
+		}
+	}
+	slices.Sort(generic)
+	imports := []string{}
+	var body []string
+	grammar := func(p string) string {
+		alias := path.Base(p) + "grammar"
+		imports = append(imports, fmt.Sprintf("%s %q", alias, p))
+		return fmt.Sprintf("Grammar{Language: %[1]s.Language, Queries: %[1]s.Queries, Keywords: %[1]s.Keywords}", alias)
+	}
+	quote := func(v []string) string {
+		var quoted []string
+		for _, s := range v {
+			quoted = append(quoted, strconv.Quote(s))
+		}
+		return strings.Join(quoted, ", ")
+	}
+	for _, g := range append(slices.Clone(grammars), Grammar{Pkg: genericGrammar.Pkg, Dialects: generic}) {
+		body = append(body, fmt.Sprintf("Register(%s, %s)", grammar(g.Pkg), quote(g.Dialects)))
+		for _, lang := range slices.Sorted(maps.Keys(g.Embedded)) {
+			body = append(body, fmt.Sprintf("RegisterEmbedded(%q, %s)", lang, grammar(g.Embedded[lang])))
+		}
+	}
+	src := "package highlight\n\n// Code generated by gen.go. DO NOT EDIT.\n\nimport (\n" + strings.Join(imports, "\n") +
+		"\n)\n\n// init registers every grammar, as a build that links every driver does.\nfunc init() {\n" +
+		strings.Join(body, "\n") + "\n}\n"
+	buf, err := format.Source([]byte(src))
+	if err != nil {
+		return fmt.Errorf("formatting %s: %w", name, err)
+	}
+	return os.WriteFile(name, buf, 0o644)
+}
+
+// driverFile returns the source of the file in internal that links a driver.
+// tags is its build constraint, and pkg is the package that it imports with
+// the comment desc. name is the name to register a plain driver under, and is
+// empty for a driver with a package under drivers. The file also links the
+// dbmeta model and the grammar of each of the dialects, and registers the
+// grammars with the highlighter.
+func driverFile(tags, pkg, desc, name string, dialects []string) string {
+	imports := []string{fmt.Sprintf("_ %q // %s", pkg, desc)}
+	var body []string
+	if name != "" {
+		imports = append(imports, `"github.com/xo/usql/drivers"`)
+		body = append(body, fmt.Sprintf("drivers.Register(%q, drivers.Driver{})", name))
+	}
+	var linked []string
+	for _, d := range dialects {
+		if m, ok := models[d]; ok && !slices.Contains(linked, m) {
+			linked = append(linked, m)
+			imports = append(imports, fmt.Sprintf("_ %q // the dbmeta model of %s", m, d))
+		}
+	}
+	// the dialects of each grammar, in the order of the dialects
+	var order []Grammar
+	byPkg := make(map[string][]string)
+	for _, d := range dialects {
+		g := grammarFor(d)
+		if _, ok := byPkg[g.Pkg]; !ok {
+			order = append(order, g)
+		}
+		byPkg[g.Pkg] = append(byPkg[g.Pkg], d)
+	}
+	if len(order) != 0 {
+		imports = append(imports, `"github.com/xo/usql/highlight"`)
+	}
+	grammar := func(p string) string {
+		alias := path.Base(p) + "grammar"
+		imports = append(imports, fmt.Sprintf("%s %q", alias, p))
+		return fmt.Sprintf("highlight.Grammar{Language: %[1]s.Language, Queries: %[1]s.Queries, Keywords: %[1]s.Keywords}", alias)
+	}
+	for _, g := range order {
+		var quoted []string
+		for _, d := range byPkg[g.Pkg] {
+			quoted = append(quoted, strconv.Quote(d))
+		}
+		body = append(body, fmt.Sprintf("highlight.Register(%s, %s)", grammar(g.Pkg), strings.Join(quoted, ", ")))
+		for _, lang := range slices.Sorted(maps.Keys(g.Embedded)) {
+			body = append(body, fmt.Sprintf("highlight.RegisterEmbedded(%q, %s)", lang, grammar(g.Embedded[lang])))
+		}
+	}
+	src := "//go:build " + tags + "\n\npackage internal\n\n// Code generated by gen.go. DO NOT EDIT.\n\nimport (\n" +
+		strings.Join(imports, "\n") + "\n)\n"
+	if len(body) != 0 {
+		src += "\nfunc init() {\n" + strings.Join(body, "\n") + "\n}\n"
+	}
+	return src
+}
+
 func parseDriverInfo(tag, filename string) (DriverInfo, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), filename, nil, parser.ParseComments)
 	if err != nil {
@@ -1181,30 +1501,6 @@ var sections = []Section{
 	%s
 }
 `
-
-const internalTagGo = `//go:build %s
-package internal
-
-// Code generated by gen.go. DO NOT EDIT.
-
-import (
-       _ %q // %s driver
-)`
-
-const internalPlainGo = `//go:build %s
-package internal
-
-// Code generated by gen.go. DO NOT EDIT.
-
-import (
-	_ %q // DRIVER
-
-	"github.com/xo/usql/drivers"
-)
-
-func init() {
-	drivers.Register(%q, drivers.Driver{})
-}`
 
 const internalFeatureGo = `//go:build %s
 package internal
