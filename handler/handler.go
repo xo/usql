@@ -2385,24 +2385,19 @@ func (h *Handler) readCopyRow() (string, error) {
 
 // readUnrecorded reads a line from the line editor that is not an entry, such
 // as the answer to \prompt or a row of a copy. The line is always finished,
-// and the history after the read is the history before it. The line editor
-// adds no line of one character, and moves an earlier copy of a line to the
-// newest place. So removing the newest entry can remove an entry that the
-// user typed, and the history is put back from a copy instead.
+// and the history after the read is the history before it. With manual
+// history, the line editor puts the line neither in the history nor in the
+// history file. usql never gives manual history otherwise, so the read turns
+// it off again. Do not write the history back with SaveHistory: it replaces
+// the file, and takes away the lines that another usql appended to it.
 func (h *Handler) readUnrecorded(prompt string) (string, error) {
-	hist := h.l.History()
+	if err := h.l.Set(rline.WithManualHistory(true)); err != nil {
+		return "", err
+	}
+	defer func() { _ = h.l.Set(rline.WithManualHistory(false)) }()
 	h.reading = true
 	defer func() { h.reading = false }()
-	line, err := h.l.ReadLine(prompt)
-	if !slices.Equal(hist, h.l.History()) {
-		h.l.ClearHistory()
-		// the copy is newest first
-		for _, entry := range slices.Backward(hist) {
-			h.l.AddHistory(entry)
-		}
-		_ = h.l.SaveHistory()
-	}
-	return line, err
+	return h.l.ReadLine(prompt)
 }
 
 // typedRows reads the rows of a COPY ... FROM STDIN typed at a terminal. At

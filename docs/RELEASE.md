@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.60.0, ox v0.9.1,
-tblfmt v0.25.1, transit v0.8.2, rline v0.18.0, rasterm v0.3.1 and zuzu
+tblfmt v0.25.1, transit v0.8.2, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.12.2, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -244,6 +244,12 @@ package and the `stmt` package (W36).
   that waits for the prompt does not read it twice. In the recordings of
   `TestCLI`, each draw after the first starts with a move of the cursor in
   place of the prompt.
+- Two usql that run at the same time keep the lines of both in the history
+  file. rline v0.19.0 appends each line to the file under a lock, as bash's
+  `history -a` does (its D159). A lock file `.<name>.lock` stays beside the
+  history file. The answer to `\prompt` and the rows of a copy typed at the
+  terminal stay out of the history, and usql no longer writes the whole
+  history file after them.
 - The text of `\echo -n` and `\warn -n` stays on the row, and the next
   prompt starts after it, as in psql. The line editor drew the prompt over
   it. rline v0.6.0 starts the line in the column that the output left the
@@ -500,7 +506,7 @@ The sections are `usql`, `print`, `vars`, `charts`, `env`, `connections`,
 
 The sections `history` and `editor` set the line editor, with the keys and
 the meanings of the shell hail (W90). The module `github.com/xo/rline/config`
-v0.2.0 reads them for both programs, so that the two cannot drift.
+v0.3.0 reads them for both programs, so that the two cannot drift.
 
 - `history.file`, `history.size`, `history.file_size`, `history.control`,
   `history.ignore` and `history.extglob` have the meanings of bash's

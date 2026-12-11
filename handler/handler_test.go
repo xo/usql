@@ -389,7 +389,9 @@ func TestEndOfTypedInput(t *testing.T) {
 			t.Fatalf("quiet %s: Run: %v", quiet, err)
 		}
 		l.Close()
-		out := term.out.String()
+		// rline writes a line end to a Terminal as a carriage return and a
+		// line feed, as the ONLCR flag of a Unix terminal does (its D152)
+		out := strings.ReplaceAll(term.out.String(), "\r\n", "\n")
 		switch {
 		case !strings.HasSuffix(out, "\n"):
 			t.Errorf("quiet %s: the output %q does not end with a line end", quiet, out)
