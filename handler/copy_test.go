@@ -140,7 +140,7 @@ func TestCopyFromStdinCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	// with -c the input of the handler is empty, as run.go makes it
+	// with -c the input of the handler is empty, as cli/run.go makes it
 	h, err := New(l, feed.NewLines(strings.NewReader("")), &user.User{}, ".", memfs.New(), true)
 	if err != nil {
 		t.Fatal(err)
@@ -187,13 +187,13 @@ func TestCopyFromStdinCommandTyped(t *testing.T) {
 	registerCopy()
 	// a tab at a terminal completes, so the rows have one column
 	term := &terminal{in: strings.NewReader("7\r88\r\\.\r")}
-	// as run.go makes it, the prompt is the whole prompt
+	// as cli/run.go makes it, the prompt is the whole prompt
 	l, err := rline.New(rline.WithTerminal(term), rline.WithColor(false), rline.WithPrompt("", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	// with -c the input of the handler is empty, as run.go makes it
+	// with -c the input of the handler is empty, as cli/run.go makes it
 	h, err := New(l, feed.NewLines(strings.NewReader("")), &user.User{}, ".", memfs.New(), true)
 	if err != nil {
 		t.Fatal(err)

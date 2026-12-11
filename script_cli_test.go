@@ -375,7 +375,7 @@ func TestStdinFileCLI(t *testing.T) {
 			input: "select 1 as a;\nselect nope;\nselect 2 as b;\n",
 			args:  []string{"--uset=on_error_stop=on", "-f", "-"},
 			want:  "1\n",
-			code:  exitStopped,
+			code:  3, // the status of psql when on_error_stop stops the input
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

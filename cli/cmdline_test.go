@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -30,7 +30,7 @@ func TestHelpTopic(t *testing.T) {
 		}
 	}
 	buf, err := parseHelp(t, "--help=bogus")
-	if !errors.Is(err, ox.ErrInvalidValue) || !IsUsageError(err) {
+	if !errors.Is(err, ox.ErrInvalidValue) || !isUsageError(err) {
 		t.Errorf("--help=bogus returned %v, want a usage error of an invalid value", err)
 	}
 	if buf != "" {
@@ -42,7 +42,7 @@ func TestHelpTopic(t *testing.T) {
 // error of the parse.
 func parseHelp(t *testing.T, arg string) (string, error) {
 	t.Helper()
-	oc, err := ox.NewContext(append(options(&Args{}), ox.Args(arg))...)
+	oc, err := ox.NewContext(append(options(&arguments{}), ox.Args(arg))...)
 	if err != nil {
 		t.Fatalf("making the context: %v", err)
 	}
@@ -67,11 +67,11 @@ func TestHelpListsTopics(t *testing.T) {
 	}
 }
 
-// TestOptionsFillArgs checks that the options of the command line fill Args:
+// TestOptionsFillArgs checks that the options of the command line fill arguments:
 // the commands and files in order, the settings as SECTION.NAME=VALUE in
 // order, the options of a dump, and the variables that an option binds.
 func TestOptionsFillArgs(t *testing.T) {
-	args := &Args{}
+	args := &arguments{}
 	oc, err := ox.NewContext(append(options(args), ox.Args(
 		"-c", "select 1", "-f", "a.sql", "-l",
 		"-A", "-F", ";", "-P", "border=2", "-q", "-E",
@@ -85,7 +85,7 @@ func TestOptionsFillArgs(t *testing.T) {
 	if err := oc.Parse(); err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
-	wantCmds := []CommandOrFile{{true, "select 1"}, {false, "a.sql"}, {true, `\l`}}
+	wantCmds := []commandOrFile{{true, "select 1"}, {false, "a.sql"}, {true, `\l`}}
 	if !slices.Equal(args.CommandOrFiles, wantCmds) {
 		t.Errorf("CommandOrFiles = %v, want %v", args.CommandOrFiles, wantCmds)
 	}

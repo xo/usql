@@ -921,6 +921,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
 
 ### Other
 
+- The code of the command is the package `github.com/xo/usql/cli` (D9).
+  Another program runs usql with `cli.Main`, and gives it the command line,
+  the streams, a terminal, the directory and the environment. The demo of
+  usql.app runs usql this way, inside the hail shell in a browser (W84).
 - On PostgreSQL, CockroachDB, CrateDB and Redshift, usql names itself as the
   application, as psql does: the server shows `usql` in
   `pg_stat_activity` and `\dconfig` (W46). An `application_name` in the URL
@@ -1296,7 +1300,7 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `config.yaml` and `init.sql`, with the default of each setting. It also
   says that usql no longer reads `.usqlpass`, and what replaces it. The names,
   the descriptions and the defaults come from the code, and the prose is
-  written in `manpage.go`. The dates are those of `usql.1`.
+  written in `cli/manpage.go`. The dates are those of `usql.1`.
 - A new workflow, `.github/workflows/winget.yml`, adds each release to the
   winget package `usql.usql`, with the zip of windows-amd64 (W10). It does
   nothing until the maintainer forks `microsoft/winget-pkgs`, stores a token,

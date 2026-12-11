@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -18,31 +18,26 @@ import (
 	"github.com/xo/usql/text"
 )
 
-// ContextExecutor runs a command line.
-type ContextExecutor interface {
-	ExecuteContext(context.Context) error
-}
-
-// commandLine is the command line of usql.
+// commandLine is the command line of one run of usql.
 type commandLine struct {
-	args []string
+	cfg Config
 }
 
-// New returns the command line of usql for cliargs, which start with the name
-// of the program.
-func New(cliargs []string) ContextExecutor {
+// newCommandLine returns the command line of usql for cfg, whose arguments start
+// with the name of the program.
+func newCommandLine(cfg Config) commandLine {
 	text.UsageString = usage
 	// psql writes an option and its value as --command=COMMAND
 	oxtext.FlagSpecSpacer = "="
-	return commandLine{args: cliargs[1:]}
+	return commandLine{cfg: cfg}
 }
 
 // ExecuteContext parses the command line and runs usql. It returns nil after
 // --help and --version.
 func (c commandLine) ExecuteContext(ctx context.Context) error {
-	args := &Args{}
+	args := &arguments{}
 	opts := append(options(args),
-		ox.Args(c.args...),
+		ox.Args(c.cfg.Args[1:]...),
 		ox.Exec(func(ctx context.Context, cliargs []string) error {
 			// --config wins over USQL_CONFIG
 			if args.ConfigFile = strings.TrimSpace(args.ConfigFile); args.ConfigFile == "" {
@@ -59,13 +54,14 @@ func (c commandLine) ExecuteContext(ctx context.Context) error {
 			case args.DSN == "":
 				args.DSN = envDSN
 			}
-			return Run(ctx, args)
+			return run(ctx, c.cfg, args)
 		}),
 	)
 	oc, err := ox.NewContext(opts...)
 	if err != nil {
 		return err
 	}
+	oc.Stdin, oc.Stdout, oc.Stderr = c.cfg.Stdin, c.cfg.Stdout, c.cfg.Stderr
 	// the error goes back to main, which prints it with its own hint
 	var runErr error
 	oc.Handler = func(err error) bool {
@@ -99,9 +95,9 @@ func stop(handler func(error) bool, err error) bool {
 	return err != nil && handler(err)
 }
 
-// IsUsageError reports whether err is an error of the command line, after
+// isUsageError reports whether err is an error of the command line, after
 // which usql suggests --help.
-func IsUsageError(err error) bool {
+func isUsageError(err error) bool {
 	for _, target := range []error{
 		text.ErrWrongNumberOfArguments,
 		ox.ErrUnknownFlag,
@@ -119,7 +115,7 @@ func IsUsageError(err error) bool {
 // options returns the options of the command line, which fill args. Package
 // cmdline defines the flags, and the text of the help comes from package
 // text.
-func options(args *Args) []ox.Option {
+func options(args *arguments) []ox.Option {
 	name := text.CommandName
 	return []ox.Option{
 		ox.Usage(name, text.Short()),
@@ -155,7 +151,7 @@ func options(args *Args) []ox.Option {
 }
 
 // actions returns the actions of the options, which fill args.
-func (args *Args) actions() cmdline.Actions {
+func (args *arguments) actions() cmdline.Actions {
 	return cmdline.Actions{
 		DSN:               &args.DSN,
 		Out:               &args.Out,
@@ -176,16 +172,16 @@ func (args *Args) actions() cmdline.Actions {
 
 // addCommandOrFile returns the hook of -c or -f, which adds the value to the
 // commands and files in the order of the command line.
-func (args *Args) addCommandOrFile(command bool) func(string) error {
+func (args *arguments) addCommandOrFile(command bool) func(string) error {
 	return func(value string) error {
-		args.CommandOrFiles = append(args.CommandOrFiles, CommandOrFile{Command: command, Value: value})
+		args.CommandOrFiles = append(args.CommandOrFiles, commandOrFile{Command: command, Value: value})
 		return nil
 	}
 }
 
 // addSetting adds a setting of section, given as NAME=VALUE. With no
 // section, the value names its section.
-func (args *Args) addSetting(section, value string) error {
+func (args *arguments) addSetting(section, value string) error {
 	if section != "" {
 		value = section + "." + value
 	}
@@ -194,7 +190,7 @@ func (args *Args) addSetting(section, value string) error {
 }
 
 // setDump sets an option of a dump.
-func (args *Args) setDump(f dump.Flag, value string) error {
+func (args *arguments) setDump(f dump.Flag, value string) error {
 	args.DumpOptionSet = true
 	return f.Set(&args.DumpOptions, value)
 }
@@ -202,7 +198,7 @@ func (args *Args) setDump(f dump.Flag, value string) error {
 // usage returns the help of the command line without the banner, for
 // \? options.
 func usage() string {
-	oc, err := ox.NewContext(options(&Args{})...)
+	oc, err := ox.NewContext(options(&arguments{})...)
 	if err != nil {
 		return err.Error()
 	}

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bufio"
@@ -25,21 +25,23 @@ import (
 	"github.com/xo/usql/text"
 )
 
-// Run runs the application.
-func Run(ctx context.Context, args *Args) error {
+// run runs usql with the command line args, and takes the rest from cfg.
+func run(ctx context.Context, cfg Config, args *arguments) error {
 	// get user
-	u, err := user.Current()
+	u, err := currentUser()
 	if err != nil {
 		return err
 	}
 	// get working directory
-	wd, err := os.Getwd()
-	if err != nil {
-		return err
+	wd := cfg.Dir
+	if wd == "" {
+		if wd, err = os.Getwd(); err != nil {
+			return err
+		}
 	}
 
 	// determine if interactive
-	interactive := isatty.IsTerminal(os.Stdout.Fd()) && isatty.IsTerminal(os.Stdin.Fd())
+	interactive := cfg.Terminal != nil || isTerminal(cfg.Stdout, false) && isTerminal(cfg.Stdin, false)
 	forceNonInteractive := len(args.CommandOrFiles) != 0 || args.Dump
 	if args.Dump {
 		switch {
@@ -55,15 +57,15 @@ func Run(ctx context.Context, args *Args) error {
 	// at the first start at a terminal, make the configuration directory,
 	// with a config.yaml and an init.sql to fill in. A directory that exists
 	// stays as it is.
-	if interactive && !forceNonInteractive {
+	if interactive && !forceNonInteractive && osFiles {
 		if dir, err := env.CreateConfigDir(); err != nil {
-			fmt.Fprintf(os.Stderr, text.ConfigDirNotCreated+"\n", dir, err)
+			fmt.Fprintf(cfg.Stderr, text.ConfigDirNotCreated+"\n", dir, err)
 		}
 	}
 	// the settings apply from the first source to the last, so that the
 	// last wins: the defaults, the configuration file, the variables of
 	// usql's environment, then the command line
-	configFile, err := applyConfig(args.ConfigFile, !forceNonInteractive && interactive)
+	configFile, err := applyConfig(args.ConfigFile, !forceNonInteractive && interactive, cfg.Stderr)
 	if err != nil {
 		return err
 	}
@@ -72,20 +74,22 @@ func Run(ctx context.Context, args *Args) error {
 			return fmt.Errorf("%s: %w", opt, err)
 		}
 	}
-	if args.Charts, err = chartsFS(configFile); err != nil {
+	if args.Charts, err = chartsFS(configFile, cfg.Stderr); err != nil {
 		return err
 	}
 	// at a terminal, ask once which graphics it draws, before the line
 	// editor reads it. The keys typed during the query go to the line editor.
+	// The query reaches the terminal of the process, so a Terminal of the
+	// caller is not asked.
 	var pending []byte
-	if interactive && !forceNonInteractive {
+	if interactive && !forceNonInteractive && cfg.Terminal == nil {
 		if pending, err = env.DetectTerminal(ctx); err != nil {
-			fmt.Fprintln(os.Stderr, "error: finding out the terminal graphics:", err)
+			fmt.Fprintln(cfg.Stderr, "error: finding out the terminal graphics:", err)
 		}
 	}
 	// the sections history and editor give options of rline, which come
 	// after usql's own, so that they win
-	line := lineOptions(u, interactive && !forceNonInteractive)
+	line := lineOptions(u, interactive && !forceNonInteractive, cfg.Stderr)
 	// create the line editor, which asks the handler whether an entry needs
 	// more input
 	var h *handler.Handler
@@ -114,10 +118,18 @@ func Run(ctx context.Context, args *Args) error {
 		rline.WithUserInputrc(true),
 		rline.WithAppName(text.CommandName),
 	}
-	// input from a pipe or a file is decoded as a script given with -f is
-	if !isatty.IsTerminal(os.Stdin.Fd()) && !isatty.IsCygwinTerminal(os.Stdin.Fd()) {
-		opts = append(opts, rline.WithStdin(&decodedStdin{}))
+	// a Terminal of the caller takes the place of standard input and
+	// output. Input from a pipe or a file is decoded as a script given with
+	// -f is.
+	switch {
+	case cfg.Terminal != nil:
+		opts = append(opts, rline.WithTerminal(cfg.Terminal))
+	case isTerminal(cfg.Stdin, true):
+		opts = append(opts, rline.WithStdin(cfg.Stdin), rline.WithStdout(cfg.Stdout))
+	default:
+		opts = append(opts, rline.WithStdin(&decodedStdin{in: cfg.Stdin}), rline.WithStdout(cfg.Stdout))
 	}
+	opts = append(opts, rline.WithStderr(cfg.Stderr))
 	l, err := rline.New(append(opts, line...)...)
 	if err != nil {
 		return err
@@ -128,13 +140,13 @@ func Run(ctx context.Context, args *Args) error {
 	if interactive && !forceNonInteractive {
 		for _, n := range l.Notices() {
 			if s, ok := strings.CutPrefix(n, rlineLinesName); ok {
-				fmt.Fprintln(os.Stderr, "warning: "+config.FileName+": editor.bindings"+s)
+				fmt.Fprintln(cfg.Stderr, "warning: "+config.FileName+": editor.bindings"+s)
 			}
 		}
 	}
 	// a change of history or editor in the session reaches the line editor
 	env.Vars().SetLineHook(func(name string, c config.Config) error {
-		return applyLine(l, u, interactive && !forceNonInteractive, name, c)
+		return applyLine(l, u, interactive && !forceNonInteractive, name, c, cfg.Stderr)
 	})
 	defer env.Vars().SetLineHook(nil)
 	if len(pending) != 0 {
@@ -188,10 +200,11 @@ func Run(ctx context.Context, args *Args) error {
 	}
 	// a dump runs no script, as pg_dump reads no psqlrc
 	if args.Dump {
-		return dumpTo(ctx, h, args.Out, args.DumpOptions)
+		return dumpTo(ctx, h, args.Out, args.DumpOptions, cfg.Stdout)
 	}
-	// init.sql
-	if !args.NoInit {
+	// init.sql. Where the os package reaches no files, there is no init.sql
+	// to read.
+	if !args.NoInit && osFiles {
 		if name := env.InitFile(u); name != "" {
 			// a statement of init.sql that fails writes its error where it
 			// runs, and usql goes on. The file fails only when on_error_stop
@@ -209,7 +222,7 @@ func Run(ctx context.Context, args *Args) error {
 		return stopped(h.Run())
 	}
 	if len(args.CommandOrFiles) != 0 {
-		f = runCommandOrFiles(h, args.CommandOrFiles)
+		f = runCommandOrFiles(h, args.CommandOrFiles, cfg.Stdin)
 	}
 	// run. With -1, a statement that fails without on_error_stop does not
 	// stop the commit, as psql sends COMMIT after the last -c or -f in any
@@ -227,16 +240,18 @@ func Run(ctx context.Context, args *Args) error {
 	return err
 }
 
-// decodedStdin is standard input as UTF-8. It is decoded on its first read,
-// so that the encoding setting of the command line or of init.sql applies.
+// decodedStdin is the standard input in as UTF-8. It is decoded on its first
+// read, so that the encoding setting of the command line or of init.sql
+// applies.
 type decodedStdin struct {
-	r io.Reader
+	in io.Reader
+	r  io.Reader
 }
 
 // Read satisfies io.Reader.
 func (s *decodedStdin) Read(p []byte) (int, error) {
 	if s.r == nil {
-		r, err := feed.Decode(os.Stdin, env.Setting("encoding"))
+		r, err := feed.Decode(s.in, env.Setting("encoding"))
 		if err != nil {
 			return 0, err
 		}
@@ -245,10 +260,10 @@ func (s *decodedStdin) Read(p []byte) (int, error) {
 	return s.r.Read(p)
 }
 
-// Args are the command line arguments.
-type Args struct {
+// arguments are the command line arguments.
+type arguments struct {
 	DSN               string
-	CommandOrFiles    []CommandOrFile
+	CommandOrFiles    []commandOrFile
 	Out               string
 	ForcePassword     bool
 	NoPassword        bool
@@ -268,10 +283,10 @@ type Args struct {
 	DumpOptionSet bool
 }
 
-// dumpTo writes the dump of the database to the file name, or to standard
-// output when name is empty or -. A file is written whole or not at all (see
-// [dump.WriteFile]).
-func dumpTo(ctx context.Context, h *handler.Handler, name string, opts dump.Options) error {
+// dumpTo writes the dump of the database to the file name, or to the standard
+// output stdout when name is empty or -. A file is written whole or not at
+// all (see [dump.WriteFile]).
+func dumpTo(ctx context.Context, h *handler.Handler, name string, opts dump.Options, stdout io.Writer) error {
 	write := func(out io.Writer) error {
 		w := bufio.NewWriter(out)
 		if err := h.Dump(ctx, w, opts); err != nil {
@@ -281,14 +296,14 @@ func dumpTo(ctx context.Context, h *handler.Handler, name string, opts dump.Opti
 		return w.Flush()
 	}
 	if name == "" || name == "-" {
-		return write(os.Stdout)
+		return write(stdout)
 	}
 	return dump.WriteFile(name, write)
 }
 
-// CommandOrFile is a special type to deal with interspersed -c, -f,
+// commandOrFile is a special type to deal with interspersed -c, -f,
 // command-line options, to ensure proper order execution.
-type CommandOrFile struct {
+type commandOrFile struct {
 	Command bool
 	Value   string
 }
@@ -302,14 +317,14 @@ type CommandOrFile struct {
 //
 // The terminal graphics are off unless the output is a terminal, so that no
 // control characters reach a pipe or a file. Only the command line turns them
-// on there.
-func applyConfig(name string, interactive bool) (string, error) {
+// on there. The errors go to stderr.
+func applyConfig(name string, interactive bool, stderr io.Writer) (string, error) {
 	// at a terminal, the terminal graphics are found out, unless
 	// TERM_GRAPHICS names them
 	if interactive {
 		s, _ := env.Getenv("TERM_GRAPHICS")
 		if err := env.Vars().SetSetting("term_graphics", s); err != nil {
-			fmt.Fprintln(os.Stderr, "error: TERM_GRAPHICS:", err)
+			fmt.Fprintln(stderr, "error: TERM_GRAPHICS:", err)
 		}
 	}
 	if name == "" {
@@ -319,15 +334,15 @@ func applyConfig(name string, interactive bool) (string, error) {
 	}
 	if name != "" {
 		for _, err := range env.Vars().LoadConfig(name, metacmd.Has) {
-			fmt.Fprintln(os.Stderr, "error:", err)
+			fmt.Fprintln(stderr, "error:", err)
 		}
 	}
 	if err := env.Vars().ApplyEnviron(); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		fmt.Fprintln(stderr, "error:", err)
 	}
 	if s, ok := env.Getenv(text.CommandUpper() + "_TERM_GRAPHICS"); ok && interactive {
 		if err := env.Vars().SetSetting("term_graphics", s); err != nil {
-			fmt.Fprintf(os.Stderr, "error: %s_TERM_GRAPHICS: %v\n", text.CommandUpper(), err)
+			fmt.Fprintf(stderr, "error: %s_TERM_GRAPHICS: %v\n", text.CommandUpper(), err)
 		}
 	}
 	if !interactive {
@@ -337,12 +352,12 @@ func applyConfig(name string, interactive bool) (string, error) {
 }
 
 // lineOptions returns the options of rline that the sections history and
-// editor give, and writes their warnings to standard error.
-func lineOptions(u *user.User, interactive bool) []rline.Option {
-	c, p := lineConfig(u, env.Vars().Line(), interactive)
+// editor give, and writes their warnings to stderr.
+func lineOptions(u *user.User, interactive bool, stderr io.Writer) []rline.Option {
+	c, p := lineConfig(u, env.Vars().Line(), interactive, stderr)
 	r := config.Options(c, p)
 	for _, w := range r.Warnings {
-		fmt.Fprintln(os.Stderr, "warning:", w)
+		fmt.Fprintln(stderr, "warning:", w)
 	}
 	return r.Options
 }
@@ -351,8 +366,9 @@ func lineOptions(u *user.User, interactive bool) []rline.Option {
 // file in place, and what rline/config needs to know about usql.
 // USQL_HISTORY wins over history.file. At a terminal, it makes the directory
 // of the history file, which may not be there yet. When it cannot, it
-// writes a warning to standard error, and the history stays in memory.
-func lineConfig(u *user.User, c config.Config, interactive bool) (config.Config, config.Program) {
+// writes a warning to stderr, and the history stays in memory. Where the os
+// package reaches no files, the history stays in memory with no warning.
+func lineConfig(u *user.User, c config.Config, interactive bool, stderr io.Writer) (config.Config, config.Program) {
 	p := env.Vars().LineProgram()
 	p.HistoryFile = env.HistoryFile(u)
 	if _, ok := env.Getenv(text.CommandUpper() + "_HISTORY"); ok {
@@ -362,9 +378,12 @@ func lineConfig(u *user.User, c config.Config, interactive bool) (config.Config,
 		c.History.File = p.HistoryFile
 	}
 	c.History.File = passfile.Expand(u.HomeDir, c.History.File)
+	if !osFiles {
+		c.History.File, p.HistoryFile = "", ""
+	}
 	if c.History.File != "" && interactive {
 		if err := os.MkdirAll(filepath.Dir(c.History.File), 0o700); err != nil {
-			fmt.Fprintf(os.Stderr, text.HistoryNotSaved+"\n", err)
+			fmt.Fprintf(stderr, text.HistoryNotSaved+"\n", err)
 			c.History.File, p.HistoryFile = "", ""
 		}
 	}
@@ -382,10 +401,11 @@ const rlineLinesName = "the inputrc lines of the program"
 // to those of l, and a binding that editor.bindings no longer holds stays.
 //
 // The handler runs \config between two reads of l, so the change is safe.
-func applyLine(l *rline.Prompt, u *user.User, interactive bool, name string, c config.Config) error {
+// A warning goes to stderr.
+func applyLine(l *rline.Prompt, u *user.User, interactive bool, name string, c config.Config, stderr io.Writer) error {
 	switch section, _, _ := strings.Cut(name, "."); {
 	case section == env.SectionHistory:
-		c, p := lineConfig(u, c, interactive)
+		c, p := lineConfig(u, c, interactive, stderr)
 		// env checks the key before the change, so a warning is of no key
 		// that changed
 		opts, _ := config.HistoryOptions(c.History, p)
@@ -423,8 +443,9 @@ func defaultConfigFile() string {
 }
 
 // chartsFS creates a filesystem for charts, in the setting charts.path, which
-// is relative to the directory of the configuration file.
-func chartsFS(configFile string) (billy.Filesystem, error) {
+// is relative to the directory of the configuration file. A warning goes to
+// stderr.
+func chartsFS(configFile string, stderr io.Writer) (billy.Filesystem, error) {
 	configDir := filepath.Dir(configFile)
 	if configFile == "" {
 		var err error
@@ -441,12 +462,12 @@ func chartsFS(configFile string) (billy.Filesystem, error) {
 	case err != nil && os.IsNotExist(err) && chartsPath == "charts":
 		return memfs.New(), nil
 	case err != nil && os.IsNotExist(err):
-		fmt.Fprintln(os.Stderr, fmt.Sprintf(text.ChartsPathDoesNotExist, chartsPath))
+		fmt.Fprintln(stderr, fmt.Sprintf(text.ChartsPathDoesNotExist, chartsPath))
 		return memfs.New(), nil
 	case err != nil:
 		return nil, err
 	case !fi.IsDir():
-		fmt.Fprintln(os.Stderr, fmt.Sprintf(text.ChartsPathIsNotADirectory, chartsPath))
+		fmt.Fprintln(stderr, fmt.Sprintf(text.ChartsPathIsNotADirectory, chartsPath))
 		return memfs.New(), nil
 	}
 	return fs.Chroot(chartsPath)
@@ -472,7 +493,7 @@ func dsnFromEnv() string {
 //
 // The file - is standard input, as in psql. A second - finds standard input
 // at its end, and runs nothing. A -c of - runs the text -, as in psql.
-func runCommandOrFiles(h *handler.Handler, commandsOrFiles []CommandOrFile) func() error {
+func runCommandOrFiles(h *handler.Handler, commandsOrFiles []commandOrFile, stdin io.Reader) func() error {
 	return func() error {
 		var err error
 		for _, c := range commandsOrFiles {
@@ -480,7 +501,7 @@ func runCommandOrFiles(h *handler.Handler, commandsOrFiles []CommandOrFile) func
 			case c.Command:
 				err = h.RunCommand(c.Value)
 			case c.Value == "-":
-				err = stopped(h.IncludeReader(os.Stdin, stdinName))
+				err = stopped(h.IncludeReader(stdin, stdinName))
 			default:
 				err = stopped(h.Include(c.Value, false))
 			}
@@ -536,4 +557,27 @@ func stopped(err error) error {
 		return &exitError{code: exitStopped, err: err}
 	}
 	return err
+}
+
+// isTerminal reports whether f is a file whose descriptor is a terminal. With
+// cygwin, a terminal of Cygwin counts too.
+func isTerminal(f any, cygwin bool) bool {
+	d, ok := f.(interface{ Fd() uintptr })
+	return ok && (isatty.IsTerminal(d.Fd()) || cygwin && isatty.IsCygwinTerminal(d.Fd()))
+}
+
+// currentUser returns the user that runs usql. Where the system cannot name
+// the user, such as in a browser, it takes the user from USER and HOME. In a
+// browser, os/user also keeps the answer of the first call in the process,
+// which can come before Main puts the environment of the caller in place.
+func currentUser() (*user.User, error) {
+	u, err := user.Current()
+	if err == nil {
+		return u, nil
+	}
+	name, home := os.Getenv("USER"), os.Getenv("HOME")
+	if name == "" || home == "" {
+		return nil, err
+	}
+	return &user.User{Username: name, Name: name, HomeDir: home}, nil
 }

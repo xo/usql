@@ -1,6 +1,6 @@
 //go:build js
 
-package main
+package cli
 
 import (
 	"github.com/go-git/go-billy/v5"
@@ -13,3 +13,7 @@ import (
 func configFS(dir string) billy.Filesystem {
 	return osfs.New(dir)
 }
+
+// osFiles is false, because the os package reaches no file system in a
+// browser. usql then makes no directory, and keeps its history in memory.
+const osFiles = false

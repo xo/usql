@@ -1,5 +1,5 @@
 // Package cmdline defines the options of the command line of usql. Package
-// main gives the options their actions with [Flags]. [Options] lists them
+// cli gives the options their actions with [Flags]. [Options] lists them
 // for a reference, such as the one of the site of usql. Both read the same
 // definitions, so the list cannot drift from the program.
 package cmdline
@@ -33,7 +33,7 @@ func Sections() []string {
 	}
 }
 
-// Actions are what the options of the command line do. Package main gives
+// Actions are what the options of the command line do. Package cli gives
 // them. Each field must be set.
 type Actions struct {
 	// The variables that an option sets.

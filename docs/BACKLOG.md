@@ -5538,9 +5538,14 @@ The `--help` example of the README was generated again on 2026-11-27 with
 Progress, 2026-11-29: the code of usql builds for `GOOS=js`, and the tests of
 `drivers`, `handler` and the root package pass under `-tags sqlite3wasm`.
 On 2026-11-30, usql builds for `GOOS=js` with tblfmt v0.24.1, which no
-longer imports consolesize-go. One thing is open. The program that starts
-usql in a browser waits on the shared repository below. "What is left" under "The driver" has
-the details.
+longer imports consolesize-go.
+
+Progress, 2026-12-11: the maintainer decided that hail links usql into one Go
+build of its browser shell, for a demo on usql.app (D9). The code of the
+command moved to the package `cli`, whose `Main` takes the command line, the
+streams, a terminal, the directory and the environment from its caller.
+`TestMainOnATerminalOfTheCaller` passes natively and as WebAssembly under
+Node. "The demo on usql.app" below has what is left.
 
 Source: notes from the hail session on 2026-11-28. hail
 (`github.com/xo/hail`) is a shell in pure Go that uses ox, rline and
@@ -5671,13 +5676,48 @@ What is left:
    `osfs.WithBoundOS` for every other system. tblfmt v0.24.1 removed
    consolesize-go, and usql requires it since 2026-11-30.
 
-### Open question for a maintainer
+### The question of one binary: decided
 
-Whether hail links usql into one binary as a command, which Astra
-preferred, or the page loads usql as a separate wasm module, which Gemini
-and DeepSeek preferred. hail ships a TinyGo build, and usql builds with
-standard Go. The maintainer chose on 2026-11-28 to decide this when both
-browser builds exist and their sizes can be measured.
+The question was whether hail links usql into one binary as a command, which
+Astra preferred, or the page loads usql as a separate wasm module, which
+Gemini and DeepSeek preferred. On 2026-12-11, usql built for `GOOS=js` with
+only sqlite3wasm was 64.6 MB, and 7.2 MB with brotli. The maintainer decided
+on 2026-12-11 that hail links usql into one Go build of its shell (D9). That
+page ships a Go build of hail, not the TinyGo build of hail's own page.
+
+### The demo on usql.app
+
+The demo runs the hail shell in the browser, with usql as one of its
+commands, the sqlite3wasm driver and no other, and two databases that the
+page loads: Northwind and the examples of usql.app. The work is in three
+repositories:
+
+1. usql: the package `cli` (D9). Done on 2026-12-11.
+2. hail: the package `app`, whose `Main` takes the applets of the caller,
+   with `WithApplets` and `WithFiles`. A terminal for an applet in the
+   browser, through `(*applet.Session).Terminal()`, which satisfies
+   `rline.Terminal`. Ctrl-C ends the context of the applet in the
+   foreground. The hail session does this work.
+
+On 2026-12-11, usql ran in a page that hail's packer built from the program
+of usql-site, with the local checkouts of hail and usql. It opened both
+databases, ran a query, `\dt` and a command of `-c`, and the page made no
+request to another host.
+3. usql-site: a module, `demo/`, whose program loads the two databases with
+   `sqlite3wasm.Preload`, writes them into the files of the shell, and starts
+   `app.Main` with an applet that runs `cli.Main`. hail's packer builds it
+   with Go and writes the page. A page of the site loads the demo.
+
+What `cli` does not give yet, for a later step:
+
+- The files of the shell. usql reaches files through `os`, which reaches
+  none in a browser. So `\i`, `\o`, `\w` and `\copy` fail there, the
+  history and `config.yaml` stay in memory, and usql reads no `init.sql`. The fix is an interface of
+  usql's own for files, which the program of the demo adapts to the files of
+  the applet.
+- A way to run a program. `\!`, the pager and the editor fail in the
+  browser. The fix is a func that runs a command line, which the program of
+  the demo maps to the runner of the applet.
 
 ## W85. A one-character answer to `\prompt` deletes a line of the history: Done
 

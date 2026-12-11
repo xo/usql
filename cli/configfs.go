@@ -1,6 +1,6 @@
 //go:build !js
 
-package main
+package cli
 
 import (
 	"github.com/go-git/go-billy/v5"
@@ -12,3 +12,7 @@ import (
 func configFS(dir string) billy.Filesystem {
 	return osfs.New(dir, osfs.WithBoundOS())
 }
+
+// osFiles is true where the os package reaches a file system, so that usql
+// can make its configuration directory and the directory of its history.
+const osFiles = true

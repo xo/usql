@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -63,7 +63,7 @@ func TestManPage(t *testing.T) {
 // argument of the command line.
 func TestManPageKeepsTheDSN(t *testing.T) {
 	for _, arg := range []string{"pg", "postgres://localhost/", "__doc", "docs", "man", "usqlrc", "usql-commands"} {
-		oc, err := ox.NewContext(append(options(&Args{}), ox.Args(arg))...)
+		oc, err := ox.NewContext(append(options(&arguments{}), ox.Args(arg))...)
 		if err != nil {
 			t.Fatalf("making the context: %v", err)
 		}
@@ -214,7 +214,7 @@ func checkEscapes(t *testing.T, page string) {
 // docsOutput returns what usql __docs writes with the sub command sub.
 func docsOutput(t *testing.T, sub string) string {
 	t.Helper()
-	oc, err := ox.NewContext(append(options(&Args{}), ox.Args("__docs", sub))...)
+	oc, err := ox.NewContext(append(options(&arguments{}), ox.Args("__docs", sub))...)
 	if err != nil {
 		t.Fatalf("making the context: %v", err)
 	}
