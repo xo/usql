@@ -2168,10 +2168,6 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	if !charts.Available() {
 		return &cmdError{text.ErrChartsNotSupported}
 	}
-	if _, ok := opt.Params["help"]; ok {
-		fmt.Fprintln(stdout, text.ChartUsage)
-		return nil
-	}
 	cfg, err := charts.ParseArgs(opt.Params)
 	if err != nil {
 		return &cmdError{err}

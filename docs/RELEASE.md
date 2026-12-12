@@ -1349,6 +1349,9 @@ the XDG Base Directory specification on Linux and other Unix systems.
   a few rows, because go-mssqldb cannot start a query on the connection
   while the rows of another are still open. `TestGexec` runs 64 statements
   on each main database in CI.
+- `\chart help` prints its help when the query buffer is empty, as
+  `\erd help` does. Before, it printed nothing. It runs no query and leaves
+  the query buffer as it is.
 
 ### `\copy` and dbmeta's loader
 

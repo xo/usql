@@ -294,7 +294,14 @@ func Chart(p *Params) error {
 	for i := 0; i < len(params); i++ {
 		param := params[i]
 		if param == "help" {
-			p.Option.Params["help"] = ""
+			// help needs no query, so it prints here and sends nothing, as
+			// \erd help does. A build without a renderer still reports
+			// that first, as when \chart runs a query
+			if !charts.Available() {
+				return text.ErrChartsNotSupported
+			}
+			p.Option = Option{}
+			fmt.Fprintln(p.Handler.Stdout(), text.ChartUsage)
 			return nil
 		}
 		equal := strings.IndexByte(param, '=')

@@ -11,6 +11,7 @@ import (
 	"github.com/go-git/go-billy/v5/util"
 	"github.com/xo/usql/env"
 	_ "github.com/xo/usql/metacmd/charts/zuzu"
+	"github.com/xo/usql/text"
 )
 
 // TestChartFile checks that \chart file=NAME writes the chart as SVG when
@@ -159,4 +160,20 @@ func newChartHandler(t *testing.T) (*Handler, *bytes.Buffer, *bytes.Buffer) {
 	// Windows cannot remove the file of the database while it is open
 	t.Cleanup(func() { h.Close() })
 	return h, stdout, stderr
+}
+
+// TestChartHelp checks that \chart help prints its help when the query
+// buffer is empty, as \erd help does, and writes no error.
+func TestChartHelp(t *testing.T) {
+	h, stdout, stderr := newChartHandler(t)
+	if err := h.RunCommand(`\chart help`); err != nil {
+		t.Fatalf("RunCommand = %v, want no error", err)
+	}
+	first, _, _ := strings.Cut(text.ChartUsage, "\n")
+	if got := stdout.String(); !strings.HasPrefix(got, first) {
+		t.Errorf("stdout = %q, want the help of \\chart", got)
+	}
+	if got := stderr.String(); got != "" {
+		t.Errorf("stderr = %q, want nothing", got)
+	}
 }
