@@ -2,12 +2,14 @@ package drivers
 
 import (
 	"fmt"
+	"io/fs"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/xo/dburl"
+	"github.com/xo/usql/env"
 	"github.com/xo/usql/text"
 )
 
@@ -29,7 +31,59 @@ func URL(params ...string) (*dburl.URL, error) {
 // application, such as PostgreSQL, the connection names usql, as psql names
 // psql. A name that the URL gives wins.
 func ParseURL(urlstr string) (*dburl.URL, error) {
-	return dburl.Parse(urlstr, dburl.WithApplicationName(text.CommandName))
+	return dburl.Parse(urlstr, append(fileOptions(), dburl.WithApplicationName(text.CommandName))...)
+}
+
+// fileOptions returns the options that make dburl look for a file in the
+// files of usql, from the working directory of usql, when a program that
+// runs usql inside itself gives its own files, as the demo of usql.app does
+// (W84). dburl then writes the absolute path of a file into the URL of a
+// driver of a file, such as sqlite3wasm:/home/user/books.db. With the files
+// of the process, it returns no option, and dburl looks as it always did.
+func fileOptions() []dburl.Option {
+	if env.ProcessFiles() {
+		return nil
+	}
+	opts := []dburl.Option{
+		dburl.WithStat(env.Stat),
+		dburl.WithOpenFile(func(name string) (fs.File, error) {
+			f, err := env.Open(name)
+			if err != nil {
+				return nil, err
+			}
+			return statFile{f}, nil
+		}),
+	}
+	if dir, err := env.Getwd(); err == nil && dir != "" {
+		opts = append(opts, dburl.WithDir(dir))
+	}
+	return opts
+}
+
+// statFile is a file of usql that dburl reads the header of, which is an
+// [fs.File].
+type statFile struct {
+	env.File
+}
+
+// Stat satisfies [fs.File].
+func (f statFile) Stat() (fs.FileInfo, error) {
+	return env.Stat(f.Name())
+}
+
+// stat returns the information of the file name, as dburl looks for it:
+// in the files of usql and from its working directory when a program gives
+// usql its own files, and in the files of the process otherwise.
+func stat(name string) (fs.FileInfo, error) {
+	if env.ProcessFiles() {
+		return dburl.Stat(name)
+	}
+	if !filepath.IsAbs(name) {
+		if dir, err := env.Getwd(); err == nil && dir != "" {
+			name = filepath.Join(dir, name)
+		}
+	}
+	return env.Stat(name)
 }
 
 // parseURL parses urlstr as ParseURL does. A path on disk that names no
@@ -44,10 +98,10 @@ func parseURL(urlstr string) (*dburl.URL, error) {
 	}
 	// a path that exists, such as a file, a directory or a socket, opens as
 	// dburl finds it
-	if _, err := dburl.Stat(urlstr); err == nil {
+	if _, err := stat(urlstr); err == nil {
 		return ParseURL(urlstr)
 	}
-	if _, err := dburl.Stat(v.Path); err == nil {
+	if _, err := stat(v.Path); err == nil {
 		return ParseURL(urlstr)
 	}
 	// the name alone, so that dburl looks at its extension and not at the

@@ -63,7 +63,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.60.0, ox v0.9.1,
+usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.61.0, ox v0.9.1,
 tblfmt v0.25.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.13.0, all in `go.mod`.
 It builds with no `go.work`.
@@ -672,16 +672,24 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 
 - `-tags duckdbwasm`, in a build for `GOOS=js`, builds usql with DuckDB
   built for WebAssembly, from github.com/xo/duckdbwasm, in place of the
-  `duckdb` driver (W84). It is for usql in a browser, and every database is
-  in memory. A build for another system with the tag links neither DuckDB
-  driver. The README has no row for it, because dburl v0.60.0 defines its
-  scheme only under the same tag. Under the tag, `duckdb:`, `dk:`, `ddb:` and
-  `duck:` open it.
+  `duckdb` driver (W84). It is for usql in a browser. A database is in
+  memory, unless the program that runs usql gives the driver a loader and a
+  saver, as the demo of usql.app does. Then a database starts from its file,
+  and DuckDB writes the file when usql closes it. duckdbwasm v0.2.0 fetches
+  its module of 37 MB when usql first opens a database, and checks it
+  against a SHA-256 that it holds, so usql does not carry it. A build for
+  another system with the tag links neither DuckDB driver. The README has no
+  row for it, because dburl v0.60.0 defines its scheme only under the same
+  tag. Under the tag, `duckdb:`, `dk:`, `ddb:` and `duck:` open it.
 - `-tags sqlite3wasm` builds usql with SQLite built for WebAssembly, from
   github.com/xo/sqlite3wasm, in place of the `sqlite3` and `moderncsqlite`
-  drivers (W84). It is for usql in a browser. Every database is in memory,
-  so a name such as `books.db` reads and writes no file. The README has no row
-  for it, because dburl v0.59.0 defines its scheme only under the same tag.
+  drivers (W84). It is for usql in a browser. A database is in memory, so a
+  name such as `books.db` reads and writes no file, unless the program that
+  runs usql gives the driver a loader and a saver, as the demo of usql.app
+  does. sqlite3wasm v0.2.0 fetches its module when usql first opens a
+  database, and checks it against a SHA-256 that it holds. The README has no
+  row for it, because dburl v0.59.0 defines its scheme only under the same
+  tag.
   The tests of `drivers`, `handler` and the root package pass under the tag.
   usql builds for `GOOS=js`, where the configuration directory is a file
   system in memory. tblfmt v0.24.1 no longer imports consolesize-go, which
@@ -1352,6 +1360,13 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - `\chart help` prints its help when the query buffer is empty, as
   `\erd help` does. Before, it printed nothing. It runs no query and leaves
   the query buffer as it is.
+- When a program gives usql its own files, as the demo of usql.app does
+  (W84), a path that names no driver, such as `usql books.db`, opens the file
+  of those files, from the working directory that they give. Before, dburl
+  looked for the file in the files of the process, and usql said that it
+  does not exist. The URL of the driver holds the absolute path of the file,
+  as in `sqlite3wasm:/home/user/books.db`. dburl v0.61.0 gives the options
+  for this (dburl's D81). With the files of the process, nothing changes.
 
 ### `\copy` and dbmeta's loader
 

@@ -28,14 +28,14 @@ require (
 	github.com/xo/dbfwd v0.3.3
 	github.com/xo/dbimp v0.26.2
 	github.com/xo/dbmeta v0.54.1
-	github.com/xo/dburl v0.60.0
-	github.com/xo/duckdbwasm v0.1.0
+	github.com/xo/dburl v0.61.0
+	github.com/xo/duckdbwasm v0.2.0
 	github.com/xo/odbc v0.4.2
 	github.com/xo/oracle v0.4.4
 	github.com/xo/ox v0.9.1
 	github.com/xo/rline v0.19.0
 	github.com/xo/rline/config v0.3.0
-	github.com/xo/sqlite3wasm v0.1.1
+	github.com/xo/sqlite3wasm v0.2.0
 	github.com/xo/tblfmt v0.25.1
 	github.com/xo/transit v0.9.0
 	github.com/xo/transit/grammars/clickhouse v0.9.0

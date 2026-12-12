@@ -131,6 +131,11 @@ func ProcessFiles() bool {
 	return ok
 }
 
+// Open opens the file name for reading, as os.Open does.
+func Open(name string) (File, error) {
+	return files.OpenFile(name, os.O_RDONLY, 0)
+}
+
 // Create creates or truncates the file name for writing, as os.Create does,
 // with the mode 0644.
 func Create(name string) (File, error) {
