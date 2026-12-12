@@ -1344,6 +1344,11 @@ the XDG Base Directory specification on Linux and other Unix systems.
   default syntax is Mermaid, which the maintainer chose on 2026-12-12.
   `size=WxH` sets the size of the image or of the SVG file. Tables that no
   foreign key joins are packed in rows, not drawn in one long row.
+- `\gexec` reads every row of its query before it runs any statement, as
+  psql does. On SQL Server, `\gexec` hung when its query returned more than
+  a few rows, because go-mssqldb cannot start a query on the connection
+  while the rows of another are still open. `TestGexec` runs 64 statements
+  on each main database in CI.
 
 ### `\copy` and dbmeta's loader
 

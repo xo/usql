@@ -2495,23 +2495,50 @@ func (h *Handler) doExecSet(ctx context.Context, w io.Writer, opt metacmd.Option
 // doExecExec executes a query and re-executes all columns of all rows as if they
 // were their own queries.
 func (h *Handler) doExecExec(ctx context.Context, w io.Writer, _ metacmd.Option, prefix, sqlstr string, qtyp bool, bind []interface{}) error {
-	// query
-	rows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
+	stmts, err := h.execStatements(ctx, sqlstr, bind)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	// exec resulting rows
-	if err := h.doExecRows(ctx, w, rows); err != nil {
-		return err
+	res := metacmd.Option{
+		Exec: metacmd.ExecOnly,
 	}
-	// check for additional result sets ...
-	for rows.NextResultSet() {
-		if err := h.doExecRows(ctx, w, rows); err != nil {
+	for _, stmt := range stmts {
+		if err := h.Execute(ctx, w, res, stmt); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// execStatements runs the query of \gexec, and returns the value of each
+// column of each row of each result set, in order. It reads every row and
+// closes the rows before \gexec runs any statement, as psql does. The
+// statements run on the same connection, and a driver such as go-mssqldb
+// cannot start a query on it while the rows of another are still open.
+func (h *Handler) execStatements(ctx context.Context, sqlstr string, bind []interface{}) ([]string, error) {
+	rows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var stmts []string
+	for {
+		s, err := h.execRows(rows)
+		if err != nil {
+			return nil, err
+		}
+		stmts = append(stmts, s...)
+		if !rows.NextResultSet() {
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return stmts, nil
 }
 
 // doQuery executes a query against the database, and writes its result. It
@@ -2733,37 +2760,29 @@ func (r *countedRows) NextResultSet() bool {
 	return ok
 }
 
-// doExecRows executes all the columns in the row.
-func (h *Handler) doExecRows(ctx context.Context, w io.Writer, rows *sql.Rows) error {
-	// get columns
+// execRows reads the rows of one result set of \gexec, and returns the value
+// of each column of each row, in order.
+func (h *Handler) execRows(rows *sql.Rows) ([]string, error) {
 	cols, err := drivers.Columns(h.u, rows)
 	if err != nil {
-		return err
-	}
-	// process rows
-	res := metacmd.Option{
-		Exec: metacmd.ExecOnly,
+		return nil, err
 	}
 	tfmt, kinds, loc, err := h.scanTimes(rows)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	clen := len(cols)
+	var stmts []string
 	for rows.Next() {
 		if clen != 0 {
 			row, err := h.scan(rows, clen, tfmt, kinds, loc)
 			if err != nil {
-				return err
+				return nil, err
 			}
-			// execute
-			for _, sqlstr := range row {
-				if err = h.Execute(ctx, w, res, sqlstr); err != nil {
-					return err
-				}
-			}
+			stmts = append(stmts, row...)
 		}
 	}
-	return nil
+	return stmts, rows.Err()
 }
 
 // scanTimes returns how h.scan writes a date or a time of rows. When the time

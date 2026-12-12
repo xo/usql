@@ -561,3 +561,19 @@ func TestCopyFromStdin(t *testing.T) {
 		})
 	}
 }
+
+// TestGexec runs \gexec with a query of 64 rows, each a statement. A driver
+// that cannot start a query while the rows of another are open, such as
+// go-mssqldb, hung when \gexec ran each statement before it had read every
+// row. A hang shows as the timeout of go test.
+func TestGexec(t *testing.T) {
+	s, _ := openExamples(t)
+	const script = `SELECT 'SELECT COUNT(*) AS n FROM books' AS q FROM books a, books b, books c \gexec`
+	out := s.hide(s.run(t, s.raw, script))
+	if n := strings.Count(out, "(1 row)"); n != 64 {
+		t.Errorf("\\gexec ran %d statements, want 64:\n%s", n, out)
+	}
+	if strings.Contains(out, "error:") {
+		t.Errorf("\\gexec failed:\n%s", out)
+	}
+}

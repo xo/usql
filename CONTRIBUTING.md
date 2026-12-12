@@ -393,7 +393,7 @@ connection string of the Go driver, which for MySQL and for an embedded
 database is not a URL. usql takes only URLs, so its tests read a URL of their
 own.
 
-There are 7 tests that connect to the database of `USQL_TEST_URL`:
+There are 8 tests that connect to the database of `USQL_TEST_URL`:
 
 - `TestConnect` connects and reads the version of the server. It needs no
   fixture, so it runs on every database.
@@ -412,6 +412,10 @@ There are 7 tests that connect to the database of `USQL_TEST_URL`:
 - `TestCopyFromStdin` runs a script that loads rows with `COPY ... FROM
   STDIN`, as pg_dump writes it, once with the driver of the URL and once with
   lib/pq. It runs only on PostgreSQL.
+- `TestGexec` runs `\gexec` with a query of 64 rows on `books`, each a
+  statement, and checks that all 64 run. A driver that cannot start a query
+  while the rows of another are open, such as go-mssqldb, hung when
+  `\gexec` ran a statement before it had read every row.
 - `TestDump` loads the fixture of the dialect in `drivers/testdata/dump` into
   a new database, dumps it with `--dump`, and loads the dump into another new
   database. The two dumps must be the same text. It also loads a dump of
@@ -433,8 +437,8 @@ There are 7 tests that connect to the database of `USQL_TEST_URL`:
   server has no fixture.
 
 dbrun has the fixture `examples` for PostgreSQL, MySQL, MariaDB, SQL Server,
-Oracle, SQLite and DuckDB. On another database, `TestDescribe` and `TestCopy`
-skip. On a database that has a recording, they fail when the fixture is not
+Oracle, SQLite and DuckDB. On another database, `TestDescribe`, `TestCopy` and
+`TestGexec` skip. On a database that has a recording, they fail when the fixture is not
 there. On MySQL and MariaDB, dbrun puts the fixture in the database `examples`,
 and the tests connect to it when the URL names no database.
 
@@ -447,7 +451,7 @@ beside it:
     dbrun fixture dump postgres-18
     USQL_TEST_URL="$(dbrun dsn --json postgres-18 | jq -r '.[0].url')" \
       USQL_TEST_NAME=postgres-18 \
-      go test -count=1 -v -run 'TestConnect|TestDescribe|TestCopy|TestDump' ./drivers
+      go test -count=1 -v -run 'TestConnect|TestDescribe|TestCopy|TestGexec|TestDump' ./drivers
     dbrun stop postgres-18
 
 SQLite and DuckDB need no `start`. For an embedded database, `dbrun fixture`
@@ -483,8 +487,8 @@ and that is not yet what psql prints (W46). The test replaces the password,
 and the names that SQL Server and Oracle make up for a constraint, so a
 recording does not change from one run to the next.
 
-CI runs four of these tests, `TestConnect`, `TestDescribe`, `TestCopy` and
-`TestDump`, in the workflow `test.yml`, on each push. It does not run
+CI runs five of these tests, `TestConnect`, `TestDescribe`, `TestCopy`,
+`TestGexec` and `TestDump`, in the workflow `test.yml`, on each push. It does not run
 `TestCopyValues`, `TestCopyFromStdin` or `TestDumpFixture`, and it loads the
 fixture `examples` and not `dump`. It tests only the main databases: `postgres-18`, `sqlserver-2025`, `mysql-26.7`,
 `oracle-26ai`, `sqlite3` and `duckdb`, which the workflow names. Test every other database
