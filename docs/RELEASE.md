@@ -63,7 +63,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.3, dbmeta v0.54.1, dburl v0.61.0, ox v0.9.1,
+usql requires dbfwd v0.3.3, dbmeta v0.55.7, dburl v0.61.0, ox v0.9.1,
 tblfmt v0.25.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.13.0, all in `go.mod`.
 It builds with no `go.work`.
@@ -979,6 +979,13 @@ the XDG Base Directory specification on Linux and other Unix systems.
   names the databases that a dump can be written for. The InfluxQL driver
   gives the name of the series before the columns of each row, and the dump
   drops it.
+- A decimal column with no precision, such as a SQLite column declared
+  `numeric`, is written as the floating point type of the target, such as
+  `DOUBLE` on DuckDB, when the dump has `--allow-lossy`. A warning then says
+  that the float is not exact. Without the option, the dump is refused.
+  Before, `--allow-lossy` did not help, and a dump of such a column to
+  DuckDB, MySQL, SQL Server and the other targets that dbmeta's D320 lists
+  was refused.
 - usql ends a statement at the first `;` that is not escaped, or at a meta
   command that runs the query buffer, such as `\g`. So a dump writes each `;`
   that would end a statement early as `\;`. A procedure of SQL Server with

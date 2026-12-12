@@ -27,7 +27,7 @@ require (
 	github.com/xo/cassandra v0.3.0
 	github.com/xo/dbfwd v0.3.3
 	github.com/xo/dbimp v0.26.2
-	github.com/xo/dbmeta v0.54.1
+	github.com/xo/dbmeta v0.55.7
 	github.com/xo/dburl v0.61.0
 	github.com/xo/duckdbwasm v0.2.0
 	github.com/xo/odbc v0.4.2
