@@ -675,9 +675,12 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   `duckdb` driver (W84). It is for usql in a browser. A database is in
   memory, unless the program that runs usql gives the driver a loader and a
   saver, as the demo of usql.app does. Then a database starts from its file,
-  and DuckDB writes the file when usql closes it. duckdbwasm v0.2.0 fetches
-  its module of 37 MB when usql first opens a database, and checks it
-  against a SHA-256 that it holds, so usql does not carry it. A build for
+  and DuckDB writes the file when usql closes it. duckdbwasm v0.3.1 fetches
+  its module of 40 MB when usql first opens a database, and checks it
+  against a SHA-256 that it holds, so usql does not carry it. The module
+  links DuckDB's SQLite extension, so `dk:` opens a SQLite file and reads
+  its tables. It cannot write to a SQLite file, and a DuckDB in memory reads
+  no SQLite file (duckdbwasm's D14). A build for
   another system with the tag links neither DuckDB driver. The README has no
   row for it, because dburl v0.60.0 defines its scheme only under the same
   tag. Under the tag, `duckdb:`, `dk:`, `ddb:` and `duck:` open it.

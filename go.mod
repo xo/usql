@@ -29,7 +29,7 @@ require (
 	github.com/xo/dbimp v0.26.2
 	github.com/xo/dbmeta v0.55.7
 	github.com/xo/dburl v0.61.0
-	github.com/xo/duckdbwasm v0.2.0
+	github.com/xo/duckdbwasm v0.3.1
 	github.com/xo/odbc v0.4.2
 	github.com/xo/oracle v0.4.4
 	github.com/xo/ox v0.9.1
