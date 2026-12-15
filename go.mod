@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/SAP/go-hdb v1.23.3
-	github.com/VoltDB/voltdb-client-go v1.0.19
+	github.com/VoltDB/voltdb-client-go v1.0.20
 	github.com/apache/arrow-go/v18 v18.9.0
 	github.com/chaisql/chai v0.18.0
 	github.com/duckdb/duckdb-go/v2 v2.20001.0
@@ -17,22 +17,22 @@ require (
 	github.com/kenshaw/rasterm v0.3.1
 	github.com/lib/pq v1.12.3
 	github.com/mattn/go-isatty v0.0.24
-	github.com/mattn/go-runewidth v0.0.32
-	github.com/mattn/go-sqlite3 v1.14.53
+	github.com/mattn/go-runewidth v0.0.33
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/mithrandie/csvq v1.18.1
 	github.com/mithrandie/csvq-driver v1.7.0
-	github.com/nakagami/firebirdsql v0.9.24
+	github.com/nakagami/firebirdsql v0.9.25
 	github.com/vertica/vertica-sql-go v1.4.0
 	github.com/xo/cassandra v0.3.0
-	github.com/xo/dbfwd v0.3.3
-	github.com/xo/dbimp v0.26.2
-	github.com/xo/dbmeta v0.55.7
+	github.com/xo/dbfwd v0.4.0
+	github.com/xo/dbimp v0.27.1
+	github.com/xo/dbmeta v0.55.9
 	github.com/xo/dburl v0.61.0
 	github.com/xo/duckdbwasm v0.3.1
-	github.com/xo/odbc v0.4.2
+	github.com/xo/odbc v0.4.3
 	github.com/xo/oracle v0.4.4
-	github.com/xo/ox v0.9.1
+	github.com/xo/ox v0.10.2
 	github.com/xo/rline v0.19.0
 	github.com/xo/rline/config v0.3.0
 	github.com/xo/sqlite3wasm v0.2.0
@@ -53,8 +53,8 @@ require (
 	github.com/xo/transit/grammars/usql v0.9.0
 	github.com/xo/transit/grammars/ydb v0.9.0
 	github.com/xo/transit/styles v0.9.0
-	github.com/xo/zuzu v0.13.0
-	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.1
+	github.com/xo/zuzu v0.13.1
+	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.7
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
@@ -74,7 +74,7 @@ require (
 	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/apache/cassandra-gocql-driver/v2 v2.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/buger/jsonparser v1.6.1 // indirect
+	github.com/buger/jsonparser v1.7.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
@@ -94,7 +94,7 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/elastic/go-sysinfo v1.16.0 // indirect
 	github.com/elastic/go-windows v1.0.2 // indirect
-	github.com/getsentry/sentry-go v0.50.0 // indirect
+	github.com/getsentry/sentry-go v0.50.1 // indirect
 	github.com/go-errors/errors v1.5.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
@@ -104,7 +104,7 @@ require (
 	github.com/golang-sql/civil v0.0.0-20220223132316-b832511892a9 // indirect
 	github.com/golang-sql/sqlexp v0.1.0 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
-	github.com/google/flatbuffers v25.12.19+incompatible // indirect
+	github.com/google/flatbuffers v26.12.11+incompatible // indirect
 	github.com/google/pprof v0.0.0-20261202234627-4b15199a2382 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
@@ -112,21 +112,21 @@ require (
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/kardianos/osext v0.0.0-20190222173326-2bc1f35cddc0 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/kr/text v0.2.0 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-sixel v0.0.14 // indirect
-	github.com/minio/minlz v1.3.2 // indirect
+	github.com/minio/minlz v1.3.3 // indirect
 	github.com/mitchellh/go-homedir v1.1.0 // indirect
 	github.com/mithrandie/go-file/v2 v2.1.0 // indirect
 	github.com/mithrandie/go-text v1.6.0 // indirect
 	github.com/mithrandie/ternary v1.1.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/nakagami/chacha20 v0.1.0 // indirect
-	github.com/ncruces/go-strftime v1.2.0 // indirect
+	github.com/ncruces/go-strftime v1.2.1 // indirect
 	github.com/onsi/gomega v1.44.0 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
@@ -147,10 +147,10 @@ require (
 	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/xo/hail/pattern v0.1.0 // indirect
 	github.com/xo/inputrc v0.11.6 // indirect
-	github.com/xo/okage v0.26.1 // indirect
+	github.com/xo/okage v0.26.2 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20261203151458-31e18c080d07 // indirect
-	github.com/zeebo/xxh3 v1.2.0 // indirect
+	github.com/zeebo/xxh3 v1.2.1 // indirect
 	gitlab.com/nyarla/go-crypt v0.0.0-20160106005555-d9a5dc2b789b // indirect
 	go.duckdb.org/libduckdb/darwin-amd64 v0.20001.0 // indirect
 	go.duckdb.org/libduckdb/darwin-arm64 v0.20001.0 // indirect
@@ -160,20 +160,20 @@ require (
 	go.uber.org/mock v0.6.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef // indirect
 	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
-	google.golang.org/grpc v1.85.1 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
+	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	howett.net/plist v1.0.1 // indirect
 	modernc.org/gc/v3 v3.2.1 // indirect
-	modernc.org/libc v1.83.0 // indirect
+	modernc.org/libc v1.83.2 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
-	modernc.org/memory v1.13.1 // indirect
+	modernc.org/memory v1.13.2 // indirect
 )

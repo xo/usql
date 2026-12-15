@@ -63,9 +63,9 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.3.3, dbmeta v0.55.7, dburl v0.61.0, ox v0.9.1,
+usql requires dbfwd v0.4.0, dbmeta v0.55.9, dburl v0.61.0, ox v0.10.2,
 tblfmt v0.25.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
-v0.13.0, all in `go.mod`.
+v0.13.1, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -1048,6 +1048,15 @@ the XDG Base Directory specification on Linux and other Unix systems.
   prompt shows the host from the URL. A lost forward stops each statement
   with its reason, and `\c` with no argument starts it again. usql stops the
   forward on `\c`, `\Z` and at exit.
+- dbfwd v0.4.0 reads the CA and the certificate of a TLS endpoint of
+  Elasticsearch, OpenSearch, Solr and ArangoDB from the Secret of its
+  operator. It reads no key. It sets `tls_ca` and `tls_server_name` in the
+  URL, so the driver checks the certificate of the server through the
+  forward. A key that the URL already holds wins. dbfwd v0.4.0 also forwards
+  to a MaxScale of mariadb-operator.
+- The elasticsearch, opensearch, solr and arangodb drivers take `tls_ca`,
+  `tls_server_name` and `tls_skip_verify` in the URL (dbimp v0.27.1, its
+  D238).
 - The describe commands, `\l` and `\lo_list` take psql 18's modifier `x`,
   which shows one result in expanded mode, such as `\dtx` or `\dSx t`. The
   modifiers go in the order `S`, `x`, `+`, so `\dtx+` works and `\dt+x` does
