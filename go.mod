@@ -26,7 +26,7 @@ require (
 	github.com/vertica/vertica-sql-go v1.4.0
 	github.com/xo/cassandra v0.3.0
 	github.com/xo/dbfwd v0.4.0
-	github.com/xo/dbimp v0.27.1
+	github.com/xo/dbimp v0.27.2
 	github.com/xo/dbmeta v0.55.9
 	github.com/xo/dburl v0.61.0
 	github.com/xo/duckdbwasm v0.3.1
@@ -36,7 +36,7 @@ require (
 	github.com/xo/rline v0.19.0
 	github.com/xo/rline/config v0.3.0
 	github.com/xo/sqlite3wasm v0.2.0
-	github.com/xo/tblfmt v0.25.1
+	github.com/xo/tblfmt v0.26.1
 	github.com/xo/transit v0.9.0
 	github.com/xo/transit/grammars/clickhouse v0.9.0
 	github.com/xo/transit/grammars/cql v0.9.0

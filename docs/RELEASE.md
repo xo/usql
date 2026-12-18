@@ -64,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.4.0, dbmeta v0.55.9, dburl v0.61.0, ox v0.10.2,
-tblfmt v0.25.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
+tblfmt v0.26.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.13.1, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -812,6 +812,8 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
 - A `uint` or a `uint64`, such as a MySQL `BIGINT UNSIGNED`, is a string in
   JSON output (tblfmt v0.19.0). The type decides it and not the value, so a
   column has one JSON type in every row.
+- Each format writes a result set faster and with fewer allocations, with
+  the same output (tblfmt v0.26.0).
 - A column is aligned by its database type, as psql aligns it (dbmeta
   v0.18.0, its D245). Numbers, money and numeric identifiers such as oid go
   to the right, and every other type goes to the left. A money column now
@@ -1057,6 +1059,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - The elasticsearch, opensearch, solr and arangodb drivers take `tls_ca`,
   `tls_server_name` and `tls_skip_verify` in the URL (dbimp v0.27.1, its
   D238).
+- The Cosmos DB driver writes with `INSERT`, `UPDATE` and `DELETE` (dbimp
+  v0.27.2, its D242). `UPDATE` and `DELETE` find a document by its `id`.
+  `UPSERT`, `DROP`, `RETURNING` and transactions fail with an error. `\copy`
+  and `--dump` still refuse Cosmos DB, because dbmeta reads no tables of it.
 - The describe commands, `\l` and `\lo_list` take psql 18's modifier `x`,
   which shows one result in expanded mode, such as `\dtx` or `\dSx t`. The
   modifiers go in the order `S`, `x`, `+`, so `\dtx+` works and `\dt+x` does
