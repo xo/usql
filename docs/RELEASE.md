@@ -1,7 +1,7 @@
-# The next major release
+# The next release, v0.22.0
 
 This file lists what changed in usql since v0.21.6, and what must be checked
-by hand before the release. It is the largest set of changes that usql has
+by hand before the release of v0.22.0. It is the largest set of changes that usql has
 had. Automated tests cover much of it, and a maintainer checks the rest by
 hand.
 
@@ -63,8 +63,8 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.4.0, dbmeta v0.55.9, dburl v0.61.0, ox v0.10.2,
-tblfmt v0.26.1, transit v0.9.0, rline v0.19.0, rasterm v0.3.1 and zuzu
+usql requires dbfwd v0.4.0, dbmeta v0.55.10, dburl v0.61.0, ox v0.10.2,
+tblfmt v0.26.1, transit v0.10.0, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.13.1, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -1063,6 +1063,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
   v0.27.2, its D242). `UPDATE` and `DELETE` find a document by its `id`.
   `UPSERT`, `DROP`, `RETURNING` and transactions fail with an error. `\copy`
   and `--dump` still refuse Cosmos DB, because dbmeta reads no tables of it.
+- The elasticsearch, opensearch and solr drivers write with `INSERT`,
+  `UPDATE` and `DELETE` through the document API (dbimp v0.28.0, its D243).
+  `UPDATE` and `DELETE` find one document by its id. dbimp's D243 is still
+  proposed.
 - The describe commands, `\l` and `\lo_list` take psql 18's modifier `x`,
   which shows one result in expanded mode, such as `\dtx` or `\dSx t`. The
   modifiers go in the order `S`, `x`, `+`, so `\dtx+` works and `\dt+x` does
@@ -1345,7 +1349,8 @@ the XDG Base Directory specification on Linux and other Unix systems.
   version resource, which go-winres writes, with the product name and the
   version. `build.sh -p` packs the binary of an earlier build again, after it
   is signed. The notes of a release link to the code signing policy at
-  usql.app when SignPath is on.
+  usql.app when SignPath is on. Both are off for v0.22.0, so its binaries
+  are not signed. Signing is planned for v0.23.0.
 - `docs/SECURITY.md` is the security policy (W87). A vulnerability is
   reported through the private vulnerability reporting of GitHub, and only
   the latest release gets a fix. The policy says how usql checks its modules
@@ -1907,3 +1912,10 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
 - macOS, Windows and Linux
 - the release archives, the Homebrew formula, the AUR packages, the apt
   and RPM repositories and the Docker image
+- `otool -L usql` of each macOS archive lists only libraries of the system,
+  and no `icu4c`. The README no longer has the macOS FAQ about a missing
+  `libicuuc`, because no build tag of a release links ICU
+- `brew install xo/xo/usql` with the new formula of `xo/homebrew-xo`
+  (W40): `man usql`, `man usql-commands` and `man usqlrc`, `brew test usql`,
+  and the caveat about ODBC. Push the formula only after v0.22.0 is
+  published, because it cannot build v0.21.6

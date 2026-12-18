@@ -755,7 +755,7 @@ The README says that winget does not have usql yet.
 
 Status on 2026-12-16: W10 waits for W92. The maintainer submits the first
 version to `microsoft/winget-pkgs` after a release has a `usql.exe` that
-SignPath Foundation signed.
+SignPath Foundation signed. On 2026-12-18 that release became v0.23.0.
 
 
 ## W11. Report the three size defects upstream: Dropped
@@ -2671,6 +2671,14 @@ ODBC drivers works without the tag: the maintainer checked the PostgreSQL
 Unicode driver against PostgreSQL 18. The crash no longer stops the release.
 What is left of this item is the Homebrew formula in `xo/homebrew-xo` and the
 README paragraph about `--with-odbc`, because ODBC is no longer an extra.
+
+Status on 2026-12-18: the new formula waits in `xo/homebrew-xo` for review.
+It builds with the tags that `build.sh -T` prints, and has no `with-odbc`
+option and no dependency on `icu4c` or `unixodbc`. A caveat says that ODBC
+needs a driver manager. It installs the three man pages, which the binary
+writes with `__docs`. The README of the tap drops the options. The formula
+cannot build v0.21.6, which has no `__docs`, so it goes in with v0.22.0.
+W40 is done when it is in.
 
 Progress on 2026-10-07, on dburl v0.44.0, dbimp v0.13.0 and xo/odbc v0.1.0.
 Trino and Presto are moved and checked. ODBC is moved, and it crashes in the
@@ -6354,6 +6362,10 @@ macOS:
    notarization online the first time the binary runs.
 
 ### Status
+
+The maintainer decided on 2026-12-18 that v0.22.0 ships with no signature,
+and that signing is for v0.23.0. On 2026-12-16 the CSR of the production
+certificate of SignPath Foundation was pending.
 
 The workflow, `build.sh`, the script and the policy file are written. Each
 kind of signing is off until its variable is `true`. On 2026-12-09

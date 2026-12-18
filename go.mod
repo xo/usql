@@ -26,35 +26,35 @@ require (
 	github.com/vertica/vertica-sql-go v1.4.0
 	github.com/xo/cassandra v0.3.0
 	github.com/xo/dbfwd v0.4.0
-	github.com/xo/dbimp v0.27.2
-	github.com/xo/dbmeta v0.55.9
+	github.com/xo/dbimp v0.28.0
+	github.com/xo/dbmeta v0.55.10
 	github.com/xo/dburl v0.61.0
-	github.com/xo/duckdbwasm v0.3.1
+	github.com/xo/duckdbwasm v0.3.2
 	github.com/xo/odbc v0.4.3
-	github.com/xo/oracle v0.4.4
+	github.com/xo/oracle v0.4.6
 	github.com/xo/ox v0.10.2
 	github.com/xo/rline v0.19.0
 	github.com/xo/rline/config v0.3.0
-	github.com/xo/sqlite3wasm v0.2.0
+	github.com/xo/sqlite3wasm v0.2.1
 	github.com/xo/tblfmt v0.26.1
-	github.com/xo/transit v0.9.0
-	github.com/xo/transit/grammars/clickhouse v0.9.0
-	github.com/xo/transit/grammars/cql v0.9.0
-	github.com/xo/transit/grammars/duckdb v0.9.0
-	github.com/xo/transit/grammars/mysql v0.9.0
-	github.com/xo/transit/grammars/neo4j v0.9.0
-	github.com/xo/transit/grammars/oracle v0.9.0
-	github.com/xo/transit/grammars/postgres v0.9.0
-	github.com/xo/transit/grammars/sql v0.9.0
-	github.com/xo/transit/grammars/sqlite3 v0.9.0
-	github.com/xo/transit/grammars/sqlserver v0.9.0
-	github.com/xo/transit/grammars/surrealdb v0.9.0
-	github.com/xo/transit/grammars/trino v0.9.0
-	github.com/xo/transit/grammars/usql v0.9.0
-	github.com/xo/transit/grammars/ydb v0.9.0
-	github.com/xo/transit/styles v0.9.0
+	github.com/xo/transit v0.10.0
+	github.com/xo/transit/grammars/clickhouse v0.10.0
+	github.com/xo/transit/grammars/cql v0.10.0
+	github.com/xo/transit/grammars/duckdb v0.10.0
+	github.com/xo/transit/grammars/mysql v0.10.0
+	github.com/xo/transit/grammars/neo4j v0.10.0
+	github.com/xo/transit/grammars/oracle v0.10.0
+	github.com/xo/transit/grammars/postgres v0.10.0
+	github.com/xo/transit/grammars/sql v0.10.0
+	github.com/xo/transit/grammars/sqlite3 v0.10.0
+	github.com/xo/transit/grammars/sqlserver v0.10.0
+	github.com/xo/transit/grammars/surrealdb v0.10.0
+	github.com/xo/transit/grammars/trino v0.10.0
+	github.com/xo/transit/grammars/usql v0.10.0
+	github.com/xo/transit/grammars/ydb v0.10.0
+	github.com/xo/transit/styles v0.10.0
 	github.com/xo/zuzu v0.13.1
-	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.7
+	github.com/ydb-platform/ydb-go-sdk/v3 v3.159.8
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
@@ -126,7 +126,7 @@ require (
 	github.com/mithrandie/ternary v1.1.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/nakagami/chacha20 v0.1.0 // indirect
-	github.com/ncruces/go-strftime v1.2.1 // indirect
+	github.com/ncruces/go-strftime v1.2.2 // indirect
 	github.com/onsi/gomega v1.44.0 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
@@ -161,7 +161,7 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
-	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef // indirect
+	golang.org/x/exp v0.0.0-20261217223541-e6460879a3b2 // indirect
 	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

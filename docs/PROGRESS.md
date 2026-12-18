@@ -7,9 +7,10 @@ No work is in progress across sessions. W36, which this file followed, is
 done, and [BACKLOG.md](BACKLOG.md) holds its record. Three items wait for a
 maintainer. W90 waits until a maintainer confirms the choices in its Status.
 W92 waits for the production certificate of SignPath Foundation and the
-certificate of Apple. W10 waits for W92, because the maintainer submits usql
-to winget after a release has a signed `usql.exe`. The items below wait on another repository. Each is
-open in the item that it names.
+certificate of Apple. Signing is for v0.23.0, and v0.22.0 ships unsigned.
+W10 waits for W92, because the maintainer submits usql to winget after a
+release has a signed `usql.exe`. The items below wait on another
+repository. Each is open in the item that it names.
 
 ## Work modes
 

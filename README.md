@@ -79,9 +79,9 @@ the configuration files. On Linux and macOS, copy `usql.1` and
 `/usr/local/share/man/man5`. Then `man usql`, `man usql-commands` and
 `man usqlrc` show them.
 
-From a coming release, the Windows executable is signed by SignPath
-Foundation, and the macOS executables are signed with a Developer ID and
-notarized by Apple. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+The executables of v0.22.0 are not signed. From v0.23.0, the Windows
+executable is to be signed by SignPath Foundation, and the macOS executables
+are to be signed with a Developer ID and notarized by Apple. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org). See the
 [Code signing policy](https://usql.app/project/code-signing-policy/).
 
@@ -2298,33 +2298,6 @@ The following are additional notes and miscellania related to `usql`:
 and are built with
 additional [SQLite3 build tags (see: `build.sh`)](build.sh). The 32 bit arm
 build leaves out ChaiSQL and DuckDB.
-
-### macOS
-
-The recommended installation method on macOS is [via `brew`][via Homebrew] due
-to the way library dependencies for the `sqlite3` driver are done on macOS. If
-the following (or similar) error is encountered when attempting to run `usql`:
-
-```sh
-$ usql
-dyld: Library not loaded: /usr/local/opt/icu4c/lib/libicuuc.68.dylib
-  Referenced from: /Users/user/.local/bin/usql
-  Reason: image not found
-Abort trap: 6
-```
-
-Then missing library dependency can be fixed by installing
-[`icu4c`](http://site.icu-project.org) using `brew`:
-
-```sh
-$ brew install icu4c
-Running `brew update --auto-update`...
-==> Downloading ...
-...
-
-$ usql
-(not connected)=>
-```
 
 ### ODBC FAQ
 
