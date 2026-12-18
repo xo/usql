@@ -753,8 +753,18 @@ steps:
 
 The README says that winget does not have usql yet.
 
+Status on 2026-12-16: W10 waits for W92. The maintainer submits the first
+version to `microsoft/winget-pkgs` after a release has a `usql.exe` that
+SignPath Foundation signed.
 
-## W11. Report the three size defects upstream
+
+## W11. Report the three size defects upstream: Dropped
+
+Dropped on 2026-12-16. Nothing is left to report. usql no longer uses go-ora
+or the Dameng driver. The maintainer decided that the size of DuckDB is
+acceptable, so `-rdynamic` of the DuckDB bindings is not reported upstream.
+
+The text below is from before the item was dropped.
 
 Measured on 2026-09-22 on linux/amd64, stripped with `-trimpath -ldflags "-s
 -w"`. `docs/` holds no copy of the data. The numbers below are what the builds
@@ -2355,7 +2365,12 @@ How they are installed:
 Open for a maintainer: Markdown or man(7) for the prose, the name of the flag,
 and how the version in `.TH` gets into a committed page.
 
-## W35. Match usql to transit's usql grammar
+## W35. Match usql to transit's usql grammar: Done
+
+Status: done, closed on 2026-12-16. Both points below are done. `\\`
+separates commands as in psql since 2026-11-29. transit v0.7.10 added the 16
+meta commands that its grammar lacked on 2026-11-30, and
+`TestGrammarCommands` checks every name.
 
 Source: the maintainer decided the design of transit's usql grammar on
 2026-10-01, as transit's D101 and D102. The grammar parses usql's input: the
@@ -2390,8 +2405,8 @@ from a meta command or a statement after it on the same line, as in psql. So
 `\echo a \\ \echo b` prints two lines. Before, usql printed `Invalid command
 \`.
 
-The second point is open. transit's grammar lacks 16 of usql's meta
-commands: `\errverbose`, `\gdesc`, `\ef`, `\ev`, `\s`, `\hist`, `\history`,
+The second point was open until transit v0.7.10, on 2026-11-30. On
+2026-11-29, transit's grammar lacked 16 of usql's meta commands: `\errverbose`, `\gdesc`, `\ef`, `\ev`, `\s`, `\hist`, `\history`,
 `\list`, `\k`, `\kube`, `\config`, `\html`, `\uset`, `\dump`, `\restrict` and
 `\unrestrict`. usql asked transit to add them.
 

@@ -4,10 +4,11 @@ This file says where the work in progress stands, so that a session that
 stops can be picked up again. Update it at each checkpoint.
 
 No work is in progress across sessions. W36, which this file followed, is
-done, and [BACKLOG.md](BACKLOG.md) holds its record. Two items wait for a
+done, and [BACKLOG.md](BACKLOG.md) holds its record. Three items wait for a
 maintainer. W90 waits until a maintainer confirms the choices in its Status.
 W92 waits for the production certificate of SignPath Foundation and the
-certificate of Apple. The items below wait on another repository. Each is
+certificate of Apple. W10 waits for W92, because the maintainer submits usql
+to winget after a release has a signed `usql.exe`. The items below wait on another repository. Each is
 open in the item that it names.
 
 ## Work modes
