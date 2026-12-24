@@ -439,6 +439,14 @@ func (c completer) complete(previousWords []string, text []rune) [][]rune {
 	if TailMatches(MATCH_CASE, previousWords, `\dm*`) {
 		return c.completeWithTables(text, "m")
 	}
+	// before `\d*`, which matches `\dump` too
+	if TailMatches(MATCH_CASE, previousWords, `\dump`) {
+		var names []string
+		for _, f := range dump.Flags {
+			names = append(names, "-"+f.Name)
+		}
+		return CompleteFromList(text, names...)
+	}
 	if TailMatches(MATCH_CASE, previousWords, `\d*`) {
 		return c.completeWithSelectables(text)
 	}
@@ -475,13 +483,6 @@ func (c completer) complete(previousWords []string, text []rune) [][]rune {
 	}
 	if TailMatches(MATCH_CASE, previousWords, `\pset`, `unicode_border_linestyle|unicode_column_linestyle|unicode_header_linestyle`) {
 		return CompleteFromList(text, "single", "double")
-	}
-	if TailMatches(MATCH_CASE, previousWords, `\dump`) {
-		var names []string
-		for _, f := range dump.Flags {
-			names = append(names, "-"+f.Name)
-		}
-		return CompleteFromList(text, names...)
 	}
 	// the values of an option of \dump that takes only some, such as -format
 	if len(previousWords) > 1 && slices.Contains(previousWords[1:], `\dump`) && strings.HasPrefix(previousWords[0], "-") {

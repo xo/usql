@@ -62,6 +62,15 @@ func TestCompleter(t *testing.T) {
 			1,
 		},
 		{
+			"options of \\dump",
+			`\dump -for`,
+			10,
+			[]string{
+				`mat`,
+			},
+			4,
+		},
+		{
 			"usql command after a statement",
 			`select 1 \conni`,
 			15,
