@@ -6110,7 +6110,7 @@ that dbmeta has no model for, `TestEveryDriverReadsThroughDbmeta` fails with
 `-tags 'no_drivers voltdb'` shows it, and so does one with
 `-tags 'no_drivers csvq'`.
 
-## W90. Share the history and editor stanzas of config.yaml with hail
+## W90. Share the history and editor stanzas of config.yaml with hail: Done
 
 Source: the maintainer asked on 2026-11-30 that usql take the `history` and
 `editor` stanzas of hail's `config.yaml`, with the same keys and behavior, so
@@ -6196,10 +6196,8 @@ and the highlighter reads `editor` each time that it draws. The settings
 `syntax_hl`, `syntax_hl_style`, `syntax_hl_format` and `syntax_hl_override_bg`
 are gone. Step 3 is done. `go run gen.go -examples` wrote the blocks `uset`
 and `syntax-highlighting` of the README again, on the SQL Server of dbrun.
-W90 stays open until a maintainer confirms the choices below.
 
-The agent made four choices that the decisions above leave open. A maintainer
-confirms or changes each one:
+The agent made four choices that the decisions above left open:
 
 1. usql sets the history when the line editor starts, and `\config` refuses
    a key of `history` in a session, `history.file` too. rline has no way to
@@ -6236,7 +6234,8 @@ place of a depth from `COLORTERM`. From rline v0.18.0, `ansi.SpecSGR` writes
 them, so a style of rline in `editor.styles` colors that text too.
 `\config` changes a key of `history` in a
 session through `Session.Set`, and a new `history.file` reads that file. That
-answers choices 1 and 4. Choices 2 and 3 wait for a maintainer.
+answers choices 1 and 4. The maintainer confirmed choices 2 and 3 on
+2026-12-25, which closes this item.
 
 ## W91. Publish an RPM package repository at rpm.usql.app: Done
 
@@ -6729,3 +6728,30 @@ What is left:
 1. Mermaid takes no comma in the type of an attribute. So the Mermaid source
    writes `numeric(10, 2)` as `numeric(10_2)`. DOT keeps the type as dbmeta
    gives it.
+
+## W96. A nested block comment that holds a `;` ends the statement
+
+Found on 2026-12-25 by the checks of v0.22.0. PostgreSQL and DuckDB nest block
+comments, as psql does. usql ends a comment at the first `*/`, so a `;` after
+an inner comment ends the statement:
+
+    select 4 /* a /* n */ ; */;
+
+The server then reports an unterminated comment. A nested comment with no `;`
+after the inner `*/` works. usql v0.21.6 has the same fault. The usql grammar
+of transit reads the comments, so the fix belongs there.
+
+## W97. Tab completion finds no tables in an in-memory SQLite database
+
+Found on 2026-12-25 by the checks of v0.22.0. After `create table authors (id
+int);` on `sq::memory:`, Tab after `select * from autho` offers nothing. usql
+v0.21.6 completes the name. Completion reads the names on a connection of the
+pool, and not on the connection of the session. Each connection to `:memory:`
+is a database of its own, so completion reads an empty one. The same holds for
+a table that an open transaction made, and for a temporary table. No data is
+lost, and a database in a file is not affected.
+
+A maintainer decides between two choices. Completion can read on the
+connection of the session, but then a completion that reaches its limit of 3
+seconds can end the connection with some drivers. Or only an in-memory
+database uses the connection of the session.

@@ -4,13 +4,32 @@ This file says where the work in progress stands, so that a session that
 stops can be picked up again. Update it at each checkpoint.
 
 No work is in progress across sessions. W36, which this file followed, is
-done, and [BACKLOG.md](BACKLOG.md) holds its record. Three items wait for a
-maintainer. W90 waits until a maintainer confirms the choices in its Status.
-W92 waits for the production certificate of SignPath Foundation and the
-certificate of Apple. Signing is for v0.23.0, and v0.22.0 ships unsigned.
+done, and [BACKLOG.md](BACKLOG.md) holds its record. Two items wait for a
+maintainer. W92 waits for the production certificate of SignPath Foundation
+and the certificate of Apple. Signing is for v0.23.0, and v0.22.0 ships
+unsigned.
 W10 waits for W92, because the maintainer submits usql to winget after a
 release has a signed `usql.exe`. The items below wait on another
 repository. Each is open in the item that it names.
+
+## The checks of v0.22.0
+
+On 2026-12-25, an agent ran these checks of [RELEASE.md](RELEASE.md) on Linux
+for amd64:
+
+- The tests of `drivers/dbrun_test.go` and `drivers/dump_test.go` pass on
+  PostgreSQL 18 and 19, MySQL 26.7 and 26.10, MariaDB 13.1, SQL Server 2022
+  and Oracle 26ai. The dump tests skip SQL Server and Oracle.
+- The dump, the scripts, the pipes, the configuration, `\copy`, `\chart` and
+  `\erd` were checked on SQLite and DuckDB. The line editor, the pager, the
+  history, the completion and the colors were checked in tmux.
+- The checks found that help, quit and exit worked only as the first entry of
+  a session, and that Tab did not offer the options of `\dump`. Both are
+  fixed. W96 and W97 hold two faults that are not fixed.
+
+These checks are still open: every other database, Kubernetes, `\password`,
+restricted mode with pg_dump, graphics in a terminal, Windows, macOS, and the
+release archives and packages.
 
 ## Work modes
 

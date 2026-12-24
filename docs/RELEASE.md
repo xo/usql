@@ -61,6 +61,11 @@ Read these first. Some of them can stop the release.
   service, and dbmeta's D305 holds the limits of the databases that it reads
   but does not write.
 
+- A `;` after an inner comment of a nested block comment ends the statement,
+  as in v0.21.6 (W96).
+- Tab completion finds no tables in an in-memory SQLite database, where
+  v0.21.6 found them (W97).
+
 ## What changed
 
 usql requires dbfwd v0.4.0, dbmeta v0.55.11, dburl v0.61.0, ox v0.10.2,
