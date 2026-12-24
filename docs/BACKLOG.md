@@ -605,7 +605,7 @@ is from before the switch.
 Replace the readline implementation with `github.com/xo/rline`. usql currently
 depends on `github.com/gohxs/readline`, which has had no commits since 2017.
 Issue 528 asks for this change and proposes `chzyer/readline`, which is the
-upstream that gohxs forked.
+upstream of `gohxs/readline`.
 
 Several open issues point at the readline layer and can close with this work.
 Issue 546 reports a busy loop at 100 percent CPU in static builds. Issue 508
@@ -619,10 +619,10 @@ that a tab character cannot be sent as input.
 
 Both are closed rather than merged, because neither library is the
 destination. 418 proposed `reeflective/readline` and 535 proposed
-`chzyer/readline`, which is the upstream `gohxs` forked eight years ago.
+`chzyer/readline`, the upstream that `gohxs/readline` forked eight years ago.
 
-535 was genuinely drop-in: chzyer's `AutoCompleter` is identical in shape to
-the fork's. Taking it would have removed the unmaintained dependency today.
+535 was genuinely drop-in: the upstream's `AutoCompleter` is identical in shape
+to the fork's. Taking it would have removed the unmaintained dependency today.
 The cost is churn in a layer that is being replaced, which is the same
 reasoning that froze `drivers/metadata`.
 

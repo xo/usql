@@ -284,9 +284,9 @@ package and the `stmt` package (W36).
   other dialects use the generic SQL grammar. transit wrote the PostgreSQL,
   Oracle and SQL Server grammars again, and they are smaller (W32 has the
   sizes). From transit v0.7.6, transit also writes the generic grammar, in
-  place of DerekStride's (transit's D143). It reads the forms of Snowflake,
-  BigQuery and Databricks, and adds about 1.3 MB to the binary, where the
-  old one added 3.0 MB.
+  place of the grammar of `DerekStride/tree-sitter-sql` (transit's D143). It
+  reads the forms of Snowflake, BigQuery and Databricks, and adds about 1.3 MB
+  to the binary, where the old one added 3.0 MB.
 - `\pset xheader_width` sets the width of the header line of a record in
   expanded output, as in psql 16 and later: `full` (the default), `column`,
   `page` or a number (W81). The output is the same as psql's, byte for byte.
