@@ -6741,7 +6741,7 @@ The server then reports an unterminated comment. A nested comment with no `;`
 after the inner `*/` works. usql v0.21.6 has the same fault. The usql grammar
 of transit reads the comments, so the fix belongs there.
 
-## W97. Tab completion finds no tables in an in-memory SQLite database
+## W97. Tab completion finds no tables in an in-memory SQLite database: Done
 
 Found on 2026-12-25 by the checks of v0.22.0. After `create table authors (id
 int);` on `sq::memory:`, Tab after `select * from autho` offers nothing. usql
@@ -6751,7 +6751,9 @@ is a database of its own, so completion reads an empty one. The same holds for
 a table that an open transaction made, and for a temporary table. No data is
 lost, and a database in a file is not affected.
 
-A maintainer decides between two choices. Completion can read on the
-connection of the session, but then a completion that reaches its limit of 3
-seconds can end the connection with some drivers. Or only an in-memory
-database uses the connection of the session.
+Done on 2026-12-25. The maintainer decided that only a SQLite database in
+memory completes on the connection of the session. Every other database keeps
+the pool, because a completion that reaches its limit of 3 seconds can end the
+connection with some drivers. So a temporary table, or a table that an open
+transaction made, is still not offered on another database.
+`TestCompletionInMemory` checks it.

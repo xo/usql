@@ -1494,6 +1494,44 @@ func (h *Handler) DB() drivers.DB {
 	return h.conn
 }
 
+// completionDB returns where completion reads the names of the database: the
+// pool, so that a completion that reaches its limit of time cannot end the
+// connection of the session. Each connection to a SQLite database in memory
+// is a database of its own, so there it is the connection of the session
+// (W97).
+func (h *Handler) completionDB() dbmeta.Queryer {
+	if inMemory(h.u) {
+		return sessionQueryer{h}
+	}
+	return h.db
+}
+
+// inMemory reports whether u opens a SQLite database in memory. An empty name
+// is a temporary database, which each connection has its own of too.
+func inMemory(u *dburl.URL) bool {
+	if u == nil || u.Dialect != "sqlite3" {
+		return false
+	}
+	dsn, uri := strings.CutPrefix(u.DSN, "file:")
+	name, query, _ := strings.Cut(dsn, "?")
+	return name == "" || name == ":memory:" || uri && strings.Contains(query, "mode=memory")
+}
+
+// sessionQueryer runs a query where the statements of the session run at the
+// time of the query, which can be a transaction.
+type sessionQueryer struct {
+	h *Handler
+}
+
+// QueryContext satisfies dbmeta.Queryer.
+func (q sessionQueryer) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	db := q.h.DB()
+	if db == nil {
+		return nil, text.ErrNotConnected
+	}
+	return db.QueryContext(ctx, query, args...)
+}
+
 // lost drops the connection of the session when err says that it is gone, so
 // that the next statement takes a new one, and reports whether it did. The
 // state of the old session, such as a SET, is gone with it.
@@ -1592,7 +1630,7 @@ func (h *Handler) Open(ctx context.Context, params ...string) error {
 				if m, err := h.metadata(ctx); err == nil {
 					c = complete.New(
 						complete.WithCommands(metacmd.Completions()),
-						complete.WithSource(describe.Source(m, h.db)),
+						complete.WithSource(describe.Source(m, h.completionDB())),
 						complete.WithConnStrings(h.connStrings()),
 						complete.WithKeywords(h.keywords),
 					)

@@ -24,8 +24,9 @@ for amd64:
   `\erd` were checked on SQLite and DuckDB. The line editor, the pager, the
   history, the completion and the colors were checked in tmux.
 - The checks found that help, quit and exit worked only as the first entry of
-  a session, and that Tab did not offer the options of `\dump`. Both are
-  fixed. W96 and W97 hold two faults that are not fixed.
+  a session, that Tab did not offer the options of `\dump`, and that Tab
+  found no tables in a SQLite database in memory (W97). All three are fixed.
+  W96 holds a fault that is not fixed.
 
 These checks are still open: every other database, Kubernetes, `\password`,
 restricted mode with pg_dump, graphics in a terminal, Windows, macOS, and the

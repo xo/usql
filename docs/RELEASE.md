@@ -63,8 +63,6 @@ Read these first. Some of them can stop the release.
 
 - A `;` after an inner comment of a nested block comment ends the statement,
   as in v0.21.6 (W96).
-- Tab completion finds no tables in an in-memory SQLite database, where
-  v0.21.6 found them (W97).
 
 ## What changed
 
