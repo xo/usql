@@ -257,6 +257,9 @@ func TestSourceAlone(t *testing.T) {
 	}{
 		{entries{"help", "select 1;"}, alone, "S:help(open) | S:select 1;"},
 		{entries{"select", "help", "1;"}, alone, "S:select\nhelp\n1;"},
+		{entries{"select 1;", "help", "help", "select 2;"}, alone, "S:select 1; | S:help(open) | S:help(open) | S:select 2;"},
+		{entries{`\x on`, "help"}, alone, `C:x[on] | S:help(open)`},
+		{entries{"select 1; select", "help", "2;"}, alone, "S:select 1; | S:select\nhelp\n2;"},
 		{entries{"help", "select 1;"}, nil, "S:help\nselect 1;"},
 	}
 	for _, test := range tests {

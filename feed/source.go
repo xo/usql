@@ -188,7 +188,9 @@ func (s *Source) Next() (Item, error) {
 			if err != nil {
 				return Item{}, err
 			}
-			if s.alone != nil && !s.eof && s.text == "" && s.more.Len() == len(line)+1 && s.alone(line) {
+			// the text can hold the line end of the entry that was fed last
+			if s.alone != nil && !s.eof && strings.TrimSpace(s.text) == "" && s.more.Len() == len(line)+1 && s.alone(line) {
+				s.text = ""
 				s.more.Reset()
 				s.command = false
 				return Item{Kind: Statement, Text: line}, nil
