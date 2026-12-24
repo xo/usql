@@ -11,9 +11,10 @@ permissions:
 env:
   GO_VERSION: stable
 jobs:
-  # Build and run the tests that need no database, on every platform usql
-  # supports. These catch the platform problems, which is where usql breaks
-  # most often: the driver set differs per platform and cgo has to link.
+  # Build and run the tests that need no database, on Linux and Windows. These
+  # catch the platform problems, which is where usql breaks most often: the
+  # driver set differs per platform and cgo has to link. macos.yml runs them on
+  # macOS by hand, because GitHub often has no macOS runner free.
   test:
     name: Test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -23,7 +24,6 @@ jobs:
         os:
           - ubuntu-latest
           - ubuntu-26.04-arm
-          - macos-latest
           - windows-latest
     steps:
       - name: Checkout code
@@ -109,6 +109,37 @@ jobs:
         shell: bash
         run: go test ./metacmd/charts/...
 
+  # Vet and build the code for macOS on Linux. go vet type checks the test files
+  # too. The duckdb and sqlite3 drivers need cgo, and so a C compiler for macOS,
+  # so this job leaves them out. Only macos.yml and a release build them.
+  vet_macos:
+    name: Vet for macOS (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - arm64
+          - amd64
+    env:
+      GOOS: darwin
+      GOARCH: ${{ matrix.arch }}
+      CGO_ENABLED: '0'
+      TAGS: no_duckdb no_sqlite3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Vet
+        run: |
+          pkgs=$(go list -e -tags "$TAGS" ./... | grep -vE '/drivers/(duckdb|sqlite3)$')
+          go vet -tags "$TAGS" $pkgs
+      - name: Build
+        run: go build -tags "$TAGS" -o /dev/null .
+
   # Cross build 32 bit arm, as a release does. The Release workflow runs only
   # for a version tag (D7), and no runner is 32 bit, so this job is what finds
   # a dependency that does not compile there before a tag does. dbmeta's dump
@@ -139,16 +170,10 @@ jobs:
   # Record terminal sessions against a real pseudo-terminal. usql turns off
   # its prompt, line editor and colour when it does not own a terminal, so
   # nothing else covers them. Windows has no pseudo-terminal device file, so
-  # it is absent here rather than skipped.
+  # it is absent here rather than skipped. macos.yml runs this on macOS.
   terminal:
-    name: Terminal sessions on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
+    name: Terminal sessions
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

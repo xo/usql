@@ -378,6 +378,18 @@ limit and the rules for a server that another session started.
 
 [dbrun]: https://github.com/xo/dbmeta/blob/main/docs/DBRUN.md
 
+## Tests on macOS
+
+A green run of CI does not show that usql works on macOS. GitHub often has no
+macOS runner free, so no job of `test.yml` needs one. On each push, `test.yml`
+vets and builds the code for macOS on Linux, without the `duckdb` and `sqlite3`
+drivers, which need cgo.
+
+The workflow `macos.yml` builds usql on macOS with every driver, and runs the
+tests that need no database and the terminal tests. A maintainer starts it from
+the Actions page. Run it before a release, and after a change that can act in
+another way on macOS.
+
 ## Tests against a database
 
 The tests in `drivers/dbrun_test.go` and `drivers/dump_test.go` run against a

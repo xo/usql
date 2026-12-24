@@ -1,0 +1,53 @@
+# Builds and tests usql on macOS. A maintainer starts it by hand from the
+# Actions page, for example before a release.
+#
+# It does not run on a push. GitHub often has no macOS runner free, and the job
+# then ends before it starts, which fails the run. On each push, the Test
+# workflow vets and builds the code for macOS on Linux instead.
+name: macOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GO_VERSION: stable
+jobs:
+  test:
+    name: Test on macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build
+        run: ./build.sh -b
+      # The same packages as the job test of the Test workflow.
+      - name: Test
+        run: |
+          go test -tags "$(./build.sh -T)" \
+            ./feed/... \
+            ./env/... \
+            ./handler/... \
+            ./metacmd \
+            ./metacmd/complete \
+            ./metacmd/describe \
+            ./drivers
+      - name: Test the chart renderer
+        run: go test ./metacmd/charts/...
+
+  # The same test as the job terminal of the Test workflow.
+  terminal:
+    name: Terminal sessions on macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Record and compare
+        run: go test -v -tags "sqlite3 no_drivers" -run TestCLI .

@@ -1545,6 +1545,11 @@ Use dbmeta's `dbrun` to start a database: `DBMETA_OWNER_NAME=usql go run
 NAME` gives the URL. Stop each database when its checks are done. Start no
 more than a few at a time.
 
+### macOS
+
+CI does not test usql on macOS. Start the workflow `macos.yml` from the Actions
+page on the commit of the release, and make sure that both jobs pass.
+
 ### Connecting and the banner
 
 For every driver in the build, check that it connects, and that the banner
