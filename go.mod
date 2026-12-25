@@ -33,7 +33,7 @@ require (
 	github.com/xo/odbc v0.4.3
 	github.com/xo/oracle v0.4.6
 	github.com/xo/ox v0.10.2
-	github.com/xo/rline v0.19.0
+	github.com/xo/rline v0.19.6
 	github.com/xo/rline/config v0.3.0
 	github.com/xo/sqlite3wasm v0.2.1
 	github.com/xo/tblfmt v0.26.1

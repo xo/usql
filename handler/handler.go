@@ -2012,6 +2012,10 @@ func (h *Handler) ReadVar(typ, prompt string) (string, error) {
 	} else {
 		v, err = h.readAnswer(prompt)
 	}
+	// Ctrl-C leaves the variable as it was, and is no error, as in psql
+	if errors.Is(err, rline.ErrInterrupted) {
+		return "", err
+	}
 	switch typ {
 	case "int":
 		_, err = strconv.ParseInt(v, 10, 64)

@@ -89,8 +89,14 @@ func Main(ctx context.Context, cfg Config) int {
 		return 0
 	}
 	err := newCommandLine(cfg).ExecuteContext(ctx)
-	if err == nil || err == io.EOF || errors.Is(err, rline.ErrInterrupted) {
+	switch {
+	case err == nil, err == io.EOF:
 		return 0
+	case errors.Is(err, rline.ErrInterrupted):
+		// Ctrl-C at the password prompt of the connection, before anything
+		// ran. A shell gives this status for a program that SIGINT ends, as
+		// it ends psql there.
+		return 130
 	}
 	var he *handler.Error
 	if !errors.As(err, &he) {

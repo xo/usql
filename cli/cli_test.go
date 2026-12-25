@@ -22,7 +22,7 @@ import (
 // memTerminal is a terminal in memory, as a page in a browser gives one. The
 // test writes the keys to keys, and reads what usql drew from out.
 type memTerminal struct {
-	keys *io.PipeReader
+	keys io.Reader
 	mu   sync.Mutex
 	out  bytes.Buffer
 }
@@ -255,5 +255,29 @@ func TestMainWithFilesAndRunnerOfTheCaller(t *testing.T) {
 	}
 	if now, _ := os.Getwd(); now != wd {
 		t.Errorf("the working directory of the process changed from %s to %s", wd, now)
+	}
+}
+
+// TestMainPasswordInterrupted checks that Ctrl-C at the password prompt of -W
+// ends usql with the status that a shell gives for SIGINT, so that a script
+// does not take it for a success (W101).
+func TestMainPasswordInterrupted(t *testing.T) {
+	term := &memTerminal{keys: strings.NewReader("\x03")}
+	stderr := new(bytes.Buffer)
+	dir := t.TempDir()
+	code := Main(context.Background(), Config{
+		Args:     []string{"usql", "-X", "-W", "pg://u@127.0.0.1:1/x"},
+		Stdin:    strings.NewReader(""),
+		Stdout:   io.Discard,
+		Stderr:   stderr,
+		Terminal: term,
+		Dir:      dir,
+		Env:      []string{"HOME=" + dir, "USER=demo", "TERM=xterm-256color"},
+	})
+	if code != 130 {
+		t.Errorf("status = %d, want 130", code)
+	}
+	if got := stderr.String(); got != "" {
+		t.Errorf("expected no error, got: %q", got)
 	}
 }

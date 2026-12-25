@@ -6818,24 +6818,38 @@ worked. The server refuses the `;`, and the arangodb model of dbmeta did not say
 so. The model of dbmeta v0.55.14 does, and `return 1;` works on the same server.
 The driver is new in v0.22.0.
 
-## W100. A password prompt can end before the password is typed
+## W100. A password prompt can end before the password is typed: Done
 
-Found on 2026-12-25 by the checks of v0.22.0. A password prompt can end with
-`no password entered` while the user has typed nothing. The password that the
-user then types goes to the prompt of usql. The terminal shows it, and the
-history file keeps it.
+Found on 2026-12-25 by the checks of v0.22.0. A password prompt could end with
+`no password entered` while the user had typed nothing. The password that the
+user then typed went to the prompt of usql. The terminal showed it, and the
+history file kept it.
 
 It happened in 4 of about 150 runs of `\password` with nothing else going on,
 and in 8 of 8 runs where the window changed its size at the prompt. It does not
 happen in v0.21.6.
 
-The fault is in rline, in v0.19.0 and in v0.19.4. `readByte` in `tty_posix.go`
-returns no byte when a signal interrupts the wait, and `readNoEcho` in
-`rline.go` takes that for the end of the input. The Go runtime sends such a
-signal (SIGURG) to its own threads at any time. With
-`GODEBUG=asyncpreemptoff=1`, 180 of 180 runs pass.
+The fault was in rline up to v0.19.4. It took a wait that a signal interrupts for
+the end of the input, and the Go runtime sends such a signal (SIGURG) to its own
+threads at any time. rline v0.19.5 goes on waiting. With it, 250 of 250 runs on
+2026-12-25 changed the password, 75 of them with a change of size at each
+prompt, and the history held no password.
 
-The fix is in rline: `readNoEcho` must wait again when the input did not end. A
-trial of that in a copy passed 180 of 180 runs, and the change of size too, and
-Ctrl-D still ends the prompt. `\prompt -password` and the password prompt at
-connect use the same function.
+## W101. Ctrl-C at a password prompt ends usql: Done
+
+Found on 2026-12-25 while W100 was checked. At the prompt of `\password` or of
+`\prompt -password`, Ctrl-C ended the whole session, and the terminal stayed
+with its echo off until the shell turned it on. usql v0.21.6 and psql 18 go back
+to their prompt.
+
+rline up to v0.19.5 read a password with the signals of the terminal on, so
+Ctrl-C raised SIGINT. The maintainer decided on 2026-12-25 that `Password` of
+rline returns `ErrInterrupted`, as `ReadLine` does, and rline v0.19.6 has it.
+Ctrl-Z and Ctrl-\ now go into the password as characters.
+
+An interrupted `\password` or `\prompt` goes back to the prompt, prints no
+error, and changes nothing. At the password prompt of a connection at start,
+usql ends with the status 130, which a shell gives for SIGINT. Before, that
+status was 0. `TestPromptInterrupted` and `TestMainPasswordInterrupted` check it
+on a terminal in memory. On 2026-12-25, each prompt was checked in a terminal on
+Linux too.

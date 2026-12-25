@@ -42,10 +42,6 @@ Read these first. Some of them can stop the release.
   `standard_conforming_strings` is on. dbmeta v0.54.0 does not read the
   setting yet, so a session with it off reads another value (W3). Not run
   on a server.
-- A password prompt can end before the user types the password. The password
-  then goes to the prompt of usql, which shows it and keeps it in the history
-  file. It happens at random, and each time that the window changes its size at
-  the prompt. The fault is in rline. Do not release before it is fixed (W100).
 - `--dump` has gaps in dbmeta, which W77 and W82 list. The ones that change
   data: a MySQL `TIMESTAMP` moves when the client is not in UTC, a JSON column
   of MariaDB loses its check of `json_valid`, and the values of an Oracle REF
@@ -68,7 +64,7 @@ Read these first. Some of them can stop the release.
 ## What changed
 
 usql requires dbfwd v0.4.0, dbmeta v0.55.14, dburl v0.61.0, ox v0.10.2,
-tblfmt v0.26.1, transit v0.14.1, rline v0.19.0, rasterm v0.3.1 and zuzu
+tblfmt v0.26.1, transit v0.14.1, rline v0.19.6, rasterm v0.3.1 and zuzu
 v0.14.2, all in `go.mod`.
 It builds with no `go.work`.
 
@@ -296,6 +292,9 @@ package and the `stmt` package (W36).
   Before, it used the name of the database user, which failed, or changed the
   password of another login with that name. It asks for the old password on
   Vertica too, and it works on Cassandra (W98).
+- Ctrl-C at `\prompt` leaves the variable as it was and prints no error, as in
+  psql. Ctrl-C at the password prompt of a connection at start ends usql with
+  the status 130, where v0.21.6 gave 0 (W101).
 - `\pset xheader_width` sets the width of the header line of a record in
   expanded output, as in psql 16 and later: `full` (the default), `column`,
   `page` or a number (W81). The output is the same as psql's, byte for byte.

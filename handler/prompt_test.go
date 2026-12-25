@@ -314,6 +314,44 @@ func TestPromptHistory(t *testing.T) {
 	}
 }
 
+// TestPromptInterrupted checks that Ctrl-C at \prompt leaves the variable as it
+// was, prints no error, and goes back to the prompt, as in psql (W101).
+func TestPromptInterrupted(t *testing.T) {
+	t.Cleanup(func() {
+		_ = env.Vars().Unset("x")
+		_ = env.Vars().Unset("y")
+	})
+	for _, cmd := range []string{`\prompt x`, `\prompt -int x`, `\prompt -password x`} {
+		if err := env.Vars().Set("x", "before"); err != nil {
+			t.Fatal(err)
+		}
+		_ = env.Vars().Unset("y")
+		stderr := new(bytes.Buffer)
+		term := &terminal{in: strings.NewReader(cmd + "\r12\x03\\set y after\r\x04")}
+		l, err := rline.New(rline.WithTerminal(term), rline.WithStderr(stderr), rline.WithColor(false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := New(l, l, &user.User{}, ".", memfs.New(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Run(); err != nil {
+			t.Fatalf("%s: Run: %v", cmd, err)
+		}
+		if got, _ := env.Vars().Get("x"); got != "before" {
+			t.Errorf("%s: x = %q, want %q", cmd, got, "before")
+		}
+		if got := stderr.String(); strings.Contains(got, "error") {
+			t.Errorf("%s: expected no error, got: %q", cmd, got)
+		}
+		if got, _ := env.Vars().Get("y"); got != "after" {
+			t.Errorf("%s: expected the next command to run, y = %q", cmd, got)
+		}
+		l.Close()
+	}
+}
+
 // TestSeparator checks that \\ separates a meta command from a meta command
 // or a statement after it on the same line, and does nothing itself, as in
 // psql.
