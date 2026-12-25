@@ -6951,3 +6951,21 @@ Left to do: the script also makes each type, sequence and routine of the schema.
 pg_dump writes only the sequences that a column of the table owns. A script that
 makes a type that exists stops there. dbmeta reads which objects a table needs,
 so the choice belongs in its `dump.Read`.
+
+## W107. The links to VirusTotal in the release notes were wrong: Done
+
+Found on 2026-12-26, when the maintainer asked for a check of the Release
+workflow before the tag v0.22.0. The workflow had not made a draft since
+v0.21.6, and its actions had new versions since then. Version 5 of
+`crazy-max/ghaction-virustotal` writes the path of a file as `scan/NAME`, where
+version 4 wrote `./scan/NAME`. So the text of each link in the notes would have
+held the path and the URL.
+
+The step now reads both forms. The job that makes the draft states that it writes
+to the repository, and does not depend on the default of the repository. An error
+of the GitHub API in the last step now fails the job.
+
+A pushed version tag starts the workflow, and the workflow makes a draft. A
+maintainer reads the draft and publishes it. Only a release that a person
+publishes starts `announce.yml`, because GitHub starts no workflow for an event
+that comes from the token of a workflow.

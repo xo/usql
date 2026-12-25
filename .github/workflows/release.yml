@@ -301,6 +301,9 @@ jobs:
       - build_for_macos_universal
       - build_for_windows
     runs-on: ubuntu-latest
+    # the job writes the draft, whatever the default of the repository is
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -426,6 +429,7 @@ jobs:
           release=$(
             curl \
               -s \
+              --fail-with-body \
               -L \
               -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
@@ -442,8 +446,11 @@ jobs:
           nl=$'\n'
           body+="$nl$nl[VirusTotal](https://www.virustotal.com) analysis:$nl"
           while read -r -d, line; do
-            name=$(sed -e 's/^\.\/scan\/\([^=]\+\)=.*/\1/' <<< "$line")
-            vturl=$(sed -e 's/.*=\(https.*\)/\1/' <<< "$line")
+            # each entry is PATH=URL. The path can start with ./ or not, which
+            # depends on the version of the action
+            name=${line%%=*}
+            name=${name##*/}
+            vturl=${line#*=}
             body+="* [$name]($vturl)$nl"
           done <<< "${{ steps.virustotal.outputs.analysis }},"
 
@@ -453,6 +460,7 @@ jobs:
           export tag_name body
           curl \
             -s \
+            --fail-with-body \
             -L \
             -X PATCH \
             -H "Accept: application/vnd.github+json" \
