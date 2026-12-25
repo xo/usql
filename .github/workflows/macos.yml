@@ -5,8 +5,9 @@
 # then ends before it starts, which fails the run. On each push, the Test
 # workflow vets and builds the code for macOS on Linux instead.
 #
-# Both jobs run on macos-15, which is arm64, as the arm64 build of the Release
-# workflow does.
+# Both jobs run on macos-15-intel, as the Release workflow does, because GitHub
+# is always short of arm64 runners for macOS. So nothing runs usql on Apple
+# silicon. The job test only builds for it.
 name: macOS
 on:
   workflow_dispatch:
@@ -17,7 +18,7 @@ env:
 jobs:
   test:
     name: Test on macOS
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -27,6 +28,10 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - name: Build
         run: ./build.sh -b
+      # The duckdb and sqlite3 drivers need cgo, so only this step and a release
+      # build them for arm64.
+      - name: Build for arm64
+        run: ./build.sh -b -a arm64
       # The same packages as the job test of the Test workflow.
       - name: Test
         run: |
@@ -44,7 +49,7 @@ jobs:
   # The same test as the job terminal of the Test workflow.
   terminal:
     name: Terminal sessions on macOS
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

@@ -72,9 +72,12 @@ At d96a7e4, on the same day, on Linux for amd64:
   reports its version, lists no opt-in driver, and draws a chart, and the three
   man pages show with no warning. The static binary opens SQLite and DuckDB.
 
+At cb7be0f, on 2026-12-26, both jobs of `macos.yml` passed on macOS 15 on Apple
+silicon. The workflow uses an Intel image after that commit.
+
 These checks are still open: Redshift, Snowflake, Vitess, which does not start
-on this machine, graphics in a terminal, Windows, macOS on Apple silicon, the
-archives for arm and arm64, and the packages.
+on this machine, graphics in a terminal, Windows, the archives for arm and arm64,
+and the packages.
 
 ## Work modes
 

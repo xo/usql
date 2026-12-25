@@ -385,10 +385,14 @@ macOS runner free, so no job of `test.yml` needs one. On each push, `test.yml`
 vets and builds the code for macOS on Linux, without the `duckdb` and `sqlite3`
 drivers, which need cgo.
 
-The workflow `macos.yml` builds usql on macOS 15 on Apple silicon with every
-driver, and runs the tests that need no database and the terminal tests. A
+The workflow `macos.yml` builds usql on macOS 15 with every driver, for amd64 and
+for arm64. It runs the tests that need no database and the terminal tests. A
 maintainer starts it from the Actions page. Run it before a release, and after a
 change that can act in another way on macOS.
+
+Every macOS job uses the image `macos-15-intel`, because GitHub is always short of
+arm64 runners for macOS. So no workflow runs usql on Apple silicon. The workflows
+only vet and build the code for it.
 
 ## Tests against a database
 

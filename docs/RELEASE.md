@@ -1299,8 +1299,9 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - When the command of `\g |command` quits before it reads all the output, usql
   closes the pipe and waits for the command. Before, it left both.
 - The Release workflow runs only for a version tag, and builds amd64 and
-  arm64 on runners of their own arch (D7). The Test workflow cross builds 32
-  bit arm on each push. Scheduled workflows keep the Homebrew formula and the
+  arm64 for Linux on runners of their own arch (D7). It builds both arches for
+  macOS on an Intel runner. The Test workflow cross builds 32 bit arm on each
+  push. Scheduled workflows keep the Homebrew formula and the
   AUR packages `usql` and `usql-bin` at the latest published release, and
   Announce Release only posts to Discord.
 - `\chart spec=NAME` draws a Vega-Lite spec from the directory of
@@ -1556,7 +1557,10 @@ more than a few at a time.
 ### macOS
 
 CI does not test usql on macOS. Start the workflow `macos.yml` from the Actions
-page on the commit of the release, and make sure that both jobs pass.
+page on the commit of the release, and make sure that both jobs pass. They run on
+an Intel image, so they do not run usql on Apple silicon. If you have a Mac with
+Apple silicon, run the arm64 binary of the draft release on it before you publish
+the release.
 
 ### Connecting and the banner
 
