@@ -2,6 +2,9 @@ module github.com/xo/usql
 
 go 1.27.4
 
+// v0.22.0 is a tag with no release and no programs to download. Use v0.22.1.
+retract v0.22.0
+
 require (
 	github.com/SAP/go-hdb v1.24.0
 	github.com/VoltDB/voltdb-client-go v1.0.20

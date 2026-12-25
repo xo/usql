@@ -312,11 +312,12 @@ jobs:
           # between this tag and the one before it.
           fetch-depth: 0
       # govulncheck loads the packages with cgo, which needs the headers of
-      # libicu and unixODBC, as a build does
+      # libicu and unixODBC, as a build does. The steps below use the other
+      # tools, which an image of the runner can stop shipping
       - name: Install build dependencies
         run: |
           sudo apt-get -qq update
-          sudo apt-get install -y build-essential libicu-dev unixodbc unixodbc-dev
+          sudo apt-get install -y build-essential libicu-dev unixodbc unixodbc-dev bzip2 curl file jq unzip
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -364,17 +365,22 @@ jobs:
             ./scan/*
       - name: Build Changelog
         env:
+          GH_TOKEN: ${{ github.token }}
           SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ENABLED }}
         run: |
           # Commit subjects in this repository are written as "area: what
           # changed", so grouping by the area gives a changelog that reads by
           # subject instead of a flat list of pull requests.
           #
-          # The previous release is the version tag before this one, and not
-          # the nearest tag in the history. v0.19.13 to v0.21.6 are on release
-          # branches, so git describe finds v0.19.12 from main. --cherry-pick
-          # leaves out the commits that a release branch already released.
-          prev=$(git tag --list 'v[0-9]*' --sort=-v:refname \
+          # The previous release is the newest published release before this
+          # version. It is not the version tag before it, because a tag can have
+          # no release, as v0.22.0 has none. It is not the nearest tag in the
+          # history either. v0.19.13 to v0.21.6 are on release branches, so git
+          # describe finds v0.19.12 from main. --cherry-pick leaves out the
+          # commits that a release branch already released.
+          releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+          prev=$(printf '%s\n' "$VER" $releases | sort -rVu \
             | awk -v ver="$VER" 'found == 1 { print; found = 2 } $0 == ver { found = 1 }')
           if [ -z "$prev" ]; then
             range=("${VER}")

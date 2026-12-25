@@ -1,9 +1,13 @@
-# The next release, v0.22.0
+# The next release, v0.22.1
 
 This file lists what changed in usql since v0.21.6, and what must be checked
-by hand before the release of v0.22.0. It is the largest set of changes that usql has
-had. Automated tests cover much of it, and a maintainer checks the rest by
+by hand before the release of v0.22.1. It is the largest set of changes that
+usql has had. Automated tests cover much of it, and a maintainer checks the rest by
 hand.
+
+v0.22.0 is a tag with no release. Its workflow failed when it packed the Windows
+zip, and the Go module proxy already had the tag, so the version cannot move to
+another commit (W107). `go.mod` of v0.22.1 retracts it.
 
 Each check names the databases it covers. Tick a check off in a copy of this
 file, not here. When a check finds a fault, record it in
@@ -1388,7 +1392,7 @@ the XDG Base Directory specification on Linux and other Unix systems.
   version resource, which go-winres writes, with the product name and the
   version. `build.sh -p` packs the binary of an earlier build again, after it
   is signed. The notes of a release link to the code signing policy at
-  usql.app when SignPath is on. Both are off for v0.22.0, so its binaries
+  usql.app when SignPath is on. Both are off for v0.22.1, so its binaries
   are not signed. Signing is planned for v0.23.0.
 - `docs/SECURITY.md` is the security policy (W87). A vulnerability is
   reported through the private vulnerability reporting of GitHub, and only
@@ -1965,5 +1969,5 @@ left, as in psql. This was checked on PostgreSQL 18, Oracle and SQLite on
   `libicuuc`, because no build tag of a release links ICU
 - `brew install xo/xo/usql` with the new formula of `xo/homebrew-xo`
   (W40): `man usql`, `man usql-commands` and `man usqlrc`, `brew test usql`,
-  and the caveat about ODBC. Push the formula only after v0.22.0 is
+  and the caveat about ODBC. Push the formula only after v0.22.1 is
   published, because it cannot build v0.21.6

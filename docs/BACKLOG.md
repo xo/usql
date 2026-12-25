@@ -2677,7 +2677,7 @@ It builds with the tags that `build.sh -T` prints, and has no `with-odbc`
 option and no dependency on `icu4c` or `unixodbc`. A caveat says that ODBC
 needs a driver manager. It installs the three man pages, which the binary
 writes with `__docs`. The README of the tap drops the options. The formula
-cannot build v0.21.6, which has no `__docs`, so it goes in with v0.22.0.
+cannot build v0.21.6, which has no `__docs`, so it goes in with v0.22.1.
 W40 is done when it is in.
 
 Progress on 2026-10-07, on dburl v0.44.0, dbimp v0.13.0 and xo/odbc v0.1.0.
@@ -6964,6 +6964,18 @@ held the path and the URL.
 The step now reads both forms. The job that makes the draft states that it writes
 to the repository, and does not depend on the default of the repository. An error
 of the GitHub API in the last step now fails the job.
+
+The first run for the tag v0.22.0 failed on Windows. `build.sh` packed the zip and
+then listed it with `unzip`, which the image of the runner no longer has. No other
+workflow packs a zip. `build.sh` now lists it with `zip`, and the job that makes
+the draft installs each tool that it uses.
+
+The Go module proxy stored v0.22.0 before the fix, and it never replaces a
+version. So the tag stays at its commit with no release, and the release is
+v0.22.1. The notes now begin at the newest published release before the tag, and
+not at the tag before it, or the notes of v0.22.1 would begin at v0.22.0. Before a
+version tag, push a trial tag, such as `v0.22.1-rc.1`. It runs the whole
+workflow, and a failure then costs no version.
 
 A pushed version tag starts the workflow, and the workflow makes a draft. A
 maintainer reads the draft and publishes it. Only a release that a person

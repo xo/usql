@@ -241,7 +241,8 @@ pack() {
 
   case $EXT in
     tar.bz2) (set -x; $TAR  -jvtf $OUT) ;;
-    zip)     (set -x; unzip -l    $OUT) ;;
+    # zip made the archive, so it is there. The Windows runner has no unzip
+    zip)     (set -x; zip -sf     $OUT) ;;
   esac
 
   (set -x;
