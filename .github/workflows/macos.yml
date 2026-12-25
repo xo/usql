@@ -4,6 +4,9 @@
 # It does not run on a push. GitHub often has no macOS runner free, and the job
 # then ends before it starts, which fails the run. On each push, the Test
 # workflow vets and builds the code for macOS on Linux instead.
+#
+# Both jobs run on macos-15, which is arm64, as the arm64 build of the Release
+# workflow does.
 name: macOS
 on:
   workflow_dispatch:
@@ -14,7 +17,7 @@ env:
 jobs:
   test:
     name: Test on macOS
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -41,7 +44,7 @@ jobs:
   # The same test as the job terminal of the Test workflow.
   terminal:
     name: Terminal sessions on macOS
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

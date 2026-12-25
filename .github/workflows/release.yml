@@ -71,12 +71,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # each arch builds natively, with the C compiler of its runner
+        # each arch builds natively, with the C compiler of its runner. The
+        # maintainer decided on 2026-12-26 that every macOS job uses an image
+        # of macOS 15, because GitHub is short of arm64 runners for macOS.
+        # macos-latest is another image, macOS 26
         include:
           - arch: amd64
             os: macos-15-intel
           - arch: arm64
-            os: macos-latest
+            os: macos-15
     steps:
       # build.sh packs with gtar and reports with sha256sum, neither of which
       # macOS ships
@@ -117,7 +120,9 @@ jobs:
     name: Build for macOS (universal)
     needs:
       - build_for_macos
-    runs-on: macos-latest
+    # lipo joins the two binaries on either arch, so the job takes no arm64
+    # runner
+    runs-on: macos-15-intel
     steps:
       - name: Install build dependencies
         run: |
