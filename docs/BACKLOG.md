@@ -6775,3 +6775,43 @@ the pool, because a completion that reaches its limit of 3 seconds can end the
 connection with some drivers. So a temporary table, or a table that an open
 transaction made, is still not offered on another database.
 `TestCompletionInMemory` checks it.
+
+## W98. `\password` with no user fails on six databases, and can change the wrong login on SQL Server
+
+Found on 2026-12-25 by the checks of v0.22.0. `\password USER` works as an
+administrator on all 14 databases of the check. `\password` with no user
+changes the password of the current user, and this has faults:
+
+- On SQL Server, usql uses the name of the database user, and the statement
+  needs the login. `sa` is `dbo` and a login with no database user is `guest`,
+  so `ALTER LOGIN` names a login that does not exist. If the database user has
+  the name of another login, and the session has `ALTER ANY LOGIN`, the
+  statement changes the password of that other login. `SUSER_SNAME()` returns
+  the login.
+- MariaDB refuses `ALTER USER` for a user with no `CREATE USER` privilege, for
+  the user's own account too. It accepts `SET PASSWORD = PASSWORD('...')`.
+- Vertica and Exasol need the old password, and usql does not ask for it. Both
+  accept `ALTER USER ... IDENTIFIED BY ... REPLACE ...` with the old password.
+- Databend returns the current user as `'name'@'%'`, with the quotes, and usql
+  uses the whole text as the name.
+- Cassandra returns no current user, so the name is empty.
+
+Two servers need a setup first: CockroachDB the cluster setting
+`sql.auth.change_own_password.enabled`, and ClickHouse the grant `ALTER USER`.
+SingleStore refuses the statement for an ordinary user.
+
+On v0.21.6, SQL Server, Vertica and Cassandra fail in the same way, and MariaDB
+and Databend do not support the command. Exasol was not compared, because
+v0.21.6 did not connect to the test server.
+
+The statement and the name of the user come from dbmeta, so the fix starts
+there: `CurrentUser`, `OldPassword` and `ChangePassword`. Until then, `\password
+LOGIN` with the name of the login is safe on SQL Server.
+
+## W99. A statement that ends in `;` fails on ArangoDB
+
+Found on 2026-12-25 by the checks of v0.22.0, on ArangoDB 3.12.14. `return 1;`
+fails with `1501: syntax error, unexpected invalid token`. `return 1 \g` works.
+The server refuses the `;`, and the arangodb model of dbmeta v0.55.12 does not
+set `Terminator` to `TerminatorStripped`, as the models of Drill, Solr and Trino
+do. The fix is that field in dbmeta. The driver is new in v0.22.0.

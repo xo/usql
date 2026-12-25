@@ -42,6 +42,11 @@ Read these first. Some of them can stop the release.
   `standard_conforming_strings` is on. dbmeta v0.54.0 does not read the
   setting yet, so a session with it off reads another value (W3). Not run
   on a server.
+- On ArangoDB, a statement that ends in `;` fails. End it with `\g` (W99).
+- `\password` with no user fails on SQL Server, MariaDB, Vertica, Exasol,
+  Databend and Cassandra. On SQL Server, it can change the password of another
+  login, if the database user has the name of that login and the session has
+  `ALTER ANY LOGIN`. Name the login there: `\password LOGIN` (W98).
 - `--dump` has gaps in dbmeta, which W77 and W82 list. The ones that change
   data: a MySQL `TIMESTAMP` moves when the client is not in UTC, a JSON column
   of MariaDB loses its check of `json_valid`, and the values of an Oracle REF
