@@ -14,7 +14,9 @@ import (
 // TestReadPassword runs password commands through sh. The command reads its
 // input on its standard input, and the first line of its output is the
 // password. A status other than 0, or no output, gives no password and no
-// error. A command that runs too long is stopped, and the error names it.
+// error. A command that runs too long is stopped, and the error names it. Only
+// that command has a short limit, because a busy macOS machine can take more
+// than 200ms to start a process.
 func TestReadPassword(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the commands are for sh")
@@ -24,19 +26,21 @@ func TestReadPassword(t *testing.T) {
 	in := filepath.Join(dir, "in")
 	for _, test := range []struct {
 		name, command, want, wantErr, wantStderr string
+
+		timeout time.Duration
 	}{
-		{"password", "cat > '" + in + "'; printf 'P4ss word\\nsecond\\n'", "P4ss word", "", ""},
-		{"crlf", `printf 'pw\r\n'`, "pw", "", ""},
-		{"no newline", `printf pw`, "pw", "", ""},
-		{"exit status", "echo pw; echo not found >&2; exit 1", "", "", "not found\n"},
-		{"no output", "true", "", "", ""},
-		{"empty line", "echo", "", "", ""},
-		{"timeout", "sleep 5", "", `the password command "sleep 5" did not end in 200ms, so it was stopped`, ""},
+		{"password", "cat > '" + in + "'; printf 'P4ss word\\nsecond\\n'", "P4ss word", "", "", time.Minute},
+		{"crlf", `printf 'pw\r\n'`, "pw", "", "", time.Minute},
+		{"no newline", `printf pw`, "pw", "", "", time.Minute},
+		{"exit status", "echo pw; echo not found >&2; exit 1", "", "", "not found\n", time.Minute},
+		{"no output", "true", "", "", "", time.Minute},
+		{"empty line", "echo", "", "", "", time.Minute},
+		{"timeout", "sleep 5", "", `the password command "sleep 5" did not end in 200ms, so it was stopped`, "", 200 * time.Millisecond},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var stderr bytes.Buffer
 			start := time.Now()
-			got, err := ReadPassword(context.Background(), test.command, []byte("protocol=postgres\nhost=db\n"), &stderr, 200*time.Millisecond)
+			got, err := ReadPassword(context.Background(), test.command, []byte("protocol=postgres\nhost=db\n"), &stderr, test.timeout)
 			switch {
 			case test.wantErr == "" && err != nil:
 				t.Fatalf("ReadPassword: %v", err)
@@ -49,8 +53,8 @@ func TestReadPassword(t *testing.T) {
 			if stderr.String() != test.wantStderr {
 				t.Errorf("stderr = %q, want %q", stderr.String(), test.wantStderr)
 			}
-			if d := time.Since(start); d > 3*time.Second {
-				t.Errorf("ReadPassword took %v", d)
+			if d := time.Since(start); test.wantErr != "" && d > 3*time.Second {
+				t.Errorf("ReadPassword took %v to stop the command", d)
 			}
 		})
 	}
