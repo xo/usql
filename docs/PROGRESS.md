@@ -24,9 +24,9 @@ for amd64:
   `\erd` were checked on SQLite and DuckDB. The line editor, the pager, the
   history, the completion and the colors were checked in tmux.
 - The checks found that help, quit and exit worked only as the first entry of
-  a session, that Tab did not offer the options of `\dump`, and that Tab
-  found no tables in a SQLite database in memory (W97). All three are fixed.
-  W96 holds a fault that is not fixed.
+  a session, that Tab did not offer the options of `\dump`, that Tab found no
+  tables in a SQLite database in memory (W97), and that a nested block comment
+  could end a statement (W96). All four are fixed.
 
 On the same day, the build with every driver, `go vet`, the whole test suite and
 the terminal tests ran on macOS 15 on Intel, at eeed6c2. Only `TestReadPassword`

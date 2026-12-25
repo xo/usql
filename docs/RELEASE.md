@@ -61,14 +61,9 @@ Read these first. Some of them can stop the release.
   service, and dbmeta's D305 holds the limits of the databases that it reads
   but does not write.
 
-- On a database that nests block comments, such as PostgreSQL or DuckDB, a
-  statement that starts with a nested comment fails. v0.21.6 ran it, but did not
-  show the rows of a query. A `;` after an inner comment ends the statement, as
-  in v0.21.6 (W96).
-
 ## What changed
 
-usql requires dbfwd v0.4.0, dbmeta v0.55.11, dburl v0.61.0, ox v0.10.2,
+usql requires dbfwd v0.4.0, dbmeta v0.55.12, dburl v0.61.0, ox v0.10.2,
 tblfmt v0.26.1, transit v0.14.1, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.14.2, all in `go.mod`.
 It builds with no `go.work`.
@@ -289,6 +284,10 @@ package and the `stmt` package (W36).
   place of the grammar of `DerekStride/tree-sitter-sql` (transit's D143). It
   reads the forms of Snowflake, BigQuery and Databricks, and adds about 1.3 MB
   to the binary, where the old one added 3.0 MB.
+- On a database that nests block comments, such as PostgreSQL, SQL Server or
+  DuckDB, usql reads a comment in a comment as the server does. Before, a `;`
+  after the inner comment ended the statement, and usql showed no rows for a query
+  after a nested comment (W96).
 - `\pset xheader_width` sets the width of the header line of a record in
   expanded output, as in psql 16 and later: `full` (the default), `column`,
   `page` or a number (W81). The output is the same as psql's, byte for byte.

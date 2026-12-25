@@ -32,10 +32,14 @@ import (
 // (transit's D141). With BackslashEscapes, a backslash escapes the next
 // character in a string between single quotes and in a name between double
 // quotes, as in MySQL. Without it, a backslash there is text (transit's D142).
+// With NestedComments, a block comment holds other block comments, as in
+// PostgreSQL. Without it, the first */ ends the comment, as in SQLite
+// (transit's D170).
 func Language(s dbmeta.Syntax, batches bool) *transit.Language {
 	return usql.LanguageFor(usql.Options{
 		DollarQuotes:     s.DollarQuotes,
 		BlockComments:    s.BlockComments,
+		NestedComments:   s.NestedComments,
 		SlashComments:    s.SlashComments,
 		HashComments:     s.HashComments,
 		Backticks:        s.Backticks,

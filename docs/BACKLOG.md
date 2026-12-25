@@ -6729,34 +6729,35 @@ What is left:
    writes `numeric(10, 2)` as `numeric(10_2)`. DOT keeps the type as dbmeta
    gives it.
 
-## W96. A nested block comment that holds a `;` ends the statement
+## W96. A nested block comment that holds a `;` ends the statement: Done
 
 Found on 2026-12-25 by the checks of v0.22.0. PostgreSQL, SQL Server, ClickHouse
-and DuckDB nest block comments. usql ends a comment at the first `*/`, so a `;` after
-an inner comment ends the statement:
+and DuckDB nest block comments. usql ended a comment at the first `*/`, so a `;`
+after an inner comment ended the statement:
 
     select 4 /* a /* n */ ; */;
 
-The server then reports an unterminated comment. usql v0.21.6 has the same
-fault. A nested comment before a statement fails too, with no `;` in it:
+The server then reported an unterminated comment. usql v0.21.6 has the same
+fault. A nested comment before a statement failed too, with no `;` in it:
 
     /* a /* n */ b */ select 1;
 
-usql sends the text from `b */`, and the server reports a syntax error. usql
-v0.21.6 runs this statement, so this form is a regression. But v0.21.6 does not
+usql sent the text from `b */`, and the server reported a syntax error. usql
+v0.21.6 runs this statement, so this form was a regression. But v0.21.6 does not
 show the rows of a query in this form, and prints the wrong status, `B 1`.
 
 MySQL, MariaDB, Oracle and SQLite do not nest comments, so the fix depends on the
-database. It has three parts:
+database. It was done on 2026-12-25 in three parts:
 
-1. transit's usql grammar has the option `NestedComments` from v0.14.1, which
-   `go.mod` pins.
-2. dbmeta's `Syntax` says which databases nest them. The `Classify` of dbmeta
-   ends a comment at the first `*/` too, so it finds no rows in such a query.
+1. transit's usql grammar has the option `NestedComments`, from v0.14.1.
+2. dbmeta's `Syntax` says which databases nest them, from v0.55.12 (dbmeta's
+   D334). Its `Classify` reads a nested comment too, so usql shows the rows of a
+   query after one.
 3. `Language` in `feed/feed.go` passes the field of dbmeta to the option of
-   transit, and a test here runs both statements above.
+   transit. `TestNestedComments` checks both statements above.
 
-The sessions of transit and dbmeta were asked for their parts on 2026-12-25.
+dbmeta found no proof for Redshift, MaxCompute and Tablestore, so there the first
+`*/` still ends a comment.
 
 ## W97. Tab completion finds no tables in an in-memory SQLite database: Done
 

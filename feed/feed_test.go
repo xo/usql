@@ -776,6 +776,58 @@ func TestBackslashEscapes(t *testing.T) {
 	}
 }
 
+// TestNestedComments checks that a block comment holds another one only where
+// the database nests them, so that a ; in it ends no statement, and so that a
+// statement after it starts where the server reads it (W96). CrateDB has the
+// model of PostgreSQL and does not nest.
+func TestNestedComments(t *testing.T) {
+	t.Parallel()
+	const (
+		inner   = "select 4 /* a /* n */ ; */;\nselect 2;"
+		leading = "/* a /* n */ b */ select 1;\nselect 2;"
+		flat    = "select 1 /* a /* n */ + 1;\nselect 2;"
+	)
+	for _, dialect := range []dbmeta.Dialect{"postgres", "cockroachdb", "sqlserver", "duckdb", "clickhouse"} {
+		for src, exp := range map[string]string{
+			inner:   "S:select 4 /* a /* n */ ; */; | S:select 2;",
+			leading: "S:select 1; | S:select 2;",
+			// the outer comment does not end, so the statement stays open
+			flat: "S:select 1(open)",
+		} {
+			if got := parseDialect(t, dialect, src); got != exp {
+				t.Errorf("%s: %q:\n got: %q\nwant: %q", dialect, src, got, exp)
+			}
+		}
+		// the client shows the rows of a statement only when dbmeta finds them
+		if tag, rows := dialect.Classify(leading); tag != "SELECT" || !rows {
+			t.Errorf("%s: Classify(%q) = %q, %t, want SELECT with rows", dialect, leading, tag, rows)
+		}
+	}
+	for _, dialect := range []dbmeta.Dialect{"mysql", "sqlite3", "oracle", "cratedb"} {
+		if got, exp := parseDialect(t, dialect, flat), "S:select 1 /* a /* n */ + 1; | S:select 2;"; got != exp {
+			t.Errorf("%s: %q:\n got: %q\nwant: %q", dialect, flat, got, exp)
+		}
+	}
+}
+
+// parseDialect returns the summary of src, read with the grammar of dialect.
+func parseDialect(t *testing.T, dialect dbmeta.Dialect, src string) string {
+	t.Helper()
+	lang, ok := DialectLanguage(dialect)
+	if !ok {
+		t.Fatalf("no language for %s", dialect)
+	}
+	p, err := NewParser(lang)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := p.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return summary(items)
+}
+
 // TestOneStatement checks that OneStatement escapes each ';' that would end a
 // statement early, and only those, so that the statement reads as one and
 // runs as written. A dump writes each statement of a schema through it.
