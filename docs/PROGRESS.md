@@ -56,9 +56,25 @@ At 94842e8, on the same day, on Linux for amd64:
 - Restricted mode refuses each meta command that was added to a dump of pg_dump
   18, as psql 18 does, and `\unrestrict` ends it.
 
-These checks are still open: ODBC, Redshift, Snowflake, Vitess, which does not
-start on this machine, Kubernetes, graphics in a terminal, Windows, macOS on
-Apple silicon, and the release archives and packages.
+At d96a7e4, on the same day, on Linux for amd64:
+
+- Kubernetes 1.37: `k://`, `k8s+postgres://` and `k+my://` open PostgreSQL 18
+  and MySQL 26.7. `\k` with each option, `\c` between the two, and the error for
+  a name that does not exist work. usql connects again after a restart of the
+  pod. After more than two minutes with no pod, a statement reports the lost
+  forward, and `\c` starts it again. No `kubectl` is left after `\q`.
+- ODBC: the PostgreSQL Unicode driver in a build with no tags, and the SQLite
+  driver in a build with `-tags libsqlite3`, run queries and print errors. A
+  refused password gives a prompt for another one. usql does not know the
+  database behind an ODBC driver, so a comment in a comment does not work there
+  (W96).
+- The archive of `build.sh` and the archive of `build.sh -s` build. The binary
+  reports its version, lists no opt-in driver, and draws a chart, and the three
+  man pages show with no warning. The static binary opens SQLite and DuckDB.
+
+These checks are still open: Redshift, Snowflake, Vitess, which does not start
+on this machine, graphics in a terminal, Windows, macOS on Apple silicon, the
+archives for arm and arm64, and the packages.
 
 ## Work modes
 

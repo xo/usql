@@ -6757,7 +6757,8 @@ database. It was done on 2026-12-25 in three parts:
    transit. `TestNestedComments` checks both statements above.
 
 dbmeta found no proof for Redshift, MaxCompute and Tablestore, so there the first
-`*/` still ends a comment.
+`*/` still ends a comment. It does so on ODBC too, because usql does not know
+which database is behind the driver.
 
 ## W97. Tab completion finds no tables in an in-memory SQLite database: Done
 
