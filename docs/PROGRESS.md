@@ -28,9 +28,15 @@ for amd64:
   found no tables in a SQLite database in memory (W97). All three are fixed.
   W96 holds a fault that is not fixed.
 
+On the same day, the build with every driver, `go vet`, the whole test suite and
+the terminal tests ran on macOS 15 on Intel, at eeed6c2. Only `TestReadPassword`
+failed, because its limit of 200 ms was too short for that machine, and its
+limit is now longer. The checks of the command line and of the line editor pass
+there too.
+
 These checks are still open: every other database, Kubernetes, `\password`,
-restricted mode with pg_dump, graphics in a terminal, Windows, macOS, and the
-release archives and packages.
+restricted mode with pg_dump, graphics in a terminal, Windows, macOS on Apple
+silicon, and the release archives and packages.
 
 ## Work modes
 
