@@ -6731,15 +6731,32 @@ What is left:
 
 ## W96. A nested block comment that holds a `;` ends the statement
 
-Found on 2026-12-25 by the checks of v0.22.0. PostgreSQL and DuckDB nest block
-comments, as psql does. usql ends a comment at the first `*/`, so a `;` after
+Found on 2026-12-25 by the checks of v0.22.0. PostgreSQL, SQL Server, ClickHouse
+and DuckDB nest block comments. usql ends a comment at the first `*/`, so a `;` after
 an inner comment ends the statement:
 
     select 4 /* a /* n */ ; */;
 
-The server then reports an unterminated comment. A nested comment with no `;`
-after the inner `*/` works. usql v0.21.6 has the same fault. The usql grammar
-of transit reads the comments, so the fix belongs there.
+The server then reports an unterminated comment. usql v0.21.6 has the same
+fault. A nested comment before a statement fails too, with no `;` in it:
+
+    /* a /* n */ b */ select 1;
+
+usql sends the text from `b */`, and the server reports a syntax error. usql
+v0.21.6 runs this statement, so this form is a regression. But v0.21.6 does not
+show the rows of a query in this form, and prints the wrong status, `B 1`.
+
+MySQL, MariaDB, Oracle and SQLite do not nest comments, so the fix depends on the
+database. It has three parts:
+
+1. transit's usql grammar has the option `NestedComments` from v0.14.1, which
+   `go.mod` pins.
+2. dbmeta's `Syntax` says which databases nest them. The `Classify` of dbmeta
+   ends a comment at the first `*/` too, so it finds no rows in such a query.
+3. `Language` in `feed/feed.go` passes the field of dbmeta to the option of
+   transit, and a test here runs both statements above.
+
+The sessions of transit and dbmeta were asked for their parts on 2026-12-25.
 
 ## W97. Tab completion finds no tables in an in-memory SQLite database: Done
 
