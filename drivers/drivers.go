@@ -342,8 +342,10 @@ func CanChangePassword(u *dburl.URL) error {
 	return text.ErrPasswordNotSupportedByDriver
 }
 
-// ChangePassword initiates a user password change for a driver. If user is
-// not supplied, then the current user will be retrieved from User.
+// ChangePassword changes the password of a user, and returns the name of the
+// user. An empty user is the user of the session, and old is then the
+// previous password, when RequirePreviousPassword says that the database needs
+// it.
 //
 // dbmeta builds the statement, with the quoting rules of the database, and
 // usql runs it.
@@ -352,25 +354,48 @@ func ChangePassword(u *dburl.URL, db DB, user, new, old string) (string, error) 
 		return "", err
 	}
 	ctx := context.Background()
+	d := dbmeta.Dialect(u.Dialect)
+	change := dbmeta.PasswordChange{User: user, Password: new, Old: old}
 	if user == "" {
-		var err error
-		if user, err = User(ctx, u, db); err != nil {
-			return "", err
+		m, err := Meta(ctx, u, db)
+		if err != nil {
+			return "", WrapErr(u.SchemeName, err)
 		}
+		if change.User, err = sessionUser(ctx, u, m, db); err != nil {
+			return "", WrapErr(u.SchemeName, err)
+		}
+		// MariaDB takes another statement for the own account of a user
+		change.Self, change.Versions = true, m.Version()
 	}
 	// how a string is quoted can depend on a setting of the server. The
 	// statement holds the password, so it is never logged.
-	d := dbmeta.Dialect(u.Dialect)
 	q, err := d.Quoting(ctx, db)
 	if err != nil {
-		return "", WrapErr(u.SchemeName, err)
+		return change.User, WrapErr(u.SchemeName, err)
 	}
-	stmt, err := d.ChangePassword(dbmeta.PasswordChange{User: user, Password: new, Old: old}, q)
+	stmt, err := d.ChangePassword(change, q)
 	if err != nil {
-		return "", WrapErr(u.SchemeName, err)
+		return change.User, WrapErr(u.SchemeName, err)
 	}
 	_, err = db.ExecContext(ctx, stmt)
-	return user, WrapErr(u.SchemeName, err)
+	return change.User, WrapErr(u.SchemeName, err)
+}
+
+// sessionUser returns the name that changes the password of the user of the
+// session. It is not the name that User returns: on SQL Server that is the
+// database user, which can have the name of the login of another person (W98).
+// So an error of the query is an error here, and no other name takes its place.
+//
+// Cassandra has no query for the user, so the name is the user of the URL.
+func sessionUser(ctx context.Context, u *dburl.URL, m *dbmeta.Meta, db DB) (string, error) {
+	user, _, err := dbmeta.First(dbmeta.CurrentUser.All(ctx, m, db, nil))
+	switch {
+	case errors.Is(err, dbmeta.ErrNotSupported) && u.User != nil:
+		user.Name = u.User.Username()
+	case err != nil && !errors.Is(err, dbmeta.ErrNotSupported):
+		return "", err
+	}
+	return m.Dialect().PasswordUser(user)
 }
 
 // Columns returns the column names for the SQL row result for a driver.

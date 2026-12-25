@@ -43,14 +43,15 @@ At 94842e8, on the same day, on Linux for amd64:
   Firebird, Elasticsearch, OpenSearch, Solr, QuestDB, Trino, Presto, Drill,
   Druid, Pinot, Hive, Impala, Couchbase and DynamoDB. On DynamoDB, no query
   returned rows, because the test server has no table. On Solr, the rows of the
-  query were not seen, but `\dt` works. On ArangoDB, a statement
-  that ends in `;` fails (W99).
+  query were not seen, but `\dt` works. On ArangoDB, a statement that ends in
+  `;` failed, and works with dbmeta v0.55.14 (W99).
 - A wrong password is an error on each of them, except on the test servers of
   CrateDB, Presto, Hive, Impala and DynamoDB, which accept any password.
 - The prompt ends in `#` for an administrator and in `>` for another user, and
   `\c` changes it, on the seven databases that RELEASE.md names.
 - `\password USER` works on the 14 databases that dbrun can start. `\password`
-  for the current user fails on six of them (W98), and SingleStore refuses it.
+  for the current user failed on six of them, and works on them with dbmeta
+  v0.55.14 (W98). SingleStore refuses it.
 - `\copy` into a table of Hive and of Impala inserts each row.
 - Restricted mode refuses each meta command that was added to a dump of pg_dump
   18, as psql 18 does, and `\unrestrict` ends it.

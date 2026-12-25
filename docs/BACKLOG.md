@@ -6776,42 +6776,66 @@ connection with some drivers. So a temporary table, or a table that an open
 transaction made, is still not offered on another database.
 `TestCompletionInMemory` checks it.
 
-## W98. `\password` with no user fails on six databases, and can change the wrong login on SQL Server
+## W98. `\password` with no user fails on six databases, and can change the wrong login on SQL Server: Done
 
-Found on 2026-12-25 by the checks of v0.22.0. `\password USER` works as an
+Found on 2026-12-25 by the checks of v0.22.0. `\password USER` worked as an
 administrator on all 14 databases of the check. `\password` with no user
-changes the password of the current user, and this has faults:
+changes the password of the current user, and this had faults:
 
-- On SQL Server, usql uses the name of the database user, and the statement
+- On SQL Server, usql used the name of the database user, and the statement
   needs the login. `sa` is `dbo` and a login with no database user is `guest`,
-  so `ALTER LOGIN` names a login that does not exist. If the database user has
-  the name of another login, and the session has `ALTER ANY LOGIN`, the
-  statement changes the password of that other login. `SUSER_SNAME()` returns
-  the login.
+  so `ALTER LOGIN` named a login that does not exist. If the database user had
+  the name of another login, and the session had `ALTER ANY LOGIN`, the
+  statement changed the password of that other login.
 - MariaDB refuses `ALTER USER` for a user with no `CREATE USER` privilege, for
   the user's own account too. It accepts `SET PASSWORD = PASSWORD('...')`.
-- Vertica and Exasol need the old password, and usql does not ask for it. Both
-  accept `ALTER USER ... IDENTIFIED BY ... REPLACE ...` with the old password.
+- Vertica and Exasol need the old password, and usql did not ask for it.
 - Databend returns the current user as `'name'@'%'`, with the quotes, and usql
-  uses the whole text as the name.
-- Cassandra returns no current user, so the name is empty.
-
-Two servers need a setup first: CockroachDB the cluster setting
-`sql.auth.change_own_password.enabled`, and ClickHouse the grant `ALTER USER`.
-SingleStore refuses the statement for an ordinary user.
+  used the whole text as the name.
+- Cassandra returns no current user, so the name was empty.
 
 On v0.21.6, SQL Server, Vertica and Cassandra fail in the same way, and MariaDB
 and Databend do not support the command. Exasol was not compared, because
 v0.21.6 did not connect to the test server.
 
-The statement and the name of the user come from dbmeta, so the fix starts
-there: `CurrentUser`, `OldPassword` and `ChangePassword`. Until then, `\password
-LOGIN` with the name of the login is safe on SQL Server.
+Done on 2026-12-25. dbmeta v0.55.14 gives the name of the user, says which
+databases need the old password, and builds the statement for the own account
+(dbmeta's D337). `sessionUser` in `drivers/drivers.go` reads the name. If the
+query for it fails, no password changes. On Cassandra, the name is the user of
+the URL. `TestChangePassword` checks each statement. An ordinary user changed
+the own password at a terminal on all six databases and on PostgreSQL 18, and
+connected again with the new one.
 
-## W99. A statement that ends in `;` fails on ArangoDB
+Two servers need a setup first: CockroachDB the cluster setting
+`sql.auth.change_own_password.enabled`, and ClickHouse the grant `ALTER USER`.
+SingleStore refuses the statement for an ordinary user.
+
+## W99. A statement that ends in `;` fails on ArangoDB: Done
 
 Found on 2026-12-25 by the checks of v0.22.0, on ArangoDB 3.12.14. `return 1;`
-fails with `1501: syntax error, unexpected invalid token`. `return 1 \g` works.
-The server refuses the `;`, and the arangodb model of dbmeta v0.55.12 does not
-set `Terminator` to `TerminatorStripped`, as the models of Drill, Solr and Trino
-do. The fix is that field in dbmeta. The driver is new in v0.22.0.
+failed with `1501: syntax error, unexpected invalid token`. `return 1 \g`
+worked. The server refuses the `;`, and the arangodb model of dbmeta did not say
+so. The model of dbmeta v0.55.14 does, and `return 1;` works on the same server.
+The driver is new in v0.22.0.
+
+## W100. A password prompt can end before the password is typed
+
+Found on 2026-12-25 by the checks of v0.22.0. A password prompt can end with
+`no password entered` while the user has typed nothing. The password that the
+user then types goes to the prompt of usql. The terminal shows it, and the
+history file keeps it.
+
+It happened in 4 of about 150 runs of `\password` with nothing else going on,
+and in 8 of 8 runs where the window changed its size at the prompt. It does not
+happen in v0.21.6.
+
+The fault is in rline, in v0.19.0 and in v0.19.4. `readByte` in `tty_posix.go`
+returns no byte when a signal interrupts the wait, and `readNoEcho` in
+`rline.go` takes that for the end of the input. The Go runtime sends such a
+signal (SIGURG) to its own threads at any time. With
+`GODEBUG=asyncpreemptoff=1`, 180 of 180 runs pass.
+
+The fix is in rline: `readNoEcho` must wait again when the input did not end. A
+trial of that in a copy passed 180 of 180 runs, and the change of size too, and
+Ctrl-D still ends the prompt. `\prompt -password` and the password prompt at
+connect use the same function.

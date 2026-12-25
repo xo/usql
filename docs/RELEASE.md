@@ -42,11 +42,10 @@ Read these first. Some of them can stop the release.
   `standard_conforming_strings` is on. dbmeta v0.54.0 does not read the
   setting yet, so a session with it off reads another value (W3). Not run
   on a server.
-- On ArangoDB, a statement that ends in `;` fails. End it with `\g` (W99).
-- `\password` with no user fails on SQL Server, MariaDB, Vertica, Exasol,
-  Databend and Cassandra. On SQL Server, it can change the password of another
-  login, if the database user has the name of that login and the session has
-  `ALTER ANY LOGIN`. Name the login there: `\password LOGIN` (W98).
+- A password prompt can end before the user types the password. The password
+  then goes to the prompt of usql, which shows it and keeps it in the history
+  file. It happens at random, and each time that the window changes its size at
+  the prompt. The fault is in rline. Do not release before it is fixed (W100).
 - `--dump` has gaps in dbmeta, which W77 and W82 list. The ones that change
   data: a MySQL `TIMESTAMP` moves when the client is not in UTC, a JSON column
   of MariaDB loses its check of `json_valid`, and the values of an Oracle REF
@@ -68,7 +67,7 @@ Read these first. Some of them can stop the release.
 
 ## What changed
 
-usql requires dbfwd v0.4.0, dbmeta v0.55.12, dburl v0.61.0, ox v0.10.2,
+usql requires dbfwd v0.4.0, dbmeta v0.55.14, dburl v0.61.0, ox v0.10.2,
 tblfmt v0.26.1, transit v0.14.1, rline v0.19.0, rasterm v0.3.1 and zuzu
 v0.14.2, all in `go.mod`.
 It builds with no `go.work`.
@@ -293,6 +292,10 @@ package and the `stmt` package (W36).
   DuckDB, usql reads a comment in a comment as the server does. Before, a `;`
   after the inner comment ended the statement, and usql showed no rows for a query
   after a nested comment (W96).
+- `\password` with no user changes the password of the login on SQL Server.
+  Before, it used the name of the database user, which failed, or changed the
+  password of another login with that name. It asks for the old password on
+  Vertica too, and it works on Cassandra (W98).
 - `\pset xheader_width` sets the width of the header line of a record in
   expanded output, as in psql 16 and later: `full` (the default), `column`,
   `page` or a number (W81). The output is the same as psql's, byte for byte.
@@ -656,7 +659,7 @@ commands, `\?`, `\drivers`, `\echo`, and the listings of `\config`, `\set`,
 What describes a database moved from `drivers.Driver` to dbmeta (D5):
 
 - the lexical forms
-- the old password that SQL Server needs
+- the old password that SQL Server, Vertica and Exasol need
 - CQL's batches, which the grammar of usql now keeps as one statement
   (`BEGIN BATCH`, `BEGIN UNLOGGED BATCH` and `BEGIN COUNTER BATCH`). A batch that
   is not finished when `\g` is typed goes to the server as it is, and fails there.
