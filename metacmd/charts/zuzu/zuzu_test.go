@@ -28,11 +28,11 @@ func TestDraw(t *testing.T) {
 	}
 	cols := []string{"month", "rain", "sun"}
 	rows := [][]string{{"Jan", "Feb", "Mar"}, {"2", "4.9", "7"}, {"9", "8", "6.5"}}
-	c, err := charts.MakeChart(cfg, cols, rows)
+	c, err := charts.Build(cfg, cols, rows)
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, err := c.ToVegaLite(cfg.W, cfg.H)
+	spec, err := c.Filled()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +51,48 @@ func TestDraw(t *testing.T) {
 	}
 	if b := img.Bounds(); b.Dx() != cfg.W || b.Dy() != cfg.H {
 		t.Errorf("the image is %dx%d, want %dx%d", b.Dx(), b.Dy(), cfg.W, cfg.H)
+	}
+}
+
+// TestDrawTypes draws a chart of each type, because the renderer can refuse a
+// spec that Build makes.
+func TestDrawTypes(t *testing.T) {
+	cols := []string{"day", "who", "open", "high", "low", "close", "volume"}
+	rows := [][]string{
+		{"2026-01-01", "2026-01-02", "2026-01-05"}, {"a", "b", "a"},
+		{"10", "12", "11"}, {"13", "14", "12"}, {"9", "10", "8"}, {"12", "11", "9"}, {"100", "200", ""},
+	}
+	options := map[string]map[string]string{
+		charts.TypeBar:       {"x": "day", "y": "open,close", "stack": "share", "orient": "horizontal"},
+		charts.TypeLine:      {"x": "day", "y": "open,close"},
+		charts.TypeArea:      {"x": "day", "y": "open", "color": "who"},
+		charts.TypeScatter:   {"x": "open", "y": "close", "color": "volume"},
+		charts.TypeHistogram: {"x": "open", "color": "who"},
+		charts.TypeHeatmap:   {"x": "day", "y": "who", "value": "open"},
+		charts.TypeBoxplot:   {"x": "who", "y": "open"},
+	}
+	for _, typ := range charts.Types {
+		opts := map[string]string{"type": typ, "title": "Prices"}
+		for k, v := range options[typ] {
+			opts[k] = v
+		}
+		cfg, err := charts.ParseArgs(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := charts.Build(cfg, cols, rows)
+		if err != nil {
+			t.Errorf("%s: %v", typ, err)
+			continue
+		}
+		spec, err := c.Filled()
+		if err != nil {
+			t.Errorf("%s: %v", typ, err)
+			continue
+		}
+		if svg, err := charts.SVG(context.Background(), spec); err != nil || !strings.Contains(string(svg), "Prices") {
+			t.Errorf("%s: SVG = %.80s, %v, want a chart with its title", typ, svg, err)
+		}
 	}
 }
 

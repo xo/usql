@@ -6,7 +6,6 @@ import (
 	"io"
 	"maps"
 	"math"
-	"os/exec"
 	"runtime"
 	"slices"
 	"strconv"
@@ -76,7 +75,7 @@ func NewDefaultVars() *Variables {
 	pager := "off"
 	if !ok {
 		for _, s := range []string{"less", "more"} {
-			if _, err := exec.LookPath(s); err == nil {
+			if _, err := runner.LookPath(s); err == nil {
 				pagerCmd = s
 				break
 			}

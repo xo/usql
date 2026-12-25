@@ -50,8 +50,8 @@ type Config struct {
 	// history file, because the line editor writes it through the os
 	// package.
 	Files env.Files
-	// Runner runs the shell of \!, of a backtick and of \o |, the editor
-	// and the password command. When it is nil, usql runs the programs of
+	// Runner runs the shell of \!, of a backtick and of \o |, the pager, the
+	// editor and the password command. When it is nil, usql runs the programs of
 	// the process. They get Stdin, Stdout and Stderr.
 	Runner env.Runner
 }
@@ -70,6 +70,9 @@ func Main(ctx context.Context, cfg Config) int {
 	if cfg.Env != nil {
 		defer setEnviron(os.Environ())
 		setEnviron(cfg.Env)
+	}
+	if cfg.Env != nil || cfg.Runner != nil {
+		env.Reset()
 	}
 	// get available drivers and known build tags
 	available, known := drivers.Available(), internal.KnownBuildTags()

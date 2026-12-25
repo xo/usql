@@ -979,10 +979,10 @@ the XDG Base Directory specification on Linux and other Unix systems.
   the streams, a terminal, the directory and the environment. The demo of
   usql.app runs usql this way, inside the hail shell in a browser (W84).
   `cli.Config` also gives usql the files that it reads and writes, and what
-  runs its programs, such as the shell of `\!` and the editor (W94). The
-  demo gives usql the files and the programs of the shell, so that `\i`,
-  `\o`, `\w`, `\cd`, `\!` and `\e` work in the browser. The history file
-  and the pager still use the process.
+  runs its programs, such as the shell of `\!`, the editor and the pager
+  (W94, W105). The demo gives usql the files and the programs of the shell, so
+  that `\i`, `\o`, `\w`, `\cd`, `\!`, `\e` and the pager work in the browser.
+  The history file still uses the process.
 - On PostgreSQL, CockroachDB, CrateDB and Redshift, usql names itself as the
   application, as psql does: the server shows `usql` in
   `pg_stat_activity` and `\dconfig` (W46). An `application_name` in the URL
@@ -1318,8 +1318,21 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `charts.path`, with the rows of the query as its data. usql reads `NAME`,
   `NAME.json` or `NAME.vl.json`, and refuses a name that leaves the directory.
   `size` and `bg` apply only when the spec has no `width`, `height` or
-  `background`, and `title`, `subtitle` and `type` are an error with `spec`.
+  `background`, and an option that describes a chart, such as `title` or
+  `type`, is an error with `spec`.
   Before, usql read `charts.path` but no command used it.
+- `\chart type=` also draws `area`, `scatter`, `histogram`, `heatmap`,
+  `boxplot` and `candlestick`. The options `x`, `y`, `color`, `value`, `open`,
+  `high`, `low`, `close` and `volume` name the columns. `stack`, `orient` and
+  `bins` set the shape. When the columns of a chart are not clear, `\chart`
+  prints an error that lists them (W104).
+- `\chart source` writes the Vega-Lite spec of a chart, for a file of
+  `charts.path`. It needs no terminal graphics and no renderer (W104).
+- `\chart` reports an option, a type or a column that it does not know. Before,
+  it ignored an unknown option (W104).
+- A line chart with dates in order has an axis of time. Before, each date was a
+  label such as `2026-01-01T00:00:00Z`, and the labels hid each other. The axis
+  title of a chart with one series is the name of its column (W104).
 - usql exports the facts of its help for the reference pages of usql.app.
   Package `cmdline` defines the options of the command line, which package
   main uses, and `cmdline.Options` lists them. `help.Sections` of package
@@ -1888,8 +1901,9 @@ Run each meta command in `\?` once, with its options. Check the commands
 that read their arguments in a new way most: `\set`, `\echo`, `\o`, `\g`,
 `\copy`, `\c`, `\cset`, `\prompt`, `\!` and `\setenv`. Run `\conninfo` and
 `\conninfo -password` on pgx, on libpq and on SQLite, and inside a transaction.
-Run `\chart spec=NAME` with a spec in the directory of `charts.path`, in a
-terminal with graphics and with `file=`. Run `\erd` with each syntax, in a
+Run `\chart` with each type of `\chart help`, in a terminal with graphics and
+with `file=`. Run `\chart spec=NAME` with a spec that `\chart source` wrote to
+the directory of `charts.path`. Run `\erd` with each syntax, in a
 terminal with graphics and with `file=NAME.png`, on PostgreSQL, MySQL and
 SQLite, and `\erd source` in a build with `-tags no_charts`.
 

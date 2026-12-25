@@ -29,6 +29,13 @@ import (
 var vars *Variables
 
 func init() {
+	Reset()
+}
+
+// Reset gives each variable and each setting its default again. A program
+// that runs usql inside itself changes the environment and the runner after
+// the start of the process, and the defaults come from both.
+func Reset() {
 	vars = NewDefaultVars()
 }
 

@@ -1,10 +1,11 @@
 package charts
 
 import (
-	"encoding/json"
 	"fmt"
 	"image/color"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,16 +25,49 @@ type ChartConfig struct {
 	// or empty for a chart that usql makes from the columns.
 	Spec string
 	File string
+
+	// Options are the options that name the columns of the chart, and the
+	// others that only some types take.
+	Options map[string]string
+	// Bins is the largest number of steps of a histogram, or 0 for the default.
+	Bins int
+	// Source writes the Vega-Lite spec, and does not draw it.
+	Source bool
 }
 
+// commonOptions are the options that every type of chart takes.
+var commonOptions = []string{
+	"title", "subtitle", "size", "bg", "type", "prec", "file", "spec", "source",
+}
+
+// ParseArgs reads the options of \chart, by their names.
 func ParseArgs(opts map[string]string) (ChartConfig, error) {
+	for _, name := range slices.Sorted(maps.Keys(opts)) {
+		if !slices.Contains(commonOptions, name) && !slices.Contains(typeOptions, name) {
+			return ChartConfig{}, fmt.Errorf(text.ChartUnknownOption, name)
+		}
+	}
 	cfg := ChartConfig{
 		Title:      opts["title"],
 		Subtitle:   opts["subtitle"],
 		W:          800,
 		H:          600,
 		Background: color.White,
-		Type:       opts["type"],
+		Type:       strings.ToLower(opts["type"]),
+		Options:    make(map[string]string),
+	}
+	for _, name := range typeOptions {
+		if v, ok := opts[name]; ok {
+			cfg.Options[name] = v
+		}
+	}
+	_, cfg.Source = opts["source"]
+	if bins, ok := opts["bins"]; ok {
+		n, err := strconv.Atoi(bins)
+		if err != nil || n < 1 {
+			return ChartConfig{}, fmt.Errorf(text.ChartParseFailed, "bins", "use a number from 1")
+		}
+		cfg.Bins = n
 	}
 	if size, ok := opts["size"]; ok {
 		b, a, ok := strings.Cut(size, "x")
@@ -73,208 +107,22 @@ func ParseArgs(opts map[string]string) (ChartConfig, error) {
 		}
 		// these options shape the chart that usql makes, and a spec
 		// already says how to draw the chart
-		for _, k := range []string{"title", "subtitle", "type"} {
+		for _, k := range append([]string{"title", "subtitle", "type", "source"}, typeOptions...) {
 			if _, ok := opts[k]; ok {
 				return ChartConfig{}, fmt.Errorf(text.ChartSpecConflict, k)
 			}
 		}
 		cfg.Spec = spec
 	}
+	if _, ok := chartTypes[cfg.Type]; !ok && cfg.Type != "" {
+		return ChartConfig{}, fmt.Errorf(text.ChartUnknownType, cfg.Type, strings.Join(Types, ", "))
+	}
 	return cfg, nil
-}
-
-type Chart struct {
-	Title    string
-	Subtitle string
-	Legend   []string
-	XAxis    Series
-	YAxis    Series
-	Series   []Series
-	// Background is the color behind the chart, or nil for none.
-	Background color.Color
-}
-
-type Series struct {
-	Name string
-	Type string
-	Data any
-}
-
-// MakeChart makes the chart of the result of a query, as columns. A column
-// is a series when each of its values is a number or empty, and at least one
-// is a number. An empty value is a NULL, which the series holds as NaN, and
-// which the chart leaves out as a gap.
-func MakeChart(cfg ChartConfig, cols []string, transposed [][]string) (*Chart, error) {
-	numCols := make([][]float64, len(cols))
-	for i, col := range transposed {
-		numCols[i] = numbers(col, cfg.Prec)
-	}
-	firstReg, firstNumeric := -1, -1
-	for i, c := range numCols {
-		if firstReg == -1 && c == nil {
-			firstReg = i
-		}
-		if firstNumeric == -1 && c != nil {
-			firstNumeric = i
-		}
-	}
-	c := &Chart{
-		Title:      cfg.Title,
-		Subtitle:   cfg.Subtitle,
-		Background: cfg.Background,
-	}
-	var x int
-	var chartType string
-	switch {
-	case firstNumeric == -1:
-		return nil, text.ErrNoNumericColumns
-	case firstReg >= 0:
-		x = firstReg
-		chartType = "bar"
-	default:
-		x = firstNumeric
-		chartType = "line"
-	}
-	if cfg.Type != "" {
-		chartType = cfg.Type
-	}
-	c.XAxis = Series{
-		Name: cols[x],
-		Type: "category",
-		Data: transposed[x],
-	}
-	c.YAxis = Series{
-		Type: "value",
-	}
-	for i, col := range cols {
-		if i == x {
-			continue
-		}
-		c.Legend = append(c.Legend, col)
-		c.Series = append(c.Series, Series{
-			Name: col,
-			Type: chartType,
-			Data: numCols[i],
-		})
-	}
-	return c, nil
-}
-
-// ToVegaLite returns the chart as a Vega-Lite spec of width by height pixels,
-// with the axes, the title and the legend inside that size. The rows are in
-// the spec, one for each value of each series, in the order of the result. A
-// bar chart of more than one series puts the bars of each category side by
-// side.
-func (c Chart) ToVegaLite(width, height int) ([]byte, error) {
-	categories, _ := c.XAxis.Data.([]string)
-	var values []vegaLiteRow
-	var series []string
-	for _, s := range c.Series {
-		data, ok := s.Data.([]float64)
-		if !ok {
-			continue
-		}
-		series = append(series, s.Name)
-		for i, v := range data {
-			if i >= len(categories) {
-				break
-			}
-			row := vegaLiteRow{X: categories[i], Series: s.Name}
-			// a NULL is a null value, which the chart leaves out
-			if !math.IsNaN(v) {
-				row.Value = &v
-			}
-			values = append(values, row)
-		}
-	}
-	mark := "line"
-	if len(c.Series) > 0 {
-		mark = c.Series[0].Type
-	}
-	spec := vegaLite{
-		Schema:     "https://vega.github.io/schema/vega-lite/v5.json",
-		Width:      width,
-		Height:     height,
-		Padding:    padding,
-		Autosize:   vegaLiteAutosize{Type: "fit", Contains: "padding"},
-		Background: cssColor(c.Background),
-		Data:       vegaLiteData{Values: values},
-		Mark:       mark,
-		Encoding: vegaLiteEncoding{
-			// a sort of null keeps the order of the rows
-			X:     &vegaLiteChannel{Field: "x", Type: "nominal", Title: c.XAxis.Name, Sort: json.RawMessage("null")},
-			Y:     &vegaLiteChannel{Field: "value", Type: "quantitative", Title: c.YAxis.Name},
-			Color: &vegaLiteChannel{Field: "series", Type: "nominal", Sort: series},
-		},
-	}
-	if mark == "bar" && len(series) > 1 {
-		spec.Encoding.XOffset = &vegaLiteChannel{Field: "series", Sort: series}
-	}
-	if c.Title != "" || c.Subtitle != "" {
-		spec.Title = &vegaLiteTitle{Text: c.Title, Subtitle: c.Subtitle}
-	}
-	return json.Marshal(spec)
 }
 
 // padding is the space around the chart, in pixels, inside its width and
 // height.
 const padding = 5
-
-// vegaLite is the part of a Vega-Lite spec that ToVegaLite writes.
-type vegaLite struct {
-	Schema   string           `json:"$schema"`
-	Width    int              `json:"width"`
-	Height   int              `json:"height"`
-	Padding  int              `json:"padding"`
-	Autosize vegaLiteAutosize `json:"autosize"`
-	// Background is a CSS color, or empty for the default of the renderer.
-	Background string           `json:"background,omitempty"`
-	Title      *vegaLiteTitle   `json:"title,omitempty"`
-	Data       vegaLiteData     `json:"data"`
-	Mark       string           `json:"mark"`
-	Encoding   vegaLiteEncoding `json:"encoding"`
-}
-
-// vegaLiteAutosize says how the chart fits its width and height.
-type vegaLiteAutosize struct {
-	Type     string `json:"type"`
-	Contains string `json:"contains"`
-}
-
-// vegaLiteTitle is the title of a Vega-Lite spec.
-type vegaLiteTitle struct {
-	Text     string `json:"text"`
-	Subtitle string `json:"subtitle,omitempty"`
-}
-
-// vegaLiteData holds the rows of a Vega-Lite spec.
-type vegaLiteData struct {
-	Values []vegaLiteRow `json:"values"`
-}
-
-// vegaLiteRow is one value of one series.
-type vegaLiteRow struct {
-	X      string   `json:"x"`
-	Series string   `json:"series"`
-	Value  *float64 `json:"value"`
-}
-
-// vegaLiteEncoding maps the fields of a row to the channels of the mark.
-type vegaLiteEncoding struct {
-	X       *vegaLiteChannel `json:"x,omitempty"`
-	Y       *vegaLiteChannel `json:"y,omitempty"`
-	Color   *vegaLiteChannel `json:"color,omitempty"`
-	XOffset *vegaLiteChannel `json:"xOffset,omitempty"`
-}
-
-// vegaLiteChannel is one channel of an encoding. Sort is the order of the
-// values, or null for the order of the rows.
-type vegaLiteChannel struct {
-	Field string `json:"field"`
-	Type  string `json:"type,omitempty"`
-	Title string `json:"title,omitempty"`
-	Sort  any    `json:"sort,omitempty"`
-}
 
 // numbers returns the values of a column as numbers, with NaN for an empty
 // value, or nil when a value is not a number or no value is one.

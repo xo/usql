@@ -97,6 +97,14 @@ var (
 	FileDoesNotExist          = `%s does not exist: to create it, name its driver, as in %s:%s`
 	ChartParseFailed          = `\chart: invalid argument for %q: %v`
 	ChartMissingValue         = `\chart: option %q has no value: \chart help lists the options`
+	ChartUnknownOption        = `\chart: unknown option %q: \chart help lists the options`
+	ChartUnknownType          = `\chart: unknown type %q: the types are %s`
+	ChartOptionNotUsed        = `\chart: %q cannot be used with type=%s, which takes %s`
+	ChartUnknownColumn        = `\chart: %s=%s: no column %q: the columns are %s`
+	ChartNeedsColumns         = `\chart: type=%s needs %s: name them, as in x=NAME: the columns are %s`
+	ChartNotNumber            = `\chart: %s needs numbers, and column %q holds %q`
+	ChartDuplicateCell        = `\chart: type=heatmap needs one row for each cell, and more than one has %s %q and %s %q: group the rows in the query`
+	ChartBadPrices            = `\chart: type=candlestick: the row with %s %q has a price that is not between low and high`
 	ChartWritten              = `Wrote chart to file "%s".`
 	ChartSpecConflict         = `\chart: %q cannot be used with "spec"`
 	ChartSpecNotLocal         = `\chart: spec %q is not a file name in charts.path`
@@ -250,20 +258,44 @@ usage: \chart [opts]
 available options:
 
 help
-title    [title]     chart title
-subtitle [subtitle]  chart subtitle
-size     NxN         chart size (width x height)
-bg       [color]     chart background color
-type     [bar|line]  chart type
-prec     [num]       data decimal precision
-file     [path]      write chart to file (svg)
-spec     [name]      draw the Vega-Lite spec in charts.path
+type     [name]        bar, line, area, scatter, histogram, heatmap, boxplot
+                       or candlestick
+title    [title]       chart title
+subtitle [subtitle]    chart subtitle
+size     NxN           chart size (width x height)
+bg       [color]       chart background color
+prec     [num]         data decimal precision
+file     [path]        write chart to file (svg)
+source                 write the Vega-Lite spec of the chart, not the image
+spec     [name]        draw the Vega-Lite spec in charts.path
+
+columns of the chart:
+
+x        [column]      the column of the x axis
+y        [column,...]  the column of the y axis. bar, line and area take more
+                       than one
+color    [column]      the column that gives the color
+value    [column]      heatmap: the column of numbers that the color shows
+open, high, low, close, volume
+         [column]      candlestick: the prices, and the volume
+
+shape of the chart:
+
+stack    [on|off|share]         bar, area: put the series on top of each other,
+                                as values or as shares
+orient   [vertical|horizontal]  bar, boxplot: the direction of the bars
+bins     [num]                  histogram: the largest number of steps
+
+With no type, a result with a column of labels is a bar chart, and a result of
+numbers is a line chart. usql finds a column that no option names from the types
+of the columns, and asks for the option when it is not clear.
 
 spec reads the file NAME, NAME.json or NAME.vl.json in the directory of
 charts.path. usql sets the data of the spec to the rows of the query, one
 object for each row, with the column names as the keys. size and bg apply
-only when the spec has no width, height or background. title, subtitle and
-type cannot be used with spec.`
+only when the spec has no width, height or background. The options that
+describe a chart, such as title, type and x, cannot be used with spec. source
+writes a file for spec.`
 
 	// ERDUsage is the help of \erd. Its verb is the default syntax.
 	ERDUsage = `\erd: draw an entity relationship diagram of the tables of a schema

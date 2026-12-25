@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +54,7 @@ func ReadSpec(fs billy.Basic, name string) (string, []byte, error) {
 // FillSpec returns the Vega-Lite spec read from the file with the rows of the
 // result, as columns, as its data. The data of the spec becomes a list of
 // values, with one object for each row and the column names as its keys. A
-// value of a column of numbers is a number, as in MakeChart. An empty value in
+// value of a column of numbers is a number, as in Build. An empty value in
 // that column, which is how a NULL reaches the chart, is null, and so is an
 // infinite value, which JSON cannot hold. A value of any other column is a
 // string.
@@ -65,6 +64,12 @@ func ReadSpec(fs billy.Basic, name string) (string, []byte, error) {
 // background of cfg applies only when the spec has none. The rest of the spec
 // does not change.
 func FillSpec(file string, spec []byte, cfg ChartConfig, cols []string, transposed [][]string) ([]byte, error) {
+	return fill(file, spec, cfg, specValues(cols, transposed, cfg.Prec))
+}
+
+// fill returns the spec of the name with the rows as its data, and with the
+// size and the background of cfg, as FillSpec says.
+func fill(file string, spec []byte, cfg ChartConfig, rows []map[string]any) ([]byte, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(spec, &m); err != nil {
 		return nil, fmt.Errorf(text.ChartSpecInvalid, file, err)
@@ -80,12 +85,13 @@ func FillSpec(file string, spec []byte, cfg ChartConfig, cols []string, transpos
 		m[k] = b
 		return nil
 	}
-	if err := set("data", specData{Values: specValues(cols, transposed, cfg.Prec)}); err != nil {
+	if err := set("data", specData{Values: rows}); err != nil {
 		return nil, err
 	}
 	_, hasW := m["width"]
 	_, hasH := m["height"]
-	if !hasW && !hasH {
+	// the charts of a vconcat, an hconcat or a facet have sizes of their own
+	if !hasW && !hasH && !composed(m) {
 		if err := set("width", cfg.W); err != nil {
 			return nil, err
 		}
@@ -95,7 +101,7 @@ func FillSpec(file string, spec []byte, cfg ChartConfig, cols []string, transpos
 		// the size holds the axes, the title and the legend, as for a chart
 		// that usql makes
 		if _, ok := m["autosize"]; !ok {
-			if err := set("autosize", vegaLiteAutosize{Type: "fit", Contains: "padding"}); err != nil {
+			if err := set("autosize", obj{"type": "fit", "contains": "padding"}); err != nil {
 				return nil, err
 			}
 		}
@@ -110,6 +116,17 @@ func FillSpec(file string, spec []byte, cfg ChartConfig, cols []string, transpos
 		return nil, fmt.Errorf(text.ChartSpecFillFailed, file, err)
 	}
 	return b, nil
+}
+
+// composed reports whether the spec is made of other charts, for which
+// Vega-Lite has no width and no height.
+func composed(spec map[string]json.RawMessage) bool {
+	for _, k := range []string{"vconcat", "hconcat", "concat", "facet", "repeat"} {
+		if _, ok := spec[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // specData is the data of a spec that FillSpec fills.
@@ -133,12 +150,10 @@ func specValues(cols []string, transposed [][]string, prec int) []map[string]any
 			switch {
 			case nums[i] == nil:
 				row[col] = transposed[i][r]
-			case math.IsNaN(nums[i][r]) || math.IsInf(nums[i][r], 0):
-				// a NULL in a column of numbers, or a value that JSON
-				// cannot hold
-				row[col] = nil
 			default:
-				row[col] = nums[i][r]
+				// a NULL in a column of numbers, and a value that JSON
+				// cannot hold, are null
+				row[col] = jsonNumber(nums[i][r])
 			}
 		}
 		values[r] = row

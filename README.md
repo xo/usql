@@ -2090,6 +2090,37 @@ the chart to a file as SVG, and does not need a terminal with graphics.
 See [`_samples/chart.sql`](_samples/chart.sql) for a sample that makes a
 PostgreSQL table and draws it.
 
+`type` sets the type of the chart, and other options name the columns:
+
+| Type          | Columns                                          | Shows                              |
+| ------------- | ------------------------------------------------ | ---------------------------------- |
+| `bar`         | `x`, `y`, `color`                                | a number for each label            |
+| `line`        | `x`, `y`, `color`                                | a number over time                 |
+| `area`        | `x`, `y`, `color`                                | the parts of a total over time     |
+| `scatter`     | `x`, `y`, `color`                                | two numbers against each other     |
+| `histogram`   | `x`, `color`                                     | how often the values of `x` occur  |
+| `heatmap`     | `x`, `y`, `value`                                | a number for each pair of labels   |
+| `boxplot`     | `x`, `y`                                         | the median, the quartiles and the outliers of `y` |
+| `candlestick` | `x`, `open`, `high`, `low`, `close`, `volume`    | prices                             |
+
+For example, this query draws a line for each city:
+
+```sql
+select day, city, temperature from weather order by day
+\chart type=line x=day y=temperature color=city
+```
+
+With no `type`, a result with a column of labels is a bar chart, and a result
+of numbers is a line chart. usql finds a column that no option names from the
+types of the columns. If the choice is not clear, `\chart` prints an error that
+names the options and the columns. `y` of a bar, line or area chart takes more
+than one column, as in `y=coffee,tea`.
+
+`stack=on` puts the series of a bar chart on top of each other, and
+`stack=share` shows them as shares of the total. `orient=horizontal` draws the
+bars or the boxes from left to right. `bins=NUM` sets the largest number of
+steps of a histogram.
+
 The renderer is [zuzu][zuzu], which draws charts in pure Go, so a build with
 `CGO_ENABLED=0` has the renderer too. The text of a chart uses the IBM Plex
 Sans font that zuzu holds, so a chart looks the same on every machine.
@@ -2109,8 +2140,13 @@ usql sets the `data` of the spec to the rows, with one object for each row
 and the column names as the keys. A column of numbers gives numbers, and a
 NULL in it gives `null`. Every other column gives strings, and a NULL in it
 gives an empty string. `size` and `bg` apply only when the spec has no
-`width`, `height` or `background`. `title`, `subtitle` and `type` cannot be
-used with `spec`. `file` and the terminal graphics work as for any chart.
+`width`, `height` or `background`. The options that describe a chart, such as
+`title`, `type` and `x`, cannot be used with `spec`. `file` and the terminal
+graphics work as for any chart.
+
+`\chart source` writes the spec of a chart that usql makes, without its data,
+and does not draw it. With `file=NAME`, it writes the spec to a file. Put that
+file in the directory of `charts.path`, change it, and draw it with `spec`.
 
 For example, put this spec in `charts/bars.json`:
 

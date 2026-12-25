@@ -9,6 +9,7 @@
 // The pager writes to the terminal itself, not through the line editor,
 // because a pager such as less acts like cat when its output is not a
 // terminal. [Config.Terminal] lends it the terminal for as long as it runs.
+// The runner of usql runs the pager, as it runs the shell of \! (W84).
 //
 // When the shell cannot run the pager command, because the command is not
 // found or is not executable, the Writer writes the output to its own output.
@@ -20,11 +21,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"syscall"
 	"unicode/utf8"
 
 	"github.com/mattn/go-runewidth"
+	"github.com/xo/usql/env"
 )
 
 // Config says when a Writer starts the pager, and how.
@@ -32,12 +33,6 @@ type Config struct {
 	// Command is the pager command, such as "less -S". The shell runs it, so
 	// it can hold arguments and quotes.
 	Command string
-	// Shell is the shell and its argument that run Command, such as
-	// {"sh", "-c"}.
-	Shell []string
-	// Env is the environment of the pager. When it is nil, the pager gets
-	// the environment of usql.
-	Env []string
 	// Always starts the pager for any output, as \pset pager always does.
 	Always bool
 	// Width and Height are the size of the terminal. Output that has a line
@@ -47,10 +42,10 @@ type Config struct {
 	// MinLines is the number of lines the output must have before the pager
 	// starts, as \pset pager_min_lines sets. It applies to both tests.
 	MinLines int
-	// Terminal calls fn with the terminal, and returns what fn returns. fn
-	// runs for as long as the pager runs. The Release method of the line
-	// editor is one.
-	Terminal func(fn func(tty *os.File) error) error
+	// Terminal calls fn with the standard output and the standard error of
+	// the pager, which are the terminal, and returns what fn returns. fn runs
+	// for as long as the pager runs.
+	Terminal func(fn func(stdout, stderr io.Writer) error) error
 }
 
 // Writer is an io.WriteCloser that sends what is written to it to the pager,
@@ -79,7 +74,7 @@ type Writer struct {
 	// err is the error from starting the pager, kept for Close.
 	err error
 
-	cmd   *exec.Cmd
+	// stdin is the standard input of the pager, or nil when no pager runs.
 	stdin io.WriteCloser
 	// done receives what Terminal returns, when the pager exits.
 	done chan error
@@ -112,7 +107,7 @@ const pipeSize = 1 << 20
 // not known and cfg.Always is not set, the Writer writes straight to out.
 func New(out io.Writer, cfg Config) *Writer {
 	w := &Writer{out: out, cfg: cfg}
-	w.direct = cfg.Command == "" || len(cfg.Shell) == 0 || cfg.Terminal == nil ||
+	w.direct = cfg.Command == "" || cfg.Terminal == nil ||
 		(!cfg.Always && cfg.Width <= 0 && cfg.Height <= 0)
 	return w
 }
@@ -125,7 +120,7 @@ func (w *Writer) Write(p []byte) (int, error) {
 	switch {
 	case w.direct:
 		return w.out.Write(p)
-	case w.cmd != nil:
+	case w.stdin != nil:
 		return w.toPager(p)
 	}
 	w.held.Write(p)
@@ -146,7 +141,7 @@ func (w *Writer) Close() error {
 			w.held.Reset()
 		}
 		return w.err
-	case w.cmd == nil:
+	case w.stdin == nil:
 		// A last line with no newline is still a line.
 		if w.col != 0 {
 			w.lines, w.col = w.lines+1, 0
@@ -165,7 +160,7 @@ func (w *Writer) Close() error {
 	if !w.exited {
 		err = <-w.done
 	}
-	w.cmd, w.direct = nil, true
+	w.stdin, w.direct = nil, true
 	if !w.reading && notRun(err) {
 		_, _ = w.out.Write(w.sent.Bytes())
 	}
@@ -180,7 +175,10 @@ func (w *Writer) Close() error {
 // the pager command. A POSIX shell exits with 127 when it does not find the
 // command, and with 126 when the command is not executable.
 func notRun(err error) bool {
-	var exitErr *exec.ExitError
+	var exitErr interface {
+		error
+		ExitCode() int
+	}
 	if !errors.As(err, &exitErr) {
 		return false
 	}
@@ -210,45 +208,37 @@ var errNoTerminal = errors.New("no terminal")
 // The pager runs inside Terminal, which goes on in a goroutine until the pager
 // exits, because the Writer gives the pager its input over many writes.
 func (w *Writer) start() error {
-	args := append(w.cfg.Shell[1:len(w.cfg.Shell):len(w.cfg.Shell)], w.cfg.Command)
-	cmd := exec.Command(w.cfg.Shell[0], args...)
-	cmd.Env = w.cfg.Env
-	stdin, err := cmd.StdinPipe()
-	if err == nil {
-		started, done := make(chan error, 1), make(chan error, 1)
-		go func() {
-			called := false
-			err := w.cfg.Terminal(func(tty *os.File) error {
-				called = true
-				cmd.Stdout, cmd.Stderr = tty, tty
-				if err := cmd.Start(); err != nil {
-					started <- err
-					return err
-				}
-				started <- nil
-				return cmd.Wait()
-			})
-			if !called {
-				if err == nil {
-					err = errNoTerminal
-				}
+	var stdin io.WriteCloser
+	started, done := make(chan error, 1), make(chan error, 1)
+	go func() {
+		called := false
+		err := w.cfg.Terminal(func(stdout, stderr io.Writer) error {
+			called = true
+			in, cmd, err := env.Pipe(stdout, stderr, w.cfg.Command)
+			if err != nil {
 				started <- err
+				return err
 			}
-			done <- err
-		}()
-		if err = <-started; err != nil {
-			_ = stdin.Close()
+			stdin = in
+			started <- nil
+			return cmd.Wait()
+		})
+		if !called {
+			if err == nil {
+				err = errNoTerminal
+			}
+			started <- err
 		}
-		w.done = done
-	}
-	if err != nil {
+		done <- err
+	}()
+	if err := <-started; err != nil {
 		w.direct = true
 		w.err = fmt.Errorf("starting the pager %q: %w", w.cfg.Command, err)
 		_, _ = w.out.Write(w.held.Bytes())
 		w.held.Reset()
 		return w.err
 	}
-	w.cmd, w.stdin = cmd, stdin
+	w.stdin, w.done = stdin, done
 	_, _ = w.toPager(w.held.Bytes())
 	w.held.Reset()
 	return nil
@@ -281,7 +271,7 @@ func (w *Writer) toPager(p []byte) (int, error) {
 			return len(p), nil
 		}
 		_ = w.stdin.Close()
-		w.cmd, w.direct = nil, true
+		w.stdin, w.direct = nil, true
 		w.err = fmt.Errorf("running the pager %q: %w", w.cfg.Command, w.exitErr)
 		_, _ = w.out.Write(w.sent.Bytes())
 		w.sent.Reset()

@@ -98,6 +98,72 @@ func TestMainOnATerminalOfTheCaller(t *testing.T) {
 	}
 }
 
+// pagerRunner is the runner of a caller that has the pager less. It writes a
+// line before the input of the pager.
+type pagerRunner struct{}
+
+// Run satisfies env.Runner.
+func (pagerRunner) Run(_ context.Context, c env.Command) (int, error) {
+	fmt.Fprintf(c.Stdout, "paged by %s\n", strings.Join(c.Args, " "))
+	_, err := io.Copy(c.Stdout, c.Stdin)
+	return 0, err
+}
+
+// LookPath satisfies env.Runner.
+func (pagerRunner) LookPath(file string) (string, error) {
+	if file != "less" {
+		return "", fmt.Errorf("%s: not found", file)
+	}
+	return "/bin/less", nil
+}
+
+// TestMainPagerOfTheCaller checks that usql finds and runs the pager with the
+// runner of its caller, on a terminal of the caller. PAGER comes from the Env
+// of the caller, and with no PAGER usql looks for less with the runner.
+func TestMainPagerOfTheCaller(t *testing.T) {
+	for _, test := range []struct{ environ, want string }{
+		{"PAGER=less -S", "paged by /bin/sh -c less -S\n"},
+		{"LANG=C", "paged by /bin/sh -c less\n"},
+	} {
+		t.Run(test.environ, func(t *testing.T) {
+			keys, typed := io.Pipe()
+			term := &memTerminal{keys: keys}
+			dir := t.TempDir()
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			done := make(chan int, 1)
+			go func() {
+				done <- Main(ctx, Config{
+					Args:     []string{"usql", "-X", "sq::memory:"},
+					Stdin:    strings.NewReader(""),
+					Stdout:   term,
+					Stderr:   term,
+					Terminal: term,
+					Dir:      dir,
+					Env:      []string{"HOME=" + dir, "USER=demo", "TERM=xterm-256color", "SHELL=/bin/sh", test.environ},
+					Runner:   pagerRunner{},
+				})
+			}()
+			go func() {
+				_, _ = io.WriteString(typed, "with recursive t(i) as (select 1 union all select i+1 from t where i < 40) select i from t;\r")
+				deadline := time.Now().Add(10 * time.Second)
+				for !strings.Contains(term.String(), "(40 rows)") && time.Now().Before(deadline) {
+					time.Sleep(10 * time.Millisecond)
+				}
+				_, _ = io.WriteString(typed, "\\q\r")
+			}()
+			select {
+			case code := <-done:
+				if out := term.String(); code != 0 || !strings.Contains(out, test.want) {
+					t.Errorf("exit status %d, want 0 and %q on the terminal:\n%s", code, test.want, out)
+				}
+			case <-ctx.Done():
+				t.Fatalf("usql did not end. The terminal holds:\n%s", term.String())
+			}
+		})
+	}
+}
+
 // memFiles is a file system in memory, as the shell of the browser demo
 // gives one.
 type memFiles struct {

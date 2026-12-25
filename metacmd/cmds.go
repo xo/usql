@@ -306,6 +306,8 @@ func Chart(p *Params) error {
 		}
 		equal := strings.IndexByte(param, '=')
 		switch {
+		case param == "source":
+			p.Option.Params[param] = ""
 		case equal == -1 && i >= len(params)-1:
 			return fmt.Errorf(text.ChartMissingValue, param)
 		case equal == -1:

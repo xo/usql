@@ -2,14 +2,19 @@ package pager
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/xo/usql/env"
 )
 
 func TestWriter(t *testing.T) {
@@ -103,7 +108,7 @@ func TestWriterQuit(t *testing.T) {
 
 func TestWriterNoShell(t *testing.T) {
 	cfg, _ := sh(t, Config{Width: 80, Height: 2})
-	cfg.Shell = []string{filepath.Join(t.TempDir(), "missing"), "-c"}
+	t.Setenv("USQL_SHELL", filepath.Join(t.TempDir(), "missing"))
 	var out bytes.Buffer
 	w := New(&out, cfg)
 	if _, err := w.Write([]byte("a\nb\nc\n")); err != nil {
@@ -122,7 +127,7 @@ func TestWriterNoShell(t *testing.T) {
 
 func TestWriterNoTerminal(t *testing.T) {
 	cfg, _ := sh(t, Config{Always: true})
-	cfg.Terminal = func(func(*os.File) error) error {
+	cfg.Terminal = func(func(stdout, stderr io.Writer) error) error {
 		return errors.New("not a file")
 	}
 	var out bytes.Buffer
@@ -231,6 +236,73 @@ func TestWriterPagerReadsLarge(t *testing.T) {
 	}
 }
 
+// runner is a runner of the caller of usql, which runs run.
+type runner func(c env.Command) (int, error)
+
+// Run satisfies env.Runner.
+func (r runner) Run(_ context.Context, c env.Command) (int, error) {
+	return r(c)
+}
+
+// LookPath satisfies env.Runner.
+func (runner) LookPath(file string) (string, error) {
+	return "/bin/" + file, nil
+}
+
+// TestWriterRunner runs the pager with the runner of the caller of usql, as
+// the browser demo does. The errors of that runner are not of os/exec.
+func TestWriterRunner(t *testing.T) {
+	const input = "a\nb\nc\n"
+	tests := []struct {
+		name  string
+		run   runner
+		out   string
+		paged string
+		err   string
+	}{
+		{"reads", func(c env.Command) (int, error) {
+			_, err := io.Copy(c.Stdout, c.Stdin)
+			return 0, err
+		}, "", input, ""},
+		{"quits", func(env.Command) (int, error) { return 0, nil }, "", "", ""},
+		{"fails", func(env.Command) (int, error) { return 3, errors.New("status 3") }, "", "", "status 3"},
+		{"not found", func(env.Command) (int, error) { return 127, errors.New("status 127") }, input, "", "status 127"},
+		{"not started", func(env.Command) (int, error) { return -1, errors.New("no program") }, input, "", "no program"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var args []string
+			env.SetRunner(runner(func(c env.Command) (int, error) {
+				args = c.Args
+				return test.run(c)
+			}))
+			t.Cleanup(func() { env.SetRunner(nil) })
+			t.Setenv("USQL_SHELL", "/bin/hail")
+			var out, tty bytes.Buffer
+			w := New(&out, Config{Command: "less -S", Always: true, Terminal: func(fn func(stdout, stderr io.Writer) error) error {
+				return fn(&tty, &tty)
+			}})
+			for line := range strings.Lines(input) {
+				if _, err := w.Write([]byte(line)); err != nil {
+					t.Fatalf("expected no error, got: %v", err)
+				}
+			}
+			switch err := w.Close(); {
+			case test.err == "" && err != nil:
+				t.Errorf("expected no error, got: %v", err)
+			case test.err != "" && (err == nil || !strings.Contains(err.Error(), test.err)):
+				t.Errorf("expected the error %q, got: %v", test.err, err)
+			}
+			if out.String() != test.out || tty.String() != test.paged {
+				t.Errorf("expected the output %q and the terminal %q, got: %q and %q", test.out, test.paged, out.String(), tty.String())
+			}
+			if want := []string{"/bin/hail", "-c", "less -S"}; !slices.Equal(args, want) {
+				t.Errorf("expected the runner to run %q, got: %q", want, args)
+			}
+		})
+	}
+}
+
 // sh adds to cfg a pager that copies its input to a file, and returns a func
 // that reads the file.
 func sh(t *testing.T, cfg Config) (Config, func() string) {
@@ -247,9 +319,10 @@ func sh(t *testing.T, cfg Config) (Config, func() string) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 	t.Cleanup(func() { f.Close() })
-	cfg.Command, cfg.Shell = "cat", []string{"sh", "-c"}
-	cfg.Terminal = func(fn func(*os.File) error) error {
-		return fn(f)
+	t.Setenv("USQL_SHELL", "sh")
+	cfg.Command = "cat"
+	cfg.Terminal = func(fn func(stdout, stderr io.Writer) error) error {
+		return fn(f, f)
 	}
 	return cfg, func() string {
 		buf, err := os.ReadFile(name)

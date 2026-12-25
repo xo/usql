@@ -6886,3 +6886,45 @@ statements, so each fault is for dbmeta to fix. Seen with dbmeta v0.55.14:
    loads.
 4. QuestDB 10.3: a string is written as `character varying` and a timestamp as
    `timestamp without time zone`. QuestDB takes `varchar` and `timestamp`.
+
+## W104. More types of chart, and columns by name: Done
+
+Found on 2026-12-26. `\chart` had only bar and line, and the renderer draws far
+more. A date was printed as `2026-01-01T00:00:00Z`, and a line of 825 dates had
+labels that nobody could read. The maintainer decided on 2026-12-26 that the
+new types go into v0.22.0.
+
+`charts.Build` replaces `MakeChart`. It makes a Vega-Lite spec that uses the
+names of the columns, and `FillSpec` puts the rows in it, as for a spec of the
+user. So `\chart source` can write the spec, and `\chart spec=NAME` draws the
+same chart from it. The decisions:
+
+- An option names each column. usql finds a column from the types only when one
+  choice is possible. A chart of a guess is worse than an error.
+- An unknown option, type or column is an error that lists the known ones.
+- A date is its clock time, as the result shows it, on an axis in UTC. A chart
+  shows the same day in every time zone.
+- A line keeps the order of the rows. It has an axis of numbers or of time only
+  when the rows are in that order.
+- A heatmap with two rows for one cell is an error, because one hides the other.
+- There is no pie chart, because a bar chart shows shares better. A spec of the
+  user can still draw one with the mark `arc`.
+
+`charts_test.go` checks the spec of each type and each error. `TestDrawTypes`
+draws each type. `TestChartSource` checks that `source` and `spec` draw the same
+chart.
+
+## W105. The pager does not run in the browser demo: Done
+
+The session that maintains hail found it on 2026-12-26, for the maintainer. In a
+program that gives `cli.Config` its own environment and runner (W84), usql had
+three faults:
+
+1. It read `PAGER` when the process started, before `Main` set the environment.
+2. It looked for `less` and `more` with `os/exec`, not with the runner.
+3. It started the pager with `os/exec`, not with the runner.
+
+`Main` now calls `env.Reset` after it sets the environment and the runner, the
+search uses the runner, and the pager starts with `env.Pipe`, as `\o |` does. On
+a terminal that is not a file, the pager gets the standard output of usql.
+`TestWriterRunner` and `TestMainPagerOfTheCaller` check it.

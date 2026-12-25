@@ -2205,9 +2205,9 @@ func (h *Handler) doExecWatch(ctx context.Context, w io.Writer, opt metacmd.Opti
 func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Option, prefix, sqlstr string, qtyp bool, bind []interface{}) error {
 	stdout := h.l
 	// Report a missing renderer before anything else. Without one no terminal
-	// and no argument can make \chart work, and reporting the terminal first
-	// would name the wrong cause.
-	if !charts.Available() {
+	// and no argument can draw a chart, and reporting the terminal first would
+	// name the wrong cause. The source of a chart needs no renderer.
+	if _, ok := opt.Params["source"]; !ok && !charts.Available() {
 		return &cmdError{text.ErrChartsNotSupported}
 	}
 	cfg, err := charts.ParseArgs(opt.Params)
@@ -2217,7 +2217,7 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	// a chart written to a file is not drawn in the terminal, so only a
 	// chart for the terminal needs its graphics
 	enc := env.TermGraphics().Encoder()
-	if cfg.File == "" && enc == nil {
+	if cfg.File == "" && !cfg.Source && enc == nil {
 		return &cmdError{text.ErrGraphicsNotSupported}
 	}
 	// a spec is read before the query, so that a spec that cannot be read
@@ -2270,18 +2270,26 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 			return chartError(fmt.Errorf("spec %s: %w", specFile, err))
 		}
 	} else {
-		c, err := charts.MakeChart(cfg, cols, transposed)
+		c, err := charts.Build(cfg, cols, transposed)
 		if err != nil {
 			return &cmdError{err}
 		}
-		if spec, err = c.ToVegaLite(cfg.W, cfg.H); err != nil {
-			return chartError(err)
+		if cfg.Source {
+			spec = c.Spec
+		} else if spec, err = c.Filled(); err != nil {
+			return &cmdError{err}
 		}
 	}
-	if cfg.File != "" {
-		res, err := charts.SVG(ctx, spec)
-		if err != nil {
-			return drawError(err)
+	if cfg.Source && cfg.File == "" {
+		if _, err := w.Write(spec); err != nil {
+			return chartError(err)
+		}
+	} else if cfg.File != "" {
+		res := spec
+		if !cfg.Source {
+			if res, err = charts.SVG(ctx, spec); err != nil {
+				return drawError(err)
+			}
 		}
 		if err := env.WriteFile(cfg.File, res, 0o644); err != nil {
 			return chartError(err)
@@ -3182,20 +3190,31 @@ func (h *Handler) pagerConfig() pager.Config {
 		width = c
 	}
 	minLines, _ := strconv.Atoi(params["pager_min_lines"])
-	shell, param := env.Getshell()
-	if shell == "" {
+	if shell, _ := env.Getshell(); shell == "" {
 		return pager.Config{}
 	}
 	return pager.Config{
 		Command:  command,
-		Shell:    []string{shell, param},
-		Env:      env.Vars().Environ(),
 		Always:   mode == "always",
 		Width:    width,
 		Height:   height,
 		MinLines: minLines,
-		Terminal: h.l.Release,
+		Terminal: h.lendTerminal,
 	}
+}
+
+// lendTerminal calls fn with the terminal, for as long as a program such as
+// the pager uses it. A terminal of the caller of usql is not a file, and a
+// program gets the standard output and the standard error of usql there, as
+// the shell of \! does.
+func (h *Handler) lendTerminal(fn func(stdout, stderr io.Writer) error) error {
+	err := h.l.Release(func(tty *os.File) error {
+		return fn(tty, tty)
+	})
+	if errors.Is(err, rline.ErrNotAFile) {
+		return fn(env.Stdio())
+	}
+	return err
 }
 
 // SetOutput sets the output writer.

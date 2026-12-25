@@ -96,6 +96,47 @@ func TestChartSpec(t *testing.T) {
 	}
 }
 
+// TestChartSource checks that \chart source writes the Vega-Lite spec of the
+// chart with no graphics, and that the spec draws the same chart as a file of
+// charts.path.
+func TestChartSource(t *testing.T) {
+	h, stdout, stderr := newChartHandler(t)
+	dir := t.TempDir()
+	query := `select 'Quinces' as fruit, 42 as sold union all select 'Medlars', 17`
+	if err := h.RunCommand(query + ` \chart type=bar orient=horizontal source`); err != nil {
+		t.Fatalf("\\chart source: %v (stderr %q)", err, stderr.String())
+	}
+	spec := stdout.String()
+	if strings.Contains(spec, "Quinces") || !strings.Contains(spec, `"field": "fruit"`) {
+		t.Errorf("stdout = %s, want a spec with the columns and without the rows", spec)
+	}
+	if err := util.WriteFile(h.charts, "mine.json", []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var drawn [2]string
+	for i, args := range []string{`type=bar orient=horizontal`, `spec=mine`} {
+		file := filepath.ToSlash(filepath.Join(dir, "out.svg"))
+		if err := h.RunCommand(query + ` \chart ` + args + ` file=` + file); err != nil {
+			t.Fatalf("\\chart %s: %v", args, err)
+		}
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		drawn[i] = string(b)
+	}
+	if drawn[0] != drawn[1] {
+		t.Error("the spec of source draws another chart")
+	}
+	file := filepath.Join(dir, "mine.json")
+	if err := h.RunCommand(query + ` \chart type=bar orient=horizontal source file=` + filepath.ToSlash(file)); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != spec {
+		t.Errorf("the file holds %q, %v, want the spec", b, err)
+	}
+}
+
 // TestChartErrors checks that an error of \chart itself, or of \gset itself,
 // has no name of the driver before it, as in psql, and that an error of the
 // database keeps the name of the driver. A file that cannot be written gets

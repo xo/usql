@@ -67,7 +67,7 @@ type Command struct {
 }
 
 // Runner runs the programs of usql: the shell of \!, of a backtick and of
-// \o |, the editor and the password command. The programs of the process are
+// \o |, the pager, the editor and the password command. The programs of the process are
 // the default. A program that runs usql inside itself gives its own (W84).
 type Runner interface {
 	// Run runs the program of c, and returns its exit status: 128 plus the
@@ -104,6 +104,12 @@ func SetStdio(in io.Reader, out, errOut io.Writer) {
 	if errOut == nil {
 		stderr = os.Stderr
 	}
+}
+
+// Stdio returns the standard output and the standard error of usql, which a
+// program that uses the terminal gets.
+func Stdio() (io.Writer, io.Writer) {
+	return stdout, stderr
 }
 
 // SetFiles sets the file system of usql. With nil, usql uses the files of
@@ -292,7 +298,9 @@ func pipe(c Command) (io.WriteCloser, Waiter, error) {
 	p := &piped{done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
-		_, p.err = runner.Run(context.Background(), c)
+		if code, err := runner.Run(context.Background(), c); err != nil {
+			p.err = &statusError{code: code, err: err}
+		}
 		// the program reads no more
 		_ = r.CloseWithError(syscall.EPIPE)
 	}()
@@ -303,6 +311,32 @@ func pipe(c Command) (io.WriteCloser, Waiter, error) {
 type piped struct {
 	done chan struct{}
 	err  error
+}
+
+// statusError is the error of a program that the runner of the caller ran,
+// with its exit status, as an [exec.ExitError] has.
+type statusError struct {
+	code int
+	err  error
+}
+
+// Error satisfies the [error] interface.
+func (e *statusError) Error() string {
+	return e.err.Error()
+}
+
+// Unwrap returns the error of the runner.
+func (e *statusError) Unwrap() error {
+	return e.err
+}
+
+// ExitCode returns the exit status of the program. For a program that could
+// not start, it is 127, as a shell gives it.
+func (e *statusError) ExitCode() int {
+	if e.code == -1 {
+		return 127
+	}
+	return e.code
 }
 
 // Wait satisfies [Waiter].

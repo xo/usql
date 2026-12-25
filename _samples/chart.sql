@@ -69,3 +69,25 @@ select to_char(month, 'Mon') as month, coffee, tea, cocoa
 from sales
 order by sales.month
 \chart title='Cups sold in 2026' type=line size=900x450
+
+-- a line chart with an axis of time, because the column holds dates
+select month, coffee, tea, cocoa
+from sales
+order by month
+\chart title='Cups sold in 2026' type=line
+
+-- the shares of each month, from left to right
+select to_char(month, 'Mon') as month, coffee, tea, cocoa
+from sales
+order by sales.month
+\chart title='Share of the cups sold' stack=share orient=horizontal
+
+-- each month as a point
+select coffee, cocoa
+from sales
+\chart title='Less coffee, more cocoa' type=scatter
+
+-- the Vega-Lite spec of a chart, to change and to draw with spec=NAME
+select coffee, cocoa
+from sales
+\chart type=scatter source
