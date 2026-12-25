@@ -6973,9 +6973,11 @@ the draft installs each tool that it uses.
 The Go module proxy stored v0.22.0 before the fix, and it never replaces a
 version. So the tag stays at its commit with no release, and the release is
 v0.22.1. The notes now begin at the newest published release before the tag, and
-not at the tag before it, or the notes of v0.22.1 would begin at v0.22.0. Before a
-version tag, push a trial tag, such as `v0.22.1-rc.1`. It runs the whole
-workflow, and a failure then costs no version.
+not at the tag before it, or the notes of v0.22.1 would begin at v0.22.0.
+
+Each macOS job of that run also built coreutils, OpenSSL and GNU tar from their
+source, because Homebrew has no bottles for macOS on Intel. It took 20 minutes a
+job. The jobs now install a tool only when the image does not have it.
 
 A pushed version tag starts the workflow, and the workflow makes a draft. A
 maintainer reads the draft and publishes it. Only a release that a person

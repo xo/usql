@@ -79,11 +79,14 @@ jobs:
           - amd64
           - arm64
     steps:
-      # build.sh packs with gtar and reports with sha256sum, neither of which
-      # macOS ships
+      # build.sh packs with gtar and reports with sha256sum. The image has
+      # both. Homebrew has no bottles for macOS on Intel, so it builds each
+      # tool from its source, which took 20 minutes
       - name: Install build dependencies
         run: |
-          brew install --quiet coreutils gnu-tar
+          for i in gtar:gnu-tar sha256sum:coreutils; do
+            type -P ${i%:*} || brew install --quiet ${i#*:}
+          done
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Go
@@ -122,7 +125,9 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          brew install --quiet coreutils gnu-tar
+          for i in gtar:gnu-tar sha256sum:coreutils; do
+            type -P ${i%:*} || brew install --quiet ${i#*:}
+          done
       # The checkout holds the signing script. It comes before the download,
       # because a checkout empties the directory
       - name: Checkout
