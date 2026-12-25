@@ -42,3 +42,29 @@ func TestSkip(t *testing.T) {
 		}
 	}
 }
+
+// TestSkipSchema checks that a dump of the tables that a pattern names makes
+// no schema, and that any other dump does.
+func TestSkipSchema(t *testing.T) {
+	schema := dbdump.Statement{Stage: dbdump.Pre, Kind: "schema", Name: "core"}
+	table := dbdump.Statement{Stage: dbdump.Pre, Kind: "table", Name: "core.people"}
+	tests := []struct {
+		opts Options
+		skip bool
+	}{
+		{Options{}, false},
+		{Options{Schemas: []string{"core"}}, false},
+		{Options{ExcludeTables: []string{"people"}}, false},
+		{Options{Tables: []string{"people"}}, true},
+		{Options{Tables: []string{"core.%"}, SchemaOnly: true}, true},
+	}
+	for _, test := range tests {
+		d := &Dumper{opts: test.opts}
+		if skip := d.skip(schema); skip != test.skip {
+			t.Errorf("schema with %+v: skipped %t, want %t", test.opts, skip, test.skip)
+		}
+		if d.skip(table) {
+			t.Errorf("table with %+v: skipped", test.opts)
+		}
+	}
+}

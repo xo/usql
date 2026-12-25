@@ -53,7 +53,8 @@ type Options struct {
 	// Schemas and Tables are the patterns of the names to dump, and
 	// ExcludeSchemas and ExcludeTables the patterns of the names to leave
 	// out. A pattern is a pattern of SQL LIKE. A table pattern with a dot,
-	// such as app.%, matches the schema and the table together.
+	// such as app.%, matches the schema and the table together. With Tables,
+	// the script makes no schema, so the schema must exist where it runs.
 	Schemas        []string
 	ExcludeSchemas []string
 	Tables         []string
@@ -439,7 +440,14 @@ func (d *Dumper) header(w io.Writer, key string) {
 // the schema, are kept with either option, as pg_dump keeps them, because
 // both the schema and the rows can need them. The rest is the schema, which
 // holds the settings of a schema, a routine and the schema in use.
+//
+// A dump of the tables that a pattern names makes no schema, as with pg_dump.
+// The snapshot has every schema of the database, and a script that makes one
+// that exists stops there.
 func (d *Dumper) skip(st dbdump.Statement) bool {
+	if st.Kind == "schema" && len(d.opts.Tables) != 0 {
+		return true
+	}
 	data := st.Stage == dbdump.Data
 	switch {
 	case st.Kind == "setting" && st.Name == "" && st.Stage == dbdump.Pre:
@@ -570,7 +578,7 @@ func (d *Dumper) table(ctx context.Context, w *errWriter, schema, table string) 
 		if first {
 			fmt.Fprintf(w, "\n-- Name: %s.%s; Type: data; Stage: data\n", schema, table)
 			if !l.Ordered() {
-				fmt.Fprintln(w, "-- Note: the table has no primary key, so the order of the rows is the order that the source gave")
+				fmt.Fprintln(w, "-- Note: the rows are in the order that the source gave, and not in the order of a primary key")
 			}
 			// SQL Server takes a value for an identity column only after SET
 			// IDENTITY_INSERT

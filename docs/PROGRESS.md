@@ -88,7 +88,7 @@ On the same day, with pgx v5.14.0 and the other new modules, on Linux for amd64:
 - A dump of Trino and of InfluxDB with no `--target` is refused, and both can be
   written for PostgreSQL.
 - A dump failed on every database with no transactions (W102, fixed), and the
-  script is wrong on four databases (W103).
+  script was wrong on four databases, and works with dbmeta v0.55.15 (W103).
 - `\chart spec=` draws each mark of Vega-Lite.
 - `\chart` draws each type of W104 from DuckDB, with up to 731 rows of real
   weather data. The charts of the gallery of usql.app draw as before.

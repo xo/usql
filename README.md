@@ -1835,7 +1835,9 @@ pg:user@localhost/app=> \dump -format yaml app.yaml
 | `restrict-key KEY`       | the key of the `\restrict` line of the dump, random by default       |
 
 A pattern is a pattern of SQL `LIKE`. A table pattern with a dot, such as
-`app.%`, matches the schema and the table together.
+`app.%`, matches the schema and the table together. With `table`, the script
+has no `CREATE SCHEMA`, as with `pg_dump`. If the schema does not exist where you
+run the script, create it first.
 
 The formats `json` and `yaml` take the patterns and `schema-only`. They refuse
 `data-only`, `target`, `allow-lossy`, `allow-text` and `restrict-key`, because

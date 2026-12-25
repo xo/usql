@@ -6868,7 +6868,7 @@ connection of the session, and a warning says that a change during the dump can
 leave rows that do not agree. `TestBegin` checks it. On 2026-12-26, a table went
 through a dump and back on rqlite, and from InfluxDB 1.13 into PostgreSQL 18.
 
-## W103. The script of a dump is wrong on four databases
+## W103. The script of a dump is wrong on four databases: Done
 
 Found on 2026-12-26, when a table of four columns went through a dump and back on
 each database that dbrun can start. It worked on rqlite, CrateDB, Databend,
@@ -6886,6 +6886,11 @@ statements, so each fault is for dbmeta to fix. Seen with dbmeta v0.55.14:
    loads.
 4. QuestDB 10.3: a string is written as `character varying` and a timestamp as
    `timestamp without time zone`. QuestDB takes `varchar` and `timestamp`.
+
+dbmeta v0.55.15 fixed all four (dbmeta's D338). On 2026-12-26, a table went
+through a dump and back on each of the four, with arrays, maps, a set, a UUID
+and a column with its own time zone. The dump of the whole CockroachDB database
+takes 3 seconds.
 
 ## W104. More types of chart, and columns by name: Done
 
@@ -6932,3 +6937,17 @@ a terminal that is not a file, the pager gets the standard output of usql.
 `\chart spec=NAME` had a fault of the same kind. It read `charts.path` from the
 disk, and not from the files of the caller. `TestMainWithFilesAndRunnerOfTheCaller`
 checks it.
+
+## W106. A dump of one table writes more than the table
+
+Found on 2026-12-26, in the round trips of W103. `--table` follows pg_dump, but
+the script made every schema of the database. In a database that has the schema,
+the script stopped there. On ClickHouse, it made another database.
+
+Done: a dump with `--table` makes no schema, as with pg_dump. The schema must
+exist where the script runs. `TestSkipSchema` checks it.
+
+Left to do: the script also makes each type, sequence and routine of the schema.
+pg_dump writes only the sequences that a column of the table owns. A script that
+makes a type that exists stops there. dbmeta reads which objects a table needs,
+so the choice belongs in its `dump.Read`.

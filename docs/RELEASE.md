@@ -59,14 +59,17 @@ Read these first. Some of them can stop the release.
   dbmeta cannot dump is refused, and the refusal names the databases that can
   be dumped. A dump of Athena, MaxCompute or Tablestore has not run against a
   service, and dbmeta's D305 holds the limits of the databases that it reads
-  but does not write. A dump fails, or writes a script that does not load, on
-  Cassandra, CockroachDB, QuestDB and a nullable column of ClickHouse (W103).
+  but does not write. A dump does not load a Cassandra table that has a
+  compound primary key or a `duration` column, and it leaves out the composite
+  types of CockroachDB with no warning. A dump with `--table` makes no schema,
+  as with pg_dump, but it also writes the types, the sequences and the routines
+  of the schema (W106).
 
 ## What changed
 
-usql requires dbfwd v0.4.0, dbmeta v0.55.14, dburl v0.61.0, ox v0.10.4,
+usql requires dbfwd v0.4.0, dbmeta v0.55.15, dburl v0.61.0, ox v0.10.4,
 tblfmt v0.26.1, transit v0.14.1, rline v0.19.6, rasterm v0.4.0 and zuzu
-v0.14.3, all in `go.mod`.
+v0.14.5, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -687,7 +690,7 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   `duckdb` driver (W84). It is for usql in a browser. A database is in
   memory, unless the program that runs usql gives the driver a loader and a
   saver, as the demo of usql.app does. Then a database starts from its file,
-  and DuckDB writes the file when usql closes it. duckdbwasm v0.3.1 fetches
+  and DuckDB writes the file when usql closes it. duckdbwasm fetches
   its module of 40 MB when usql first opens a database, and checks it
   against a SHA-256 that it holds, so usql does not carry it. The module
   links DuckDB's SQLite extension, so `dk:` opens a SQLite file and reads
