@@ -75,9 +75,26 @@ At d96a7e4, on the same day, on Linux for amd64:
 At cb7be0f, on 2026-12-26, both jobs of `macos.yml` passed on macOS 15 on Apple
 silicon. The workflow uses an Intel image after that commit.
 
-These checks are still open: Redshift, Snowflake, Vitess, which does not start
-on this machine, graphics in a terminal, Windows, the archives for arm and arm64,
-and the packages.
+At 02c93e0, on the same day, `macos.yml` passed on the Intel image, with its build
+for arm64.
+
+On the same day, with pgx v5.14.0 and the other new modules, on Linux for amd64:
+
+- The tests of `drivers/dbrun_test.go` and `drivers/dump_test.go` pass on
+  PostgreSQL 18 and Oracle 26ai.
+- Avatica 1.30 and Phoenix run a query and print an error. `\dt` works on
+  Avatica and not on Phoenix, which has no `information_schema`. The BigQuery
+  emulator runs a query, and has no answer for `\dt`.
+- A dump of Trino and of InfluxDB with no `--target` is refused, and both can be
+  written for PostgreSQL.
+- A dump failed on every database with no transactions (W102, fixed), and the
+  script is wrong on four databases (W103).
+- `\chart spec=` draws each mark of Vega-Lite.
+
+These checks are still open: Redshift, Snowflake, Athena, Databricks,
+MaxCompute, Tablestore, Spanner and Cosmos DB, which need a service. Vitess does
+not start on this machine. Graphics in a terminal, Windows, the archives for arm
+and arm64, the binary for Apple silicon, and the packages are open too.
 
 ## Work modes
 

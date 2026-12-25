@@ -59,13 +59,14 @@ Read these first. Some of them can stop the release.
   dbmeta cannot dump is refused, and the refusal names the databases that can
   be dumped. A dump of Athena, MaxCompute or Tablestore has not run against a
   service, and dbmeta's D305 holds the limits of the databases that it reads
-  but does not write.
+  but does not write. A dump fails, or writes a script that does not load, on
+  Cassandra, CockroachDB, QuestDB and a nullable column of ClickHouse (W103).
 
 ## What changed
 
-usql requires dbfwd v0.4.0, dbmeta v0.55.14, dburl v0.61.0, ox v0.10.2,
-tblfmt v0.26.1, transit v0.14.1, rline v0.19.6, rasterm v0.3.1 and zuzu
-v0.14.2, all in `go.mod`.
+usql requires dbfwd v0.4.0, dbmeta v0.55.14, dburl v0.61.0, ox v0.10.4,
+tblfmt v0.26.1, transit v0.14.1, rline v0.19.6, rasterm v0.4.0 and zuzu
+v0.14.3, all in `go.mod`.
 It builds with no `go.work`.
 
 ### One build, with every driver
@@ -490,8 +491,8 @@ usql's own settings left `\set` for the new `\uset`, which works as `\pset` does
   a block comment, `(` in parentheses that are not closed, and `-`
   otherwise. The usql grammar of transit decides each state for the dialect,
   so a MySQL name between backticks and a SQL Server name between `[` and
-  `]` show `"`. A block comment does not nest in the grammar, so after `/*
-  /* */` a row shows `-` where psql shows `*`. rline v0.15.2 calls usql for
+  `]` show `"`. On a database that nests block comments, a row after `/*
+  /* */` shows `*`, as in psql (W96). rline v0.15.2 calls usql for
   the prompt of each row (its D96). A row that only wraps shows prompt2 with
   `-` for `%R` and the number of the second row for `%l`, as before. When a
   wider prompt appears, as when `%l` reaches 10, rline moves the rows above
@@ -714,6 +715,12 @@ query now come from dbmeta (`EveryStatementIsAQuery`). `BatchAsTransaction` and
   with moderncsqlite and no sqlite3 does for sqlite3. The README lists pgx and
   postgres in one row, named PostgreSQL, and the package `drivers/postgres`
   is gone. The build tags `postgres` and `no_postgres` select pgx.
+- pgx v5.14.0 fixes three vulnerabilities. One reaches a usql URL:
+  with `sslmode=verify-ca` and no root certificate, pgx did not check the name
+  of the host, so another server with a public certificate got the password.
+  usql now refuses that server. A connection with `verify-ca`, no root
+  certificate and a certificate for another host name now fails. Set
+  `sslrootcert` to keep it.
 - `no_pgx` and `no_postgres` leave pgx out of the binary. Redshift,
   CockroachDB, CrateDB and QuestDB then use libpq, through the new package
   `drivers/pgwire`.
@@ -989,6 +996,9 @@ the XDG Base Directory specification on Linux and other Unix systems.
   Hidden long options write only the schema or only the rows, choose schemas
   and tables, and write for another database with `--target`. A dump to a
   file replaces the file only when it is complete.
+- A dump of a database with no transactions, such as ClickHouse, Cassandra,
+  rqlite or InfluxDB, reads outside a transaction, and a warning says so
+  (W102).
 - dbmeta reads some databases for a dump but does not write them, such as
   Trino, Elasticsearch and InfluxQL. A dump of one of them must name another
   database with `--target`. Without it, the dump is refused, and the refusal

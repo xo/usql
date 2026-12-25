@@ -6854,3 +6854,35 @@ usql ends with the status 130, which a shell gives for SIGINT. Before, that
 status was 0. `TestPromptInterrupted` and `TestMainPasswordInterrupted` check it
 on a terminal in memory. On 2026-12-25, each prompt was checked in a terminal on
 Linux too.
+
+## W102. A dump fails on a database that has no transactions: Done
+
+Found on 2026-12-26, in the last checks of v0.22.0. `--dump` and `\dump` begin
+a transaction, so that the schema and the rows agree. ClickHouse, Cassandra,
+rqlite, InfluxDB, Elasticsearch and other databases have no transactions, so a
+dump of each one failed with the error of the driver.
+
+`dump.Begin` now returns `ErrNoTransactions` when the driver refuses the default
+transaction with `dbimp.ErrNotSupported`. The handler then reads on the
+connection of the session, and a warning says that a change during the dump can
+leave rows that do not agree. `TestBegin` checks it. On 2026-12-26, a table went
+through a dump and back on rqlite, and from InfluxDB 1.13 into PostgreSQL 18.
+
+## W103. The script of a dump is wrong on four databases
+
+Found on 2026-12-26, when a table of four columns went through a dump and back on
+each database that dbrun can start. It worked on rqlite, CrateDB, Databend,
+Firebird, libSQL, TiDB, SingleStore, Vertica and Avatica. dbmeta writes the
+statements, so each fault is for dbmeta to fix. Seen with dbmeta v0.55.14:
+
+1. ClickHouse 26.11: a column of type `Nullable(Decimal(8, 2))` is written as
+   `Nullable(Nullable(Decimal(8, 2)))`, which ClickHouse refuses.
+2. Cassandra 5.0: the query for the rows ends in `ORDER BY` on the primary key,
+   which CQL refuses with no restriction on the partition key. So the dump
+   fails.
+3. CockroachDB 26.4: a dump of the whole database reads the schema
+   `crdb_internal`. It takes 90 seconds and then fails, because access to that
+   schema is restricted. With `--schema public` it takes 1 second, and the script
+   loads.
+4. QuestDB 10.3: a string is written as `character varying` and a timestamp as
+   `timestamp without time zone`. QuestDB takes `varchar` and `timestamp`.

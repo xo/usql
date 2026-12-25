@@ -11,10 +11,10 @@ require (
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/goccy/go-yaml v1.19.2
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
 	github.com/kenshaw/colors v0.2.4
-	github.com/kenshaw/rasterm v0.3.1
+	github.com/kenshaw/rasterm v0.4.0
 	github.com/lib/pq v1.12.3
 	github.com/mattn/go-isatty v0.0.24
 	github.com/mattn/go-runewidth v0.0.34
@@ -22,19 +22,19 @@ require (
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/mithrandie/csvq v1.18.1
 	github.com/mithrandie/csvq-driver v1.7.0
-	github.com/nakagami/firebirdsql v0.9.25
+	github.com/nakagami/firebirdsql v0.9.26
 	github.com/vertica/vertica-sql-go v1.4.0
-	github.com/xo/cassandra v0.3.0
+	github.com/xo/cassandra v0.3.1
 	github.com/xo/dbfwd v0.4.0
-	github.com/xo/dbimp v0.28.0
+	github.com/xo/dbimp v0.29.0
 	github.com/xo/dbmeta v0.55.14
 	github.com/xo/dburl v0.61.0
-	github.com/xo/duckdbwasm v0.3.2
+	github.com/xo/duckdbwasm v0.3.3
 	github.com/xo/odbc v0.4.3
-	github.com/xo/oracle v0.4.6
-	github.com/xo/ox v0.10.2
+	github.com/xo/oracle v0.4.8
+	github.com/xo/ox v0.10.4
 	github.com/xo/rline v0.19.6
-	github.com/xo/rline/config v0.3.0
+	github.com/xo/rline/config v0.3.1
 	github.com/xo/sqlite3wasm v0.2.1
 	github.com/xo/tblfmt v0.26.1
 	github.com/xo/transit v0.14.1
@@ -53,8 +53,8 @@ require (
 	github.com/xo/transit/grammars/usql v0.14.1
 	github.com/xo/transit/grammars/ydb v0.14.1
 	github.com/xo/transit/styles v0.14.1
-	github.com/xo/zuzu v0.14.2
-	github.com/ydb-platform/ydb-go-sdk/v3 v3.160.2
+	github.com/xo/zuzu v0.14.3
+	github.com/ydb-platform/ydb-go-sdk/v3 v3.161.0
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0

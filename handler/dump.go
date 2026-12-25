@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -26,6 +27,9 @@ import (
 // because Oracle refuses a read-only transaction that reads a table made a
 // few seconds before it started. In an open transaction it does not start
 // again, because only that transaction sees its rows.
+//
+// A database with no transactions, such as ClickHouse, is read without one,
+// and a warning says so.
 func (h *Handler) Dump(ctx context.Context, w io.Writer, opts dump.Options) error {
 	if h.db == nil {
 		return text.ErrNotConnected
@@ -36,7 +40,7 @@ func (h *Handler) Dump(ctx context.Context, w io.Writer, opts dump.Options) erro
 	}
 	opts.Version = text.CommandVersion
 	if h.tx != nil {
-		return h.dumpIn(ctx, m, h.tx, w, opts, true)
+		return h.dumpIn(ctx, m, h.tx, w, opts, true, false)
 	}
 	db, ok := h.DB().(interface {
 		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
@@ -46,13 +50,19 @@ func (h *Handler) Dump(ctx context.Context, w io.Writer, opts dump.Options) erro
 	}
 	warn := true
 	return dump.Spool(ctx, w, dump.Waits, func(w io.Writer) error {
+		var q dbmeta.Queryer = h.DB()
 		tx, err := dump.Begin(ctx, db)
-		if err != nil {
+		noTx := errors.Is(err, dump.ErrNoTransactions)
+		switch {
+		case noTx:
+		case err != nil:
 			return drivers.WrapErr(h.u.SchemeName, err)
+		default:
+			// the transaction only reads
+			defer tx.Rollback()
+			q = tx
 		}
-		// the transaction only reads
-		defer tx.Rollback()
-		err = h.dumpIn(ctx, m, tx, w, opts, warn)
+		err = h.dumpIn(ctx, m, q, w, opts, warn, noTx)
 		warn = false
 		return err
 	}, func(err error, wait time.Duration) {
@@ -62,14 +72,18 @@ func (h *Handler) Dump(ctx context.Context, w io.Writer, opts dump.Options) erro
 
 // dumpIn writes the dump that q reads to w. warn says whether the warnings
 // of the dump go to standard error, so that a new try does not write them
-// again. The dump marks an error of the database while it reads the rows as
-// one that a new try can avoid.
-func (h *Handler) dumpIn(ctx context.Context, m *dbmeta.Meta, q dbmeta.Queryer, w io.Writer, opts dump.Options, warn bool) error {
+// again. noTx says that q reads outside a transaction, which is a warning
+// too. The dump marks an error of the database while it reads the rows as one
+// that a new try can avoid.
+func (h *Handler) dumpIn(ctx context.Context, m *dbmeta.Meta, q dbmeta.Queryer, w io.Writer, opts dump.Options, warn, noTx bool) error {
 	d, err := dump.New(ctx, m, q, opts)
 	if err != nil {
 		return drivers.WrapErr(h.u.SchemeName, err)
 	}
 	if warn {
+		if noTx {
+			fmt.Fprintf(h.l.Stderr(), "warning: %v, so a change during the dump can leave rows that do not agree\n", dump.ErrNoTransactions)
+		}
 		for _, line := range d.Warnings() {
 			fmt.Fprintln(h.l.Stderr(), "warning:", line)
 		}

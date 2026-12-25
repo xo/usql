@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/xo/dbimp"
 	"github.com/xo/dbmeta"
 	dbdump "github.com/xo/dbmeta/dump"
 	"github.com/xo/dburl"
@@ -96,6 +97,9 @@ const (
 	// ErrNotForSnapshot is the error for an option that the formats json and
 	// yaml cannot use.
 	ErrNotForSnapshot Error = "cannot be used with format json or yaml"
+	// ErrNoTransactions is the error of [Begin] for a database that has no
+	// transactions.
+	ErrNoTransactions Error = "the database has no transactions"
 )
 
 // CheckFormat returns the format that name names, in lower case. The empty
@@ -710,7 +714,8 @@ func (e *errWriter) Write(p []byte) (int, error) {
 // schema and the rows of a dump agree. It asks for a read only transaction at
 // the isolation level repeatable read, which is a snapshot in PostgreSQL and
 // MySQL. A driver that refuses the level, or a read only transaction, gets the
-// strongest that it takes.
+// strongest that it takes. When the driver says that the database has no
+// transactions, the error is ErrNoTransactions.
 func Begin(ctx context.Context, db interface {
 	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
 },
@@ -725,6 +730,9 @@ func Begin(ctx context.Context, db interface {
 		tx, err := db.BeginTx(ctx, opts)
 		if err == nil {
 			return tx, nil
+		}
+		if opts == nil && errors.Is(err, dbimp.ErrNotSupported) {
+			return nil, ErrNoTransactions
 		}
 		errs = append(errs, err)
 	}
