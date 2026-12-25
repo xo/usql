@@ -366,16 +366,22 @@ jobs:
           # Commit subjects in this repository are written as "area: what
           # changed", so grouping by the area gives a changelog that reads by
           # subject instead of a flat list of pull requests.
-          prev=$(git describe --tags --abbrev=0 "${VER}^" 2>/dev/null || true)
+          #
+          # The previous release is the version tag before this one, and not
+          # the nearest tag in the history. v0.19.13 to v0.21.6 are on release
+          # branches, so git describe finds v0.19.12 from main. --cherry-pick
+          # leaves out the commits that a release branch already released.
+          prev=$(git tag --list 'v[0-9]*' --sort=-v:refname \
+            | awk -v ver="$VER" 'found == 1 { print; found = 2 } $0 == ver { found = 1 }')
           if [ -z "$prev" ]; then
-            range="${VER}"
+            range=("${VER}")
             echo "## Changes" > notes.md
           else
-            range="${prev}..${VER}"
+            range=(--cherry-pick --right-only "${prev}...${VER}")
             echo "## Changes since ${prev}" > notes.md
           fi
           echo >> notes.md
-          git log --no-merges --format='%s' "$range" | sort -u > subjects.txt
+          git log --no-merges --format='%s' "${range[@]}" | sort -u > subjects.txt
           # Every subject with an area prefix, grouped under that area.
           grep -E '^[a-z0-9][a-z0-9/._-]*: ' subjects.txt \
             | sed -E 's/^([^:]+): */\1\t/' \
