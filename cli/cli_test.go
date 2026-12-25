@@ -278,6 +278,12 @@ func TestMainWithFilesAndRunnerOfTheCaller(t *testing.T) {
 	if err := util.WriteFile(files.fs, "/home/demo/in.sql", []byte("\\echo included\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := files.fs.MkdirAll("/home/demo/.config/usql/charts", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := util.WriteFile(files.fs, "/home/demo/.config/usql/charts/mine.json", []byte("not a spec"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +301,9 @@ func TestMainWithFilesAndRunnerOfTheCaller(t *testing.T) {
 			"-c", `\! echo hi`,
 			"-c", `\o rel.txt`,
 			"-c", `\qecho relative`,
+			// the error of the file shows that usql read it
+			"-c", `\c sq::memory:`,
+			"-c", `select 1 as n \chart spec=mine file=mine.svg`,
 		},
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
@@ -304,8 +313,8 @@ func TestMainWithFilesAndRunnerOfTheCaller(t *testing.T) {
 		Files:  files,
 		Runner: runner,
 	})
-	if code != 0 {
-		t.Fatalf("exit status %d, want 0\nstderr:\n%s", code, stderr.String())
+	if got := stderr.String(); code != 1 || !strings.Contains(got, "mine.json") || strings.Contains(got, "tried") {
+		t.Fatalf("exit status %d, want 1, and the error of mine.json\nstderr:\n%s", code, got)
 	}
 	if got := stdout.String(); !strings.Contains(got, "included\n") || !strings.Contains(got, "ran /bin/sh -c echo hi\n") {
 		t.Errorf("stdout = %q, want the line of in.sql and the line of the runner", got)

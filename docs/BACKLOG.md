@@ -6928,3 +6928,7 @@ three faults:
 search uses the runner, and the pager starts with `env.Pipe`, as `\o |` does. On
 a terminal that is not a file, the pager gets the standard output of usql.
 `TestWriterRunner` and `TestMainPagerOfTheCaller` check it.
+
+`\chart spec=NAME` had a fault of the same kind. It read `charts.path` from the
+disk, and not from the files of the caller. `TestMainWithFilesAndRunnerOfTheCaller`
+checks it.

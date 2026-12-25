@@ -981,7 +981,8 @@ the XDG Base Directory specification on Linux and other Unix systems.
   `cli.Config` also gives usql the files that it reads and writes, and what
   runs its programs, such as the shell of `\!`, the editor and the pager
   (W94, W105). The demo gives usql the files and the programs of the shell, so
-  that `\i`, `\o`, `\w`, `\cd`, `\!`, `\e` and the pager work in the browser.
+  that `\i`, `\o`, `\w`, `\cd`, `\!`, `\e`, `\chart spec=` and the pager work
+  in the browser.
   The history file still uses the process.
 - On PostgreSQL, CockroachDB, CrateDB and Redshift, usql names itself as the
   application, as psql does: the server shows `usql` in

@@ -457,6 +457,9 @@ func chartsFS(configFile string, stderr io.Writer) (billy.Filesystem, error) {
 		chartsPath = "charts"
 	}
 	fs := configFS(configDir)
+	if !env.ProcessFiles() {
+		fs = newEnvFS(configDir)
+	}
 	switch fi, err := fs.Stat(chartsPath); {
 	case err != nil && os.IsNotExist(err) && chartsPath == "charts":
 		return memfs.New(), nil
