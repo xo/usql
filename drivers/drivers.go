@@ -92,6 +92,14 @@ type Driver struct {
 	// knows, such as the process of the server, as pairs of a name and a
 	// value. \conninfo shows them.
 	ConnInfo func(context.Context, DB) ([][2]string, error)
+	// Messages prepares to read the messages that the server sends beside the
+	// result of a statement, such as the text of PRINT in SQL Server. typ is
+	// the command tag of the statement, and conn is the connection of the
+	// session. The statement runs with the context that it returns. After the
+	// statement, usql calls the function, and prints each message to standard
+	// error. The function is nil when there is nothing to read. A driver that
+	// prints a message as it arrives, as pgx does, needs no hook.
+	Messages func(ctx context.Context, conn DB, typ string) (context.Context, func() []string)
 	// IgnoresReadOnly is set for a driver that begins a transaction that can
 	// write when [sql.TxOptions] asks for a read-only one. usql refuses to
 	// begin a read-only transaction with such a driver.
@@ -132,6 +140,19 @@ func LowerColumnNames(u *dburl.URL) bool {
 // can write when it is asked for a read-only one.
 func IgnoresReadOnly(u *dburl.URL) bool {
 	return drivers[u.SchemeName].IgnoresReadOnly
+}
+
+// Messages prepares to read the messages of the server for a statement of u
+// that has the command tag typ. The statement must run with the context that it
+// returns. After the statement, the function returns the messages. See
+// [Driver.Messages].
+func Messages(ctx context.Context, u *dburl.URL, conn DB, typ string) (context.Context, func() []string) {
+	if f := drivers[u.SchemeName].Messages; f != nil {
+		if ctx, read := f(ctx, conn, typ); read != nil {
+			return ctx, read
+		}
+	}
+	return ctx, func() []string { return nil }
 }
 
 // UseColumnTypes reports whether the driver takes its column types from the

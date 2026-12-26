@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -2231,6 +2232,8 @@ func (h *Handler) doExecChart(ctx context.Context, w io.Writer, opt metacmd.Opti
 	}
 	start := time.Now()
 	// query
+	ctx, done := h.messages(ctx, prefix)
+	defer done()
 	rows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
 	if err != nil {
 		return err
@@ -2488,6 +2491,8 @@ func (h *Handler) doExecSet(ctx context.Context, w io.Writer, opt metacmd.Option
 		_ = env.Vars().Set("ROW_COUNT", strconv.Itoa(i))
 	}()
 	// query
+	ctx, done := h.messages(ctx, prefix)
+	defer done()
 	rows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
 	if err != nil {
 		return err
@@ -2541,7 +2546,7 @@ func (h *Handler) doExecSet(ctx context.Context, w io.Writer, opt metacmd.Option
 // doExecExec executes a query and re-executes all columns of all rows as if they
 // were their own queries.
 func (h *Handler) doExecExec(ctx context.Context, w io.Writer, _ metacmd.Option, prefix, sqlstr string, qtyp bool, bind []interface{}) error {
-	stmts, err := h.execStatements(ctx, sqlstr, bind)
+	stmts, err := h.execStatements(ctx, prefix, sqlstr, bind)
 	if err != nil {
 		return err
 	}
@@ -2561,7 +2566,9 @@ func (h *Handler) doExecExec(ctx context.Context, w io.Writer, _ metacmd.Option,
 // closes the rows before \gexec runs any statement, as psql does. The
 // statements run on the same connection, and a driver such as go-mssqldb
 // cannot start a query on it while the rows of another are still open.
-func (h *Handler) execStatements(ctx context.Context, sqlstr string, bind []interface{}) ([]string, error) {
+func (h *Handler) execStatements(ctx context.Context, prefix, sqlstr string, bind []interface{}) ([]string, error) {
+	ctx, done := h.messages(ctx, prefix)
+	defer done()
 	rows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
 	if err != nil {
 		return nil, err
@@ -2591,6 +2598,9 @@ func (h *Handler) execStatements(ctx context.Context, sqlstr string, bind []inte
 // sets ROW_COUNT to the number of rows of the last result set, or to 0 when the
 // query fails, as psql does.
 func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, typ, sqlstr string, bind []interface{}) (err error) {
+	// the messages of the server print after the rows are read and closed
+	ctx, done := h.messages(ctx, typ)
+	defer done()
 	// run query
 	sqlRows, err := h.DB().QueryContext(ctx, sqlstr, bind...)
 	if err != nil {
@@ -2665,13 +2675,18 @@ func (h *Handler) doQuery(ctx context.Context, w io.Writer, opt metacmd.Option, 
 		params["lower_column_names"] = "true"
 	}
 	// a sqlserver EXEC can return a result set with no columns and nothing
-	// after it, so report it as an exec rather than as an empty result set
-	if h.u.SchemeName == "sqlserver" && strings.HasPrefix(typ, "EXEC") && opt.Exec != metacmd.ExecCrosstab {
+	// after it, and so do CALL and EXPLAIN PLAN of Oracle. Report each as an
+	// exec rather than as an empty result set
+	if noColumnsTag(h.u.SchemeName, typ) && opt.Exec != metacmd.ExecCrosstab {
 		cols, err := rows.Columns()
 		if err != nil {
 			return err
 		}
 		if len(cols) == 0 && !rows.NextResultSet() {
+			if err := cmp.Or(rows.Err(), rows.Close()); err != nil {
+				return err
+			}
+			done()
 			fmt.Fprintln(w, typ)
 			return nil
 		}
@@ -2909,9 +2924,41 @@ func (h *Handler) scan(rows *sql.Rows, clen int, tfmt string, kinds []dbmeta.Tim
 	return row, nil
 }
 
+// noColumnsTag reports whether usql prints the tag typ alone when a statement
+// that can return rows returns no column.
+func noColumnsTag(scheme, typ string) bool {
+	switch {
+	case strings.HasPrefix(typ, "EXEC"):
+		return scheme == "sqlserver"
+	case scheme == "oracle":
+		return typ == "CALL" || strings.HasPrefix(typ, "EXPLAIN")
+	}
+	return false
+}
+
+// messages returns the context to run a statement with, and a function that
+// prints the messages that the server sent beside the result of the statement,
+// such as the text of PRINT in SQL Server. typ is the command tag of the
+// statement. A second call of the function does nothing.
+func (h *Handler) messages(ctx context.Context, typ string) (context.Context, func()) {
+	conn := h.DB()
+	if conn == nil {
+		return ctx, func() {}
+	}
+	ctx, read := drivers.Messages(ctx, h.u, conn, typ)
+	return ctx, sync.OnceFunc(func() {
+		for _, msg := range read() {
+			fmt.Fprintln(h.l.Stderr(), msg)
+		}
+	})
+}
+
 // doExec does a database exec.
 func (h *Handler) doExec(ctx context.Context, w io.Writer, _ metacmd.Option, typ, sqlstr string, bind []interface{}) error {
+	// a message prints before the tag, as a notice of PostgreSQL does
+	ctx, done := h.messages(ctx, typ)
 	res, err := h.DB().ExecContext(ctx, sqlstr, bind...)
+	done()
 	if err != nil {
 		_ = env.Vars().Set("ROW_COUNT", "0")
 		return err

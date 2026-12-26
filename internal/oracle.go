@@ -6,13 +6,11 @@ package internal
 
 import (
 	_ "github.com/xo/dbmeta/models/oracle" // the dbmeta model of oracle
-	_ "github.com/xo/oracle"               // DRIVER
 	oraclegrammar "github.com/xo/transit/grammars/oracle"
-	"github.com/xo/usql/drivers"
+	_ "github.com/xo/usql/drivers/oracle" // Oracle Database driver
 	"github.com/xo/usql/highlight"
 )
 
 func init() {
-	drivers.Register("oracle", drivers.Driver{})
 	highlight.Register(highlight.Grammar{Language: oraclegrammar.Language, Queries: oraclegrammar.Queries, Keywords: oraclegrammar.Keywords}, "oracle")
 }

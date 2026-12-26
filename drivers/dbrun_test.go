@@ -577,3 +577,31 @@ func TestGexec(t *testing.T) {
 		t.Errorf("\\gexec failed:\n%s", out)
 	}
 }
+
+// TestMessages checks that usql prints the messages that a server sends beside
+// the result of a statement: after an error too, and only once.
+func TestMessages(t *testing.T) {
+	s, _ := openServer(t)
+	var script, exp string
+	switch s.u.Dialect {
+	case "sqlserver":
+		script = `print 'one';
+select 2 as two;
+raiserror('three', 5, 1);
+print 'four' select 1/0 as x;
+`
+		exp = "one\nPRINT\n two \n-----\n   2\n(1 row)\n\nthree\nRAISERROR\nfour\nerror: sqlserver: 8134: Divide by zero error encountered.\n"
+	case "oracle":
+		script = `begin dbms_output.put_line('one'); dbms_output.put_line('two'); end;
+begin null; end;
+begin dbms_output.put_line('three'); raise_application_error(-20001, 'four'); end;
+call dbms_output.put_line('five');
+`
+		exp = "one\ntwo\nBEGIN\nBEGIN\nthree\nerror: oracle: ORA-20001: four\nORA-06512: at line 1\nfive\nCALL\n"
+	default:
+		t.Skipf("the server %s sends no message that this test reads", s.name)
+	}
+	if got := s.run(t, s.raw, script); got != exp {
+		t.Errorf("expected:\n%s\ngot:\n%s", exp, got)
+	}
+}

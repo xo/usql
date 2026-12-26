@@ -409,7 +409,7 @@ connection string of the Go driver, which for MySQL and for an embedded
 database is not a URL. usql takes only URLs, so its tests read a URL of their
 own.
 
-There are 8 tests that connect to the database of `USQL_TEST_URL`:
+There are 9 tests that connect to the database of `USQL_TEST_URL`:
 
 - `TestConnect` connects and reads the version of the server. It needs no
   fixture, so it runs on every database.
@@ -432,6 +432,9 @@ There are 8 tests that connect to the database of `USQL_TEST_URL`:
   statement, and checks that all 64 run. A driver that cannot start a query
   while the rows of another are open, such as go-mssqldb, hung when
   `\gexec` ran a statement before it had read every row.
+- `TestMessages` checks that usql prints the messages that a server sends
+  beside a result: the text of `PRINT` and a low `RAISERROR` on SQL Server, and
+  that of `DBMS_OUTPUT` on Oracle. It runs only on these two.
 - `TestDump` loads the fixture of the dialect in `drivers/testdata/dump` into
   a new database, dumps it with `--dump`, and loads the dump into another new
   database. The two dumps must be the same text. It also loads a dump of

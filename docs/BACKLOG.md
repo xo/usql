@@ -7030,3 +7030,30 @@ workflow publishes them.
 - To publish a change of a recipe between two releases, set its `pkgver` to the
   latest release and raise its `pkgrel`. At the next release, the workflow writes
   the new version and a `pkgrel` of 1 into its copy.
+
+## W112. The messages of SQL Server and Oracle print: Done
+
+The recordings of the database pages of the site found on 2026-12-26 that usql
+printed no text of `PRINT` on SQL Server and none of `DBMS_OUTPUT` on Oracle.
+The hook `Messages` of a driver now reads these messages, and usql prints them
+to standard error, as it prints a notice of PostgreSQL.
+
+- On SQL Server, a message prints after the results of its statement, and a
+  `RAISERROR` with a severity of 10 or less is a message too. go-mssqldb keeps
+  the connector of `azuresql` to itself, so a URL of `azuresql` needs `log=2`
+  to show them. No test ran against Azure.
+- On Oracle, usql enables and reads `DBMS_OUTPUT` for `BEGIN`, `DECLARE` and
+  `CALL`, which costs two round trips for each. The output of a function that a
+  query calls stays in the session until the next of these statements.
+- `EXPLAIN PLAN` and `CALL` on Oracle printed an empty table with the header
+  `--`. They now print their tag.
+
+The same recordings found faults in dbmeta v0.55.15, which are not fixed here:
+
+- `\sf` finds no source of a function on MySQL, Oracle and DuckDB.
+- `\d` and `\dm` on Oracle show a materialized view as a table.
+- The describe commands on Oracle are slow. The first `\d` of a table took 30
+  seconds on a new server, and the second took 11.
+- `\dump -target duckdb` stops on a column with an enum type of PostgreSQL or
+  ClickHouse. A dump of MySQL has two indexes with the same name, and one of
+  SQL Server has the end time of a temporal table, which DuckDB cannot read.

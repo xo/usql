@@ -2,11 +2,14 @@ package sqlserver
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
+	"github.com/microsoft/go-mssqldb/msdsn"
 	"github.com/xo/tblfmt"
 	"github.com/xo/usql/drivers"
 )
@@ -55,5 +58,29 @@ func TestErrorMessage(t *testing.T) {
 	const exp = "sqlserver: dumping the rows of hr.departments: the column office_location of row 1: text with a NUL has no literal in sqlserver: value does not fit its type"
 	if got := drivers.WrapErr("sqlserver", err).Error(); got != exp {
 		t.Errorf("expected %q, got: %q", exp, got)
+	}
+}
+
+// TestMessages checks that the logger gives a message to the collector of the
+// statement that it came from, and drops every other text.
+func TestMessages(t *testing.T) {
+	t.Parallel()
+	hook := drivers.Available()["sqlserver"].Messages
+	one, readOne := hook(t.Context(), nil, "PRINT")
+	two, readTwo := hook(t.Context(), nil, "PRINT")
+	var l messageLogger
+	l.Log(one, msdsn.LogMessages, "one")
+	l.Log(two, msdsn.LogMessages, "two")
+	l.Log(one, msdsn.LogErrors, "an error")
+	l.Log(context.Background(), msdsn.LogMessages, "a login")
+	l.Log(one, msdsn.LogMessages, "one again")
+	if got, exp := readOne(), []string{"one", "one again"}; !slices.Equal(got, exp) {
+		t.Errorf("expected %q, got: %q", exp, got)
+	}
+	if got, exp := readTwo(), []string{"two"}; !slices.Equal(got, exp) {
+		t.Errorf("expected %q, got: %q", exp, got)
+	}
+	if got := readOne(); len(got) != 0 {
+		t.Errorf("a second read: expected no message, got: %q", got)
 	}
 }

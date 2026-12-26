@@ -710,7 +710,6 @@ var plainDrivers = []Plain{
 	{Tag: "opensearch"},
 	// github.com/xo/oracle, pure Go. It reports a refused credential through
 	// the method AuthenticationRefused of its errors (W66).
-	{Tag: "oracle"},
 	// dbimp's driver, pure Go, over the query API of the Broker. It reads
 	// only, because the Broker refuses a write of rows.
 	{Tag: "pinot"},

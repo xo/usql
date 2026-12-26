@@ -4,13 +4,18 @@
 package sqlserver
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
+	"sync"
 
 	sqlserver "github.com/microsoft/go-mssqldb" // DRIVER
+	"github.com/microsoft/go-mssqldb/msdsn"
+	"github.com/xo/dburl"
 	"github.com/xo/usql/drivers"
 
 	// needed for azuresql authentication, named pipes, and shared memory transport protocols
@@ -20,7 +25,28 @@ import (
 )
 
 func init() {
+	// the driver of azuresql uses this logger too
+	sqlserver.SetContextLogger(messageLogger{})
 	drivers.Register("sqlserver", drivers.Driver{
+		Open: func(_ context.Context, u *dburl.URL, _, _ func() io.Writer) (func(string, string) (*sql.DB, error), error) {
+			// go-mssqldb keeps the connector of azuresql to itself, so a URL
+			// of azuresql shows the messages only with log=2
+			if u.Driver != "sqlserver" {
+				return sql.Open, nil
+			}
+			return func(_, dsn string) (*sql.DB, error) {
+				config, err := msdsn.Parse(dsn)
+				if err != nil {
+					return nil, err
+				}
+				config.LogFlags |= msdsn.LogMessages
+				return sql.OpenDB(sqlserver.NewConnectorConfig(config)), nil
+			}, nil
+		},
+		Messages: func(ctx context.Context, _ drivers.DB, _ string) (context.Context, func() []string) {
+			c := new(collector)
+			return context.WithValue(ctx, collectorKey{}, c), c.read
+		},
 		ColumnTypes: func(col *sql.ColumnType) (interface{}, error) {
 			switch col.DatabaseTypeName() {
 			case "UNIQUEIDENTIFIER":
@@ -76,6 +102,48 @@ func init() {
 			return strings.Contains(err.Error(), "Login failed for")
 		},
 	})
+}
+
+// messageLogger gives each message of the server, such as the text of PRINT,
+// to the collector of the statement that it came from. go-mssqldb passes a
+// message to its logger alone, with the context of the statement. The messages
+// of a login have no collector, and are dropped.
+type messageLogger struct{}
+
+// Log satisfies the sqlserver.ContextLogger interface.
+func (messageLogger) Log(ctx context.Context, category msdsn.Log, msg string) {
+	if category != msdsn.LogMessages {
+		return
+	}
+	if c, ok := ctx.Value(collectorKey{}).(*collector); ok {
+		c.add(msg)
+	}
+}
+
+// collectorKey is the key of the collector in the context of a statement.
+type collectorKey struct{}
+
+// collector holds the messages of one statement. go-mssqldb reads the answer of
+// the server in a goroutine of its own.
+type collector struct {
+	mu   sync.Mutex
+	msgs []string
+}
+
+// add adds a message.
+func (c *collector) add(msg string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.msgs = append(c.msgs, msg)
+}
+
+// read returns the messages, and removes them.
+func (c *collector) read() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	msgs := c.msgs
+	c.msgs = nil
+	return msgs
 }
 
 // uniqueIdentifier is a uniqueidentifier of SQL Server that prints as a uuid of
