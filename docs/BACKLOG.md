@@ -5909,8 +5909,8 @@ network, so it needs the Go modules vendored.
 ## W87. Answer scanner reports with govulncheck, OpenVEX and a security policy: Done
 
 Status: done on 2026-11-29. Parts 1, 2 and 3 below are done. The maintainer
-must still turn on the private vulnerability reporting of GitHub in the
-settings of `xo/usql`.
+turned on the private vulnerability reporting of GitHub in the settings of
+`xo/usql` on 2026-12-26.
 
 - `docs/SECURITY.md` is the policy of part 3. A report goes through the
   private vulnerability reporting of GitHub, at

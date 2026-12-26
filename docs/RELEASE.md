@@ -1397,8 +1397,8 @@ the XDG Base Directory specification on Linux and other Unix systems.
 - `docs/SECURITY.md` is the security policy (W87). A vulnerability is
   reported through the private vulnerability reporting of GitHub, and only
   the latest release gets a fix. The policy says how usql checks its modules
-  with govulncheck and the VEX file. The maintainer must still turn on
-  private vulnerability reporting in the settings of the repository.
+  with govulncheck and the VEX file. The maintainer turned on private
+  vulnerability reporting on 2026-12-26.
 - Each release archive holds the man page `usql.1`, the static archives too
   (W34). `usql __docs man` writes it, from the options of the command line.
   Its date comes from `SOURCE_DATE_EPOCH`, or from the commit of the version
