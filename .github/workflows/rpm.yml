@@ -9,7 +9,8 @@ name: RPM
 # workflow writes them over the S3 API. Unlike apt.yml, it keeps the packages
 # that the bucket holds, and builds only the ones that are missing. The
 # signature of an RPM package holds the time it was made, so a package built
-# again would be a new file with a new checksum for the same version.
+# again would be a new file with a new checksum for the same version. To change
+# the package of a release that is published, give it a revision in REVISIONS.
 #
 # The packages and the index are signed with the key of the apt repository.
 #
@@ -47,6 +48,11 @@ env:
   ARCHS: amd64 arm64
   # the repository holds the packages of this many releases
   KEEP: 3
+  # the revision of a package, for a release whose package changed after it was
+  # published, as VERSION-REVISION with a space between two. A release that is
+  # not here has revision 1. Keep an entry while its release is one of the last
+  # KEEP
+  REVISIONS: 0.22.1-2
   NFPM_VERSION: v2.49.0
   GO_VERSION: stable
   # aws reads these. R2 has one region, auto
@@ -78,6 +84,17 @@ jobs:
           FORCE: ${{ inputs.force }}
         run: |
           set -o pipefail
+          # revision prints the revision of the package of a version
+          revision() {
+            local r
+            for r in $REVISIONS; do
+              if [ "${r%-*}" = "$1" ]; then
+                echo "${r##*-}"
+                return
+              fi
+            done
+            echo 1
+          }
           VER=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
           echo "latest release: $VER"
           STALE=false
@@ -100,7 +117,7 @@ jobs:
               amd64) RPMARCH=x86_64 ;;
               arm64) RPMARCH=aarch64 ;;
             esac
-            KEY=packages/$APP-${VER#v}-1.$RPMARCH.rpm
+            KEY=packages/$APP-${VER#v}-$(revision "${VER#v}").$RPMARCH.rpm
             if grep -qxF "$KEY" <<< "$KEYS"; then
               echo "$ARCH: $KEY"
             else
@@ -170,6 +187,17 @@ jobs:
           NFPM_RPM_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
         run: |
           set -o pipefail
+          # revision prints the revision of the package of a version
+          revision() {
+            local r
+            for r in $REVISIONS; do
+              if [ "${r%-*}" = "$1" ]; then
+                echo "${r##*-}"
+                return
+              fi
+            done
+            echo 1
+          }
           export MAINTAINER="$AUTHOR_NAME <$AUTHOR_EMAIL>"
           POOL=$RUNNER_TEMP/repo/packages
           mkdir -p "$POOL"
@@ -197,7 +225,7 @@ jobs:
                 amd64) RPMARCH=x86_64 ;;
                 arm64) RPMARCH=aarch64 ;;
               esac
-              NAME=$APP-$VERSION-1.$RPMARCH.rpm
+              NAME=$APP-$VERSION-$(revision "$VERSION").$RPMARCH.rpm
               ASSET=${APP}_static-$VERSION-linux-$ARCH.tar.bz2
               # a release older than the static builds has no package. The
               # latest release must have one
@@ -216,7 +244,17 @@ jobs:
               fi
               STAGE=$(mktemp -d "$RUNNER_TEMP/$APP-$VERSION-$ARCH.XXXXXX")
               gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --dir "$STAGE"
-              tar -C "$STAGE" -xjf "$STAGE/$ASSET" ${APP}_static LICENSE
+              # an archive from before v0.22.1 has no man pages. Its package is in
+              # the bucket, so this is only for a bucket that lost it
+              if ! tar -C "$STAGE" -xjf "$STAGE/$ASSET" ${APP}_static LICENSE $APP.1 $APP-commands.1 ${APP}rc.5; then
+                if [ "$TAG" = "$VER" ]; then
+                  echo "::error::$ASSET: no man pages"
+                  exit 1
+                fi
+                echo "::warning::$ASSET: no man pages, so $TAG has no package for $ARCH"
+                continue
+              fi
+              gzip -9n "$STAGE/$APP.1" "$STAGE/$APP-commands.1" "$STAGE/${APP}rc.5"
               # the runner is amd64, so it can run that binary to check it
               if [ "$ARCH" = "amd64" ]; then
                 REPORTED=$("$STAGE/${APP}_static" --version)
@@ -229,6 +267,7 @@ jobs:
                 cd "$STAGE"
                 ARCH=$ARCH \
                 VERSION=$VERSION \
+                REVISION=$(revision "$VERSION") \
                 SOURCE_DATE_EPOCH=$(date -d "$PUBLISHED" +%s) \
                   nfpm package \
                     --config "$GITHUB_WORKSPACE/.github/rpm/nfpm.yaml" \
@@ -238,10 +277,10 @@ jobs:
               echo "$NAME: built"
             done
           done <<< "$RELEASES"
-          # a package of a release that is no longer one of the last KEEP
-          # leaves the repository
+          # a package of a release that is no longer one of the last KEEP, or of
+          # an earlier revision, leaves the repository
           for RPM in "$POOL"/*.rpm; do
-            if ! printf '%s\n' "${WANT[@]}" | grep -qxF "$(basename "$RPM")"; then
+            if ! grep -qxF "$(basename "$RPM")" <<< "$(printf '%s\n' "${WANT[@]}")"; then
               echo "$(basename "$RPM"): removed"
               rm -f "$RPM"
             fi

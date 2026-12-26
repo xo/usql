@@ -2254,10 +2254,8 @@ source.
 ## W34. Man pages for usql: Done
 
 Status: done on 2026-11-30. usql writes its three pages, and each release
-archive holds them. What is left is the packaging of the pages in the Homebrew
-formula, in the AUR packages and in the apt package. The Homebrew formula and
-the AUR packages are in other repositories. The apt package belongs to W86,
-and the paragraph on it below says why it does not hold the pages yet.
+archive holds them. The Homebrew formula, the recipes of the AUR (W111)
+and the packages for APT and RPM (W114) install the pages.
 
 The maintainer decided on 2026-11-30 that usql-commands(1) and usqlrc(5) are
 generated at release, as usql(1) is, and that nothing is committed under
@@ -2291,12 +2289,7 @@ generated at release, as usql(1) is, and that nothing is committed under
   tar.bz2 and the zip, and on the macOS path that writes the pages with
   `go run -tags=no_drivers`. The macOS universal job of `release.yml` packs
   them again.
-- `.github/apt/nfpm.yaml` holds no page, not even `usql.1`. The apt workflow
-  builds the packages of the last releases again on each run, from the same
-  `nfpm.yaml`, and a package must be the same file each time. An archive from
-  before this change has no page, and a new entry in `contents` changes the
-  package of an old release. So the pages wait for a maintainer to decide how
-  the apt package takes them.
+- The packages for APT and RPM hold the pages since W114.
 
 Decided on 2026-11-29: W70 merges into this item. The release generates the
 man page with the package `metadoc` of ox, and ships it in the archives.
@@ -7071,3 +7064,39 @@ of the packages for APT, RPM and the AUR. Homebrew named it before.
 - `go run gen.go -examples` typed the first line before the prompt of SQL Server
   came, in 7 examples, so the README holds only the new help from that run. The
   generator must wait for the prompt.
+
+## W114. The packages for APT and RPM hold the man pages: Done
+
+On 2026-12-26 the maintainer asked whether each package installs the man pages.
+Homebrew and the recipes of the AUR do. The packages for APT and RPM held only
+the binary and the license, and now hold usql(1), usql-commands(1) and usqlrc(5)
+from the release archive.
+
+- v0.22.1 was in both repositories with no pages. `REVISIONS` in each workflow
+  gives a release a new revision of its package, as `pkgrel` does in the AUR. So
+  v0.22.1 has the package `0.22.1-2`, and a system with the first one upgrades
+  to it.
+- `apt.yml` built the packages of the last three releases again on each run that
+  published, so a change to `nfpm.yaml`, such as the homepage of W113, gave an
+  old version another file. It now keeps the packages of the bucket and builds
+  the missing ones, as `rpm.yml` does.
+- An archive from before v0.22.1 has no pages. Its packages stay as they are.
+- A test ran both workflows with a stand-in for the bucket. Debian 13 upgraded
+  from `0.22.1` to `0.22.1-2` with `apt`, and Rocky Linux 9 with `rpm`. `man`
+  found the three pages on both. nfpm writes a version `0.22.1-2` as
+  `0.22.1~2`, which dpkg orders before `0.22.1`. So the workflow gives nfpm the
+  revision as `release`, and stops when the version of the package is not the
+  one that it wants.
+
+## W115. usql(1) has a full description: Done
+
+On 2026-12-26 the maintainer asked for a longer description in `man usql`. The
+page repeated the one line of the help, and its first line named usql twice.
+
+- `manDescription` in `cli/manpage.go` holds the description: what usql is, the
+  DSN, the meta commands, the prompt and the other two pages.
+- metadoc has no option for a description and writes the banner of the help. So
+  `describeManPage` changes the banner only while `usql __docs man` runs, and
+  `--help` is the same as before.
+- The page is in the release archives, so the packages hold the new description
+  from the next release.

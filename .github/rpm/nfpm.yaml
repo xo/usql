@@ -1,7 +1,7 @@
 # The nFPM configuration of the usql package for RHEL, CentOS Stream, Rocky,
 # Alma, Fedora and Amazon Linux (W91). The rpm workflow runs nFPM in a
-# directory that holds the usql_static binary and the LICENSE of one release
-# archive, and sets the variables below.
+# directory that holds the usql_static binary, the LICENSE and the man pages of
+# one release archive, and sets the variables below.
 #
 # The binary is static, so the package depends on nothing, and one package for
 # each architecture installs on every release of these systems.
@@ -12,7 +12,7 @@ name: usql
 arch: ${ARCH}
 platform: linux
 version: ${VERSION}
-release: 1
+release: ${REVISION}
 maintainer: ${MAINTAINER}
 homepage: https://usql.app
 license: MIT
@@ -36,5 +36,21 @@ contents:
   - src: ./LICENSE
     dst: /usr/share/licenses/usql/LICENSE
     type: license
+    file_info:
+      mode: 0644
+  # the man pages of the archive, which the workflow compresses
+  - src: ./usql.1.gz
+    dst: /usr/share/man/man1/usql.1.gz
+    type: doc
+    file_info:
+      mode: 0644
+  - src: ./usql-commands.1.gz
+    dst: /usr/share/man/man1/usql-commands.1.gz
+    type: doc
+    file_info:
+      mode: 0644
+  - src: ./usqlrc.5.gz
+    dst: /usr/share/man/man5/usqlrc.5.gz
+    type: doc
     file_info:
       mode: 0644

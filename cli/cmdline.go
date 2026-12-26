@@ -118,7 +118,7 @@ func isUsageError(err error) bool {
 func options(args *arguments) []ox.Option {
 	name := text.CommandName
 	return []ox.Option{
-		ox.Usage(name, text.Short()),
+		ox.Usage(name, text.Banner),
 		ox.Banner(text.Short()),
 		ox.Spec(text.OptionsSpec),
 		ox.VersionString(text.CommandVersion),
@@ -143,6 +143,7 @@ func options(args *arguments) []ox.Option {
 		// line is read as before. The date of the page comes from
 		// SOURCE_DATE_EPOCH, which build.sh sets from the release tag.
 		metadoc.Command(metadoc.ManPage()),
+		describeManPage(),
 		// usql __docs usql-commands and usql __docs usqlrc write the man
 		// pages usql-commands(1) and usqlrc(5), which build.sh packs beside
 		// usql(1).

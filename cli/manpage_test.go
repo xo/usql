@@ -37,6 +37,23 @@ func TestManPage(t *testing.T) {
 			t.Errorf("the page has no section %s", want)
 		}
 	}
+	if want := "\nusql \\- " + roffEscape(text.Banner) + "\n"; !strings.Contains(page, want) {
+		t.Errorf("the page has no line %q", want)
+	}
+	// the description is its own text, and not the line of the help
+	_, desc, _ := strings.Cut(page, `.SH "DESCRIPTION"`)
+	desc, _, _ = strings.Cut(desc, ".SH ")
+	if n := strings.Count(desc, ".PP"); n != len(manDescription) {
+		t.Errorf("the description has %d paragraphs, want %d:\n%s", n, len(manDescription), desc)
+	}
+	for _, want := range []string{"USQL_DSN", `\econnect`, `usql\-commands(1)`, "usqlrc(5)"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("the description does not name %s", want)
+		}
+	}
+	if strings.Contains(desc, "%!") {
+		t.Errorf("the description has a fault of its format:\n%s", desc)
+	}
 	options := cmdline.Options()
 	if len(options) == 0 {
 		t.Fatal("cmdline.Options returned no option")

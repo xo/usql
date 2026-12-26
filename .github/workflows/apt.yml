@@ -6,9 +6,10 @@ name: APT
 # nothing.
 #
 # The repository is a set of static files in a Cloudflare R2 bucket, and the
-# workflow writes them over the S3 API. Each run that publishes builds the whole
-# repository again from the releases, so the bucket holds no state that the
-# workflow reads back, other than the version in the index.
+# workflow writes them over the S3 API. It keeps the packages that the bucket
+# holds, and builds only the ones that are missing, so that a change to
+# nfpm.yaml does not give a published version another file. To change the
+# package of a release that is published, give it a revision in REVISIONS.
 #
 # Nothing runs until a maintainer sets the repository variable APT_ENABLED to
 # true. Before that, the bucket and the secrets do not exist.
@@ -46,6 +47,11 @@ env:
   ARCHS: amd64 arm64
   # the repository holds the packages of this many releases
   KEEP: 3
+  # the revision of a package, for a release whose package changed after it was
+  # published, as VERSION-REVISION with a space between two. A release that is
+  # not here has revision 1. Keep an entry while its release is one of the last
+  # KEEP
+  REVISIONS: 0.22.1-2
   # a package that the workflow builds again must be the same file, or apt
   # reports a wrong checksum for it. Change this version only together with
   # a new release
@@ -81,8 +87,30 @@ jobs:
           FORCE: ${{ inputs.force }}
         run: |
           set -o pipefail
+          # revision prints the revision of the package of a version
+          revision() {
+            local r
+            for r in $REVISIONS; do
+              if [ "${r%-*}" = "$1" ]; then
+                echo "${r##*-}"
+                return
+              fi
+            done
+            echo 1
+          }
+          # debversion prints the version of the Debian package of a version. A
+          # package of revision 1 has none in its version
+          debversion() {
+            local rev=$(revision "$1")
+            if [ "$rev" = "1" ]; then
+              echo "$1"
+            else
+              echo "$1-$rev"
+            fi
+          }
           VER=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
-          echo "latest release: $VER"
+          WANT=$(debversion "${VER#v}")
+          echo "latest release: $VER, package $WANT"
           STALE=false
           if [ "$FORCE" = "true" ]; then
             echo "publishing again, because the run asks for it"
@@ -108,7 +136,7 @@ jobs:
               )
             fi
             echo "$ARCH: ${CUR:-none}"
-            if [ -z "$CUR" ] || dpkg --compare-versions "${VER#v}" gt "$CUR"; then
+            if [ -z "$CUR" ] || dpkg --compare-versions "$WANT" gt "$CUR"; then
               STALE=true
             fi
           done
@@ -137,18 +165,43 @@ jobs:
           # setup-go puts the bin directory of GOPATH on the PATH
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION
 
-      # the packages of the last KEEP releases go in the repository. A package
-      # takes the time of its release as the time of each file, so that a
-      # package built again for the same release is the same file
+      # the packages of the last KEEP releases go in the repository, and the ones
+      # that the bucket does not hold are built. A package takes the time of its
+      # release as the time of each file
       - name: Build the packages
         env:
           GH_TOKEN: ${{ github.token }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           set -o pipefail
+          # revision prints the revision of the package of a version
+          revision() {
+            local r
+            for r in $REVISIONS; do
+              if [ "${r%-*}" = "$1" ]; then
+                echo "${r##*-}"
+                return
+              fi
+            done
+            echo 1
+          }
+          # debversion prints the version of the Debian package of a version. A
+          # package of revision 1 has none in its version
+          debversion() {
+            local rev=$(revision "$1")
+            if [ "$rev" = "1" ]; then
+              echo "$1"
+            else
+              echo "$1-$rev"
+            fi
+          }
           export MAINTAINER="$AUTHOR_NAME <$AUTHOR_EMAIL>"
           REPO_PATH=$RUNNER_TEMP/repo
           POOL=$REPO_PATH/pool/$COMPONENT/${APP:0:1}/$APP
           mkdir -p "$POOL"
+          aws s3 sync "s3://$R2_BUCKET/pool" "$REPO_PATH/pool" --no-progress
           # drafts and prereleases are left out here, and not by a flag of gh,
           # so that the count of KEEP is a count of published releases
           RELEASES=$(
@@ -163,10 +216,12 @@ jobs:
             echo "::error::$VER: not one of the last $KEEP releases"
             exit 1
           fi
+          WANT=()
           while IFS=$'\t' read -r TAG PUBLISHED; do
             VERSION=${TAG#v}
             ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
             for ARCH in $ARCHS; do
+              NAME=${APP}_$(debversion "$VERSION")_$ARCH.deb
               ASSET=${APP}_static-$VERSION-linux-$ARCH.tar.bz2
               # a release older than the static builds has no package. The
               # latest release must have one
@@ -178,9 +233,24 @@ jobs:
                 echo "::warning::$TAG: the release has no $ASSET, so it has no package for $ARCH"
                 continue
               fi
+              WANT+=("$NAME")
+              if [ -f "$POOL/$NAME" ]; then
+                echo "$NAME: kept from the bucket"
+                continue
+              fi
               STAGE=$(mktemp -d "$RUNNER_TEMP/$APP-$VERSION-$ARCH.XXXXXX")
               gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --dir "$STAGE"
-              tar -C "$STAGE" -xjf "$STAGE/$ASSET" ${APP}_static LICENSE
+              # an archive from before v0.22.1 has no man pages. Its package is in
+              # the bucket, so this is only for a bucket that lost it
+              if ! tar -C "$STAGE" -xjf "$STAGE/$ASSET" ${APP}_static LICENSE $APP.1 $APP-commands.1 ${APP}rc.5; then
+                if [ "$TAG" = "$VER" ]; then
+                  echo "::error::$ASSET: no man pages"
+                  exit 1
+                fi
+                echo "::warning::$ASSET: no man pages, so $TAG has no package for $ARCH"
+                continue
+              fi
+              gzip -9n "$STAGE/$APP.1" "$STAGE/$APP-commands.1" "$STAGE/${APP}rc.5"
               # the runner is amd64, so it can run that binary to check it
               if [ "$ARCH" = "amd64" ]; then
                 REPORTED=$("$STAGE/${APP}_static" --version)
@@ -193,14 +263,30 @@ jobs:
                 cd "$STAGE"
                 ARCH=$ARCH \
                 VERSION=$VERSION \
+                REVISION=$(revision "$VERSION" | sed 's/^1$//') \
                 SOURCE_DATE_EPOCH=$(date -d "$PUBLISHED" +%s) \
                   nfpm package \
                     --config "$GITHUB_WORKSPACE/.github/apt/nfpm.yaml" \
                     --packager deb \
-                    --target "$POOL/"
+                    --target "$POOL/$NAME"
               )
+              # a version that dpkg orders before the last one stops an upgrade
+              BUILT=$(dpkg-deb --field "$POOL/$NAME" Version)
+              if [ "$BUILT" != "$(debversion "$VERSION")" ]; then
+                echo "::error::$NAME: the package has version $BUILT"
+                exit 1
+              fi
+              echo "$NAME: built"
             done
           done <<< "$RELEASES"
+          # a package of a release that is no longer one of the last KEEP, or of
+          # an earlier revision, leaves the repository
+          for DEB in "$POOL"/*.deb; do
+            if ! grep -qxF "$(basename "$DEB")" <<< "$(printf '%s\n' "${WANT[@]}")"; then
+              echo "$(basename "$DEB"): removed"
+              rm -f "$DEB"
+            fi
+          done
           for DEB in "$POOL"/*.deb; do
             dpkg-deb --info "$DEB"
             dpkg-deb --contents "$DEB"

@@ -80,6 +80,60 @@ func addDocPages() ox.CommandOption {
 	})
 }
 
+// manDescription is the description of usql(1), one paragraph for each item.
+// Each %[1]s is the name of the program.
+var manDescription = []string{
+	`%[1]s is a terminal client for SQL databases, such as PostgreSQL, MySQL,
+SQLite, SQL Server, Oracle Database, DuckDB and ClickHouse, and for many other
+databases. It works as psql does, and it works the same way on each database.
+You type queries at a prompt, and %[1]s sends them to the database and prints the
+results. The input can also come from a file, from a pipe or from the command
+line.`,
+	`DSN is the database to open. It is a URL, such as
+postgres://user@localhost/dbname, the path of a file of SQLite or DuckDB, or
+the name of a connection in config.yaml. Without it, %[1]s opens the URL in the
+environment variable USQL_DSN. If that is not set, %[1]s starts with no
+connection, and the meta command \connect opens one.`,
+	`A meta command starts with a backslash, and %[1]s runs it itself. The meta
+commands describe the objects of a database, change the format of the output,
+copy rows from one database to another, dump a database and draw charts.
+Variables, conditions and commands of the shell help you to write scripts and
+to automate tasks.`,
+	`At a terminal, %[1]s completes names, colors the SQL that you type and keeps
+a history of it.`,
+	`%[1]s-commands(1) describes the meta commands and the variables, and
+%[1]src(5) describes the configuration files.`,
+}
+
+// describeManPage is a root option that gives usql(1) the description of
+// manDescription. metadoc writes the banner of the help as the description, and
+// the banner of --help is one line, so the banner changes only while
+// usql __docs man runs. It must follow metadoc.Command in the options.
+func describeManPage() ox.CommandOption {
+	return ox.Extend("describeManPage", func(root *ox.Command) error {
+		docs := root.Command(metadoc.DefaultName)
+		if docs == nil {
+			return fmt.Errorf("command %s: %w", metadoc.DefaultName, ox.ErrUnknownCommand)
+		}
+		man := docs.Command("man")
+		if man == nil {
+			return fmt.Errorf("command %s man: %w", metadoc.DefaultName, ox.ErrUnknownCommand)
+		}
+		write := man.Exec
+		man.Exec = func(ctx context.Context, args []string) error {
+			help, ok := root.Help.(*ox.CommandHelp)
+			if !ok {
+				return fmt.Errorf("the help of %s is a %T", root.Name, root.Help)
+			}
+			banner := help.Banner
+			defer func() { help.Banner = banner }()
+			help.Banner = fmt.Sprintf(strings.Join(manDescription, "\n\n"), text.CommandName)
+			return write(ctx, args)
+		}
+		return nil
+	})
+}
+
 // writeTo writes the page to w.
 func (d docPage) writeTo(w io.Writer) error {
 	date, err := manDate()
