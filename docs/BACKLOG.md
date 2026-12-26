@@ -7041,7 +7041,7 @@ to standard error, as it prints a notice of PostgreSQL.
 - `EXPLAIN PLAN` and `CALL` on Oracle printed an empty table with the header
   `--`. They now print their tag.
 
-The same recordings found faults in dbmeta v0.55.15, which are not fixed here:
+The same recordings found faults in dbmeta v0.55.15, which W116 fixes:
 
 - `\sf` finds no source of a function on MySQL, Oracle and DuckDB.
 - `\d` and `\dm` on Oracle show a materialized view as a table.
@@ -7100,3 +7100,22 @@ page repeated the one line of the help, and its first line named usql twice.
   `--help` is the same as before.
 - The page is in the release archives, so the packages hold the new description
   from the next release.
+
+## W116. \sf prints a function of MySQL, Oracle and DuckDB: Done
+
+dbmeta v0.56.0, on 2026-12-26, fixed the faults that W112 lists (dbmeta's D339).
+Each one was tested with the sample shop of usql-site, on PostgreSQL 18, MySQL
+26.10, SQL Server 2025, Oracle 26ai and ClickHouse 26.11.
+
+- `\sf` and `\ef` call `dump.RoutineDefinition` of dbmeta, which builds the
+  statement from the parts that these databases keep.
+- `\dm` on Oracle lists a materialized view, and `\dt` does not.
+- `\d` of a table on Oracle took 21 seconds on a cold server and 5 after that. It
+  took 27 and 10 with v0.22.1. It is still slow, and most of the time is in
+  statements that dbmeta did not change.
+- `\dump -target duckdb` writes an enum of PostgreSQL, MySQL and ClickHouse as an
+  ENUM, and gives the second index with a name another name. Each dump loaded
+  into DuckDB with the same number of rows.
+- A `datetime2` column of SQL Server needs `-allow-lossy` for DuckDB now,
+  because a TIMESTAMP of DuckDB holds six digits of a second. Without it, the
+  dump stops before it writes a row. This is a change for a user of v0.22.1.

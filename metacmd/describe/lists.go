@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/xo/dbmeta"
+	"github.com/xo/dbmeta/dump"
 	"github.com/xo/usql/text"
 )
 
@@ -1254,10 +1256,17 @@ func (f *Formatter) FunctionDefinition(ctx context.Context, name string) (string
 		return "", fmt.Errorf(text.FunctionNotFound, name)
 	case len(match) > 1:
 		return "", fmt.Errorf(text.MoreThanOneFunction, name)
-	case !match[0].Definition.Valid:
-		return "", fmt.Errorf(text.FunctionHasNoDefinition, name)
 	}
-	return strings.TrimRight(match[0].Definition.V, "\n"), nil
+	// MySQL, Oracle and DuckDB keep the source in parts, so dbmeta builds the
+	// statement from them
+	def, err := dump.RoutineDefinition(ctx, f.meta, f.db, match[0])
+	switch {
+	case errors.Is(err, dbmeta.ErrNotFound):
+		return "", fmt.Errorf(text.FunctionHasNoDefinition, name)
+	case err != nil:
+		return "", f.check(`\sf`, err)
+	}
+	return strings.TrimRight(def, "\n"), nil
 }
 
 // FunctionBody returns the index of the line of def where the body of the
