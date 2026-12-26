@@ -511,6 +511,10 @@ fixture `examples` and not `dump`. It tests only the main databases: `postgres-1
 locally with dbrun, as above. dbrun is built from the release of dbmeta that
 `go.mod` pins.
 
+A failure of `oracle-26ai` does not fail the workflow, because its container
+does not always start on a runner. The run shows a warning in its place. If you
+change the Oracle driver, read the log of that job, or test it locally.
+
 ## Comparing PostgreSQL output with psql
 
 `internal/cmd/pgcompare` compares how psql and usql print every built-in type of

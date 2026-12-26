@@ -6998,3 +6998,12 @@ and that `\chart` takes `zero=on`. The option writes `zuzu.zeroLabel` into the
 `config` of the spec, so `\chart source` shows it. With `spec=`, a `config` that
 sets the key wins, as a size in the spec wins over `size`. The release after
 v0.22.1 has the option.
+
+## W109. A failure of Oracle does not fail CI: Done
+
+On 2026-12-26 the maintainer decided that Oracle cannot fail the workflow
+`test.yml`. The setup of the Oracle image fails now and then on `ALTER USER
+SYSTEM`, as in the run of 06a0805 with ORA-65048 and ORA-25728, and that says
+nothing about usql. The steps that start Oracle and run its tests have
+`continue-on-error`, and a last step writes a warning. So a real fault in the
+Oracle driver is only a warning too. Read the warnings before a release.

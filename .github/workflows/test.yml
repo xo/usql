@@ -240,6 +240,11 @@ jobs:
   # need a database run against it: TestConnect on every database,
   # TestDescribe, TestCopy and TestGexec on each that holds the fixture, and
   # TestDump on each that usql can dump.
+  #
+  # A failure of Oracle does not fail the workflow, because the container of
+  # Oracle does not always start on a runner (W109). The steps that can fail
+  # have continue-on-error for it, and the last step writes a warning. The job
+  # does not have it, because GitHub then still marks the commit as failed.
   database:
     name: ${{ matrix.server }}
     needs: databases
@@ -289,10 +294,13 @@ jobs:
           fi
           echo "USQL_TEST_URL=$url" >> "$GITHUB_ENV"
       - name: Start ${{ matrix.server }}
+        id: start
+        continue-on-error: ${{ matrix.server == 'oracle-26ai' }}
         run: dbrun start "$USQL_TEST_NAME"
       # dbrun has the fixture for some products only. On the others the
       # tests that need it skip, unless the database has a recording.
       - name: Load the fixture examples
+        if: steps.start.outcome == 'success'
         run: |
           if ! dbrun fixture examples "$USQL_TEST_NAME"; then
             echo "::notice::dbrun did not load the fixture examples on $USQL_TEST_NAME"
@@ -309,10 +317,24 @@ jobs:
           sudo apt-get install -y postgresql-client-18
           echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
       - name: Test against ${{ matrix.server }}
+        id: test
+        if: steps.start.outcome == 'success'
+        continue-on-error: ${{ matrix.server == 'oracle-26ai' }}
         working-directory: drivers
         run: |
           "$RUNNER_TEMP/bin/drivers.test" -test.v -test.count=1 \
             -test.run '^(TestConnect|TestDescribe|TestCopy|TestGexec|TestDump)$'
       - name: Show the log of ${{ matrix.server }}
-        if: failure()
+        if: failure() || steps.start.outcome == 'failure' || steps.test.outcome == 'failure'
         run: dbrun logs "$USQL_TEST_NAME" || true
+      # This runs only when the job goes on after a failure, as for Oracle.
+      - name: Warn about ${{ matrix.server }}
+        if: steps.start.outcome == 'failure' || steps.test.outcome == 'failure'
+        env:
+          START: ${{ steps.start.outcome }}
+        run: |
+          if [ "$START" = failure ]; then
+            echo "::warning::$USQL_TEST_NAME did not start, so its tests did not run"
+          else
+            echo "::warning::the tests of $USQL_TEST_NAME failed"
+          fi
