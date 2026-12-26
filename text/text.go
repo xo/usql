@@ -265,6 +265,7 @@ subtitle [subtitle]    chart subtitle
 size     NxN           chart size (width x height)
 bg       [color]       chart background color
 prec     [num]         data decimal precision
+zero     [on|off]      label zero on an axis of numbers that crosses it
 file     [path]        write chart to file (svg)
 source                 write the Vega-Lite spec of the chart, not the image
 spec     [name]        draw the Vega-Lite spec in charts.path
@@ -292,10 +293,10 @@ of the columns, and asks for the option when it is not clear.
 
 spec reads the file NAME, NAME.json or NAME.vl.json in the directory of
 charts.path. usql sets the data of the spec to the rows of the query, one
-object for each row, with the column names as the keys. size and bg apply
-only when the spec has no width, height or background. The options that
-describe a chart, such as title, type and x, cannot be used with spec. source
-writes a file for spec.`
+object for each row, with the column names as the keys. size, bg and zero
+apply only when the spec does not set the same. The options that describe a
+chart, such as title, type and x, cannot be used with spec. source writes a
+file for spec.`
 
 	// ERDUsage is the help of \erd. Its verb is the default syntax.
 	ERDUsage = `\erd: draw an entity relationship diagram of the tables of a schema

@@ -149,6 +149,8 @@ func TestBuild(t *testing.T) {
 		{"a column has the name of a new field", nil, []string{"series", "a", "b"}, [][]string{{"x"}, {"1"}, {"2"}}, map[string]any{
 			"encoding/x/field": "series", "encoding/color/field": "series_",
 		}},
+		{"no label at zero", opts{"zero": "off"}, drinkCols, drinks, map[string]any{"config": nil}},
+		{"a label at zero", opts{"zero": "on"}, drinkCols, drinks, map[string]any{"config/zuzu.zeroLabel": true}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -189,6 +191,7 @@ func TestBuildErrors(t *testing.T) {
 		{opts{"stack": "yes"}, drinkCols, drinks, `\chart: invalid argument for "stack": use on, off or share`},
 		{opts{"orient": "up"}, drinkCols, drinks, `\chart: invalid argument for "orient": use vertical or horizontal`},
 		{opts{"type": "histogram", "bins": "0"}, three, nums, `\chart: invalid argument for "bins": use a number from 1`},
+		{opts{"zero": "yes"}, drinkCols, drinks, `\chart: invalid argument for "zero": use on or off`},
 		{opts{"y": "month"}, drinkCols, drinks, `\chart: y needs numbers, and column "month" holds "Jan"`},
 		{opts{"color": "month"}, []string{"month", "who", "a", "b"}, [][]string{{"x"}, {"y"}, {"1"}, {"2"}}, `\chart: type=bar needs one column for y when color has a column: `},
 		{opts{"type": "heatmap"}, []string{"d", "h", "n"}, [][]string{{"Mo", "Mo"}, {"x", "x"}, {"1", "2"}}, `\chart: type=heatmap needs one row for each cell, and more than one has d "Mo" and h "x"`},

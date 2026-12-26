@@ -6988,3 +6988,13 @@ A pushed version tag starts the workflow, and the workflow makes a draft. A
 maintainer reads the draft and publishes it. Only a release that a person
 publishes starts `announce.yml`, because GitHub starts no workflow for an event
 that comes from the token of a workflow.
+
+## W108. A label at zero on the axis of a chart: Done
+
+An axis that crosses zero can have labels on each side of zero and none at zero,
+such as -0.6 and 0.4. zuzu v0.14.6 can add the label. On 2026-12-26 the
+maintainer decided that usql keeps the default of zuzu, which is no such label,
+and that `\chart` takes `zero=on`. The option writes `zuzu.zeroLabel` into the
+`config` of the spec, so `\chart source` shows it. With `spec=`, a `config` that
+sets the key wins, as a size in the spec wins over `size`. The release after
+v0.22.1 has the option.

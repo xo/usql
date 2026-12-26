@@ -183,3 +183,31 @@ func TestParseArgsSpec(t *testing.T) {
 		t.Error("ParseArgs with an empty spec succeeded, want an error")
 	}
 }
+
+// TestFillSpecZero checks that a label at zero goes into the config of the
+// spec, and that a config that sets it wins.
+func TestFillSpecZero(t *testing.T) {
+	tests := []struct{ spec, want string }{
+		{`{}`, `{"zuzu.zeroLabel":true}`},
+		{`{"config":null}`, `{"zuzu.zeroLabel":true}`},
+		{`{"config":{"view":{"stroke":null}}}`, `{"view":{"stroke":null},"zuzu.zeroLabel":true}`},
+		{`{"config":{"zuzu.zeroLabel":false}}`, `{"zuzu.zeroLabel":false}`},
+	}
+	for _, test := range tests {
+		b, err := FillSpec("mine", []byte(test.spec), ChartConfig{Zero: true}, []string{"n"}, [][]string{{"1"}})
+		if err != nil {
+			t.Errorf("FillSpec(%s): %v", test.spec, err)
+			continue
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(m["config"]); got != test.want {
+			t.Errorf("config of %s = %s, want %s", test.spec, got, test.want)
+		}
+	}
+	if _, err := FillSpec("mine", []byte(`{"config":1}`), ChartConfig{Zero: true}, nil, nil); err == nil {
+		t.Error("FillSpec with a config that is a number succeeded, want an error")
+	}
+}

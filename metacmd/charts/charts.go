@@ -33,11 +33,13 @@ type ChartConfig struct {
 	Bins int
 	// Source writes the Vega-Lite spec, and does not draw it.
 	Source bool
+	// Zero gives each axis of numbers that crosses zero a label at zero.
+	Zero bool
 }
 
 // commonOptions are the options that every type of chart takes.
 var commonOptions = []string{
-	"title", "subtitle", "size", "bg", "type", "prec", "file", "spec", "source",
+	"title", "subtitle", "size", "bg", "type", "prec", "file", "spec", "source", "zero",
 }
 
 // ParseArgs reads the options of \chart, by their names.
@@ -68,6 +70,12 @@ func ParseArgs(opts map[string]string) (ChartConfig, error) {
 			return ChartConfig{}, fmt.Errorf(text.ChartParseFailed, "bins", "use a number from 1")
 		}
 		cfg.Bins = n
+	}
+	if zero, ok := opts["zero"]; ok {
+		if zero != "on" && zero != "off" {
+			return ChartConfig{}, fmt.Errorf(text.ChartParseFailed, "zero", "use on or off")
+		}
+		cfg.Zero = zero == "on"
 	}
 	if size, ok := opts["size"]; ok {
 		b, a, ok := strings.Cut(size, "x")
@@ -119,6 +127,11 @@ func ParseArgs(opts map[string]string) (ChartConfig, error) {
 	}
 	return cfg, nil
 }
+
+// zeroLabel is the key of the config of a spec that makes zuzu label zero on
+// each axis of numbers that crosses it. Other programs that draw Vega-Lite
+// ignore the key.
+const zeroLabel = "zuzu.zeroLabel"
 
 // padding is the space around the chart, in pixels, inside its width and
 // height.

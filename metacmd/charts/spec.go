@@ -61,8 +61,8 @@ func ReadSpec(fs billy.Basic, name string) (string, []byte, error) {
 //
 // The width and the height of cfg apply only when the spec has neither. Then
 // they are the size of the whole chart, as for a chart that usql makes. The
-// background of cfg applies only when the spec has none. The rest of the spec
-// does not change.
+// background of cfg applies only when the spec has none, and so does its label
+// at zero. The rest of the spec does not change.
 func FillSpec(file string, spec []byte, cfg ChartConfig, cols []string, transposed [][]string) ([]byte, error) {
 	return fill(file, spec, cfg, specValues(cols, transposed, cfg.Prec))
 }
@@ -109,6 +109,23 @@ func fill(file string, spec []byte, cfg ChartConfig, rows []map[string]any) ([]b
 	if _, ok := m["background"]; !ok && cfg.Background != nil {
 		if err := set("background", cssColor(cfg.Background)); err != nil {
 			return nil, err
+		}
+	}
+	if cfg.Zero {
+		config := make(map[string]json.RawMessage)
+		if raw, ok := m["config"]; ok {
+			if err := json.Unmarshal(raw, &config); err != nil {
+				return nil, fmt.Errorf(text.ChartSpecInvalid, file, err)
+			}
+		}
+		if _, ok := config[zeroLabel]; !ok {
+			if config == nil {
+				config = make(map[string]json.RawMessage)
+			}
+			config[zeroLabel] = json.RawMessage("true")
+			if err := set("config", config); err != nil {
+				return nil, err
+			}
 		}
 	}
 	b, err := json.Marshal(m)

@@ -118,6 +118,9 @@ func Build(cfg ChartConfig, cols []string, transposed [][]string) (*Built, error
 		}
 		spec["title"] = title
 	}
+	if cfg.Zero {
+		spec["config"] = obj{zeroLabel: true}
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)

@@ -56,7 +56,7 @@ require (
 	github.com/xo/transit/grammars/usql v0.14.1
 	github.com/xo/transit/grammars/ydb v0.14.1
 	github.com/xo/transit/styles v0.14.1
-	github.com/xo/zuzu v0.14.5
+	github.com/xo/zuzu v0.14.6
 	github.com/ydb-platform/ydb-go-sdk/v3 v3.161.0
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0
@@ -150,8 +150,8 @@ require (
 	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/xo/hail/pattern v0.1.0 // indirect
 	github.com/xo/inputrc v0.11.6 // indirect
-	github.com/xo/okage v0.27.1 // indirect
-	github.com/xo/terminfo v1.3.1 // indirect
+	github.com/xo/okage v0.28.0 // indirect
+	github.com/xo/terminfo v1.3.2 // indirect
 	github.com/ydb-platform/ydb-go-genproto v0.0.0-20261203151458-31e18c080d07 // indirect
 	github.com/zeebo/xxh3 v1.2.1 // indirect
 	gitlab.com/nyarla/go-crypt v0.0.0-20160106005555-d9a5dc2b789b // indirect

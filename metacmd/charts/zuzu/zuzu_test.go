@@ -96,6 +96,32 @@ func TestDrawTypes(t *testing.T) {
 	}
 }
 
+// TestDrawZeroLabel checks that zero=on gives an axis that crosses zero a
+// label at zero, which it does not have without the option.
+func TestDrawZeroLabel(t *testing.T) {
+	for zero, want := range map[string]bool{"off": false, "on": true} {
+		cfg, err := charts.ParseArgs(map[string]string{"type": "line", "size": "400x150", "zero": zero})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := charts.Build(cfg, []string{"x", "n"}, [][]string{{"1", "2", "3"}, {"-0.6", "0.5", "1.4"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec, err := c.Filled()
+		if err != nil {
+			t.Fatal(err)
+		}
+		svg, err := charts.SVG(context.Background(), spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(svg), ">0.0<"); got != want {
+			t.Errorf("zero=%s: the chart has a label at zero: %t, want %t", zero, got, want)
+		}
+	}
+}
+
 // TestDrawDiagram draws a diagram of each language as SVG and as an image,
 // and checks that an image and an SVG document with a size have that size.
 func TestDrawDiagram(t *testing.T) {
