@@ -7057,3 +7057,17 @@ The same recordings found faults in dbmeta v0.55.15, which are not fixed here:
 - `\dump -target duckdb` stops on a column with an enum type of PostgreSQL or
   ClickHouse. A dump of MySQL has two indexes with the same name, and one of
   SQL Server has the end time of a temporal table, which DuckDB cannot read.
+
+## W113. usql points to usql.app for its documentation: Done
+
+On 2026-12-26 the maintainer decided that the help sends a user to
+<https://usql.app> and not to GitHub. The end of `--help`, which `\? options`
+and the man pages show too, names the site now. The site is also the homepage
+of the packages for APT, RPM and the AUR. Homebrew named it before.
+
+- The recipes of the AUR made the addresses of the downloads from `url`. They
+  now make them from `_repo`, which holds the address on GitHub.
+- `TestReadmeHelp` fails when the README shows another end of the help.
+- `go run gen.go -examples` typed the first line before the prompt of SQL Server
+  came, in 7 examples, so the README holds only the new help from that run. The
+  generator must wait for the prompt.

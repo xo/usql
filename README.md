@@ -552,7 +552,7 @@ Connection options:
   -W, --password           force password prompt (should happen automatically)
 
 For more information, type "\?" (for internal commands) or "\help" (for SQL
-commands) from within usql, or see https://github.com/xo/usql.
+commands) from within usql, or see https://usql.app.
 ```
 
 ### Connecting to Databases

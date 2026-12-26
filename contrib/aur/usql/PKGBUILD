@@ -8,12 +8,13 @@ pkgver=0.22.1
 pkgrel=2
 pkgdesc='A universal command-line interface for SQL databases'
 arch=('i686' 'x86_64' 'armv6h' 'armv7h' 'aarch64')
-url="https://github.com/xo/usql"
+url="https://usql.app"
+_repo="https://github.com/xo/usql"
 license=('MIT')
 depends=('glibc' 'libgcc' 'libstdc++')
 makedepends=('go')
 optdepends=('unixodbc: open databases through ODBC')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::$_repo/archive/v$pkgver.tar.gz")
 sha256sums=('8cf1289f427268031e41a5c8ba6a3d843b0a26fc8f6da346f59e9531323c2a83')
 
 build() {

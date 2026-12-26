@@ -9,7 +9,7 @@ var (
 	OptionsSpec = `[OPTION]... [DSN]`
 	// OptionsFooter is the text at the end of the help.
 	OptionsFooter = `For more information, type "\?" (for internal commands) or "\help" (for SQL
-commands) from within %s, or see https://github.com/xo/usql.`
+commands) from within %s, or see https://usql.app.`
 
 	// The sections of the help, in the order of psql's help.
 	OptionsSectionGeneral     = `General options`

@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -17,7 +19,25 @@ import (
 	"github.com/xo/dburl"
 	"github.com/xo/usql/dump"
 	"github.com/xo/usql/internal"
+	"github.com/xo/usql/text"
 )
+
+// TestReadmeHelp checks that the README shows the end of the help as usql
+// prints it, with the address of the documentation.
+func TestReadmeHelp(t *testing.T) {
+	t.Parallel()
+	buf, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	footer := fmt.Sprintf(text.OptionsFooter, text.CommandName)
+	if !strings.Contains(footer, "https://usql.app") {
+		t.Errorf("the help does not name https://usql.app:\n%s", footer)
+	}
+	if !strings.Contains(string(buf), footer) {
+		t.Errorf("README.md does not hold the end of the help. Run go run gen.go -examples:\n%s", footer)
+	}
+}
 
 // TestDocNumbers holds W19. Each number below is one that a document states
 // and that gen.go cannot write, so the test counts the real thing and

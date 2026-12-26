@@ -14,7 +14,7 @@ platform: linux
 version: ${VERSION}
 release: 1
 maintainer: ${MAINTAINER}
-homepage: https://github.com/xo/usql
+homepage: https://usql.app
 license: MIT
 description: |-
   universal command-line interface for SQL databases
