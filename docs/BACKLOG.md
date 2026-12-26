@@ -6936,7 +6936,7 @@ a terminal that is not a file, the pager gets the standard output of usql.
 disk, and not from the files of the caller. `TestMainWithFilesAndRunnerOfTheCaller`
 checks it.
 
-## W106. A dump of one table writes more than the table
+## W106. A dump of one table writes more than the table: Done
 
 Found on 2026-12-26, in the round trips of W103. `--table` follows pg_dump, but
 the script made every schema of the database. In a database that has the schema,
@@ -6945,10 +6945,15 @@ the script stopped there. On ClickHouse, it made another database.
 Done: a dump with `--table` makes no schema, as with pg_dump. The schema must
 exist where the script runs. `TestSkipSchema` checks it.
 
-Left to do: the script also makes each type, sequence and routine of the schema.
-pg_dump writes only the sequences that a column of the table owns. A script that
-makes a type that exists stops there. dbmeta reads which objects a table needs,
-so the choice belongs in its `dump.Read`.
+The script also made each type, sequence and routine of the schema. On
+PostgreSQL it did not load, because it gave a sequence to a table that it did
+not make. From dbmeta v0.57.0 (its D340), the script holds only the objects that
+the tables use. `TestDumpTableDuckDB` checks it. On 2026-12-27, the script of one
+table loaded on PostgreSQL 18, MySQL 26.7 and SQL Server 2025.
+
+A foreign key to a table that is not in the script is still written, as in
+pg_dump. A dump with only `--exclude-table` leaves out the tables and nothing
+else.
 
 ## W107. The links to VirusTotal in the release notes were wrong: Done
 

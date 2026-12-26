@@ -66,3 +66,43 @@ func TestShowFunctionDuckDB(t *testing.T) {
 		t.Errorf("the macro of %q returned %q, want 42", def, got)
 	}
 }
+
+// TestDumpTableDuckDB checks that --dump --table writes the sequence that the
+// table uses, and no other type, sequence or macro of the schema (W106).
+func TestDumpTableDuckDB(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "usql")
+	build := exec.Command("go", "build", "-tags", "duckdb no_drivers", "-o", bin, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Skipf("cannot build usql with duckdb: %v\n%s", err, out)
+	}
+	db := "dk:" + filepath.Join(dir, "shop.duckdb")
+	args := []string{"-X", "-q", db}
+	for _, stmt := range []string{
+		"create type used_type as enum ('a', 'b')",
+		"create type other_type as enum ('c')",
+		"create sequence used_seq",
+		"create sequence other_seq",
+		"create macro other_macro(n) as n * 2",
+		"create table other_table (a int)",
+		"create table one (id int default nextval('used_seq'), kind used_type)",
+	} {
+		args = append(args, "-c", stmt)
+	}
+	if out, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
+		t.Fatalf("creating the database: %v\n%s", err, out)
+	}
+	out, err := exec.Command(bin, "-X", db, "--dump", "--table", "one").Output()
+	if err != nil {
+		t.Fatalf("--dump --table one: %v", err)
+	}
+	// DuckDB gives the labels of an enum as the type of its column
+	for _, want := range []string{`CREATE SEQUENCE "used_seq"`, `CREATE TABLE "one"`, `ENUM('a', 'b')`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the dump does not have %s, which the table needs:\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), "other_") {
+		t.Errorf("the dump has an object that the table does not use:\n%s", out)
+	}
+}
