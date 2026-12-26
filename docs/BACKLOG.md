@@ -6435,7 +6435,7 @@ What is left for a maintainer, for Apple:
    `APPLE_APP_PASSWORD` and `APPLE_TEAM_ID`.
 4. Set the variable `APPLE_SIGNING_ENABLED` to `true`.
 
-The first tag after that tests both. Its draft release must hold a
+The first tag after that tests both. Its release must hold a
 `usql.exe` that Windows shows as signed by SignPath Foundation, and macOS
 binaries for which `spctl -a -vv -t install` reports `Notarized Developer
 ID`.
@@ -7007,3 +7007,12 @@ SYSTEM`, as in the run of 06a0805 with ORA-65048 and ORA-25728, and that says
 nothing about usql. The steps that start Oracle and run its tests have
 `continue-on-error`, and a last step writes a warning. So a real fault in the
 Oracle driver is only a warning too. Read the warnings before a release.
+
+## W110. The Release workflow publishes the release: Done
+
+On 2026-12-26 the maintainer asked that a release needs no work by hand after
+the tag, as in the related projects. The notes come from the message of the tag,
+and the workflow publishes the release and announces it. See
+[D7](decisions/D007-a-release-builds-only-for-a-version-tag.md). The steps for
+the notes and for publishing ran on a machine against a stand-in for `gh`. The
+next tag is the first real run.

@@ -2,6 +2,13 @@ name: Release
 # A release builds the binaries on seven runners, so it runs only for a pushed
 # version tag, and not for each push. The Test workflow tests each push, and
 # cross builds 32 bit arm, which nothing else builds before a tag (D7).
+#
+# The message of the tag holds the notes. The workflow publishes the release and
+# announces it, so the push of the tag is the approval (W110). Write the notes to
+# a file, because git drops a line that starts with "#" from a message:
+#
+#     git tag -a --cleanup=whitespace -F notes.md v0.23.0
+#     git push origin v0.23.0
 on:
   push:
     tags:
@@ -12,8 +19,41 @@ env:
   GO_VERSION: stable
 
 jobs:
+  # the builds need this job, so a tag with no notes stops the release early
+  notes:
+    name: Read the notes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Read the notes
+        run: |
+          # a tag such as v1.2.3-rc.1 would go to every package as a release
+          if ! grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+' <<< "$VER"; then
+            echo "::error::$VER is not a version such as v1.2.3"
+            exit 1
+          fi
+          # the checkout makes a lightweight tag of an annotated one
+          git fetch --force origin "refs/tags/$VER:refs/tags/$VER"
+          if [ "$(git cat-file -t "refs/tags/$VER")" != tag ]; then
+            echo "::error::$VER is not an annotated tag, so the release has no notes"
+            exit 1
+          fi
+          git for-each-ref --format='%(contents)' "refs/tags/$VER" > notes.md
+          if [ "$(grep -c '[^[:space:]]' notes.md)" -lt 2 ]; then
+            echo "::error::the message of $VER has only a title, so the release has no notes"
+            exit 1
+          fi
+          cat notes.md
+      - name: Archive the notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+
   build_for_linux:
     name: Build for Linux (${{ matrix.arch }})
+    needs: notes
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -67,6 +107,7 @@ jobs:
 
   build_for_macos:
     name: Build for macOS (${{ matrix.arch }})
+    needs: notes
     # The maintainer decided on 2026-12-26 that every macOS job uses this image,
     # because GitHub is always short of arm64 runners for macOS. clang builds
     # for both arches on it. The image cannot run the arm64 binary, so build.sh
@@ -186,6 +227,7 @@ jobs:
 
   build_for_windows:
     name: Build for Windows
+    needs: notes
     runs-on: windows-latest
     steps:
       - name: Install build dependencies
@@ -298,15 +340,15 @@ jobs:
           path: build/windows/**/*
           if-no-files-found: error
 
-  draft_release:
-    name: Draft Release
+  publish_release:
+    name: Publish Release
     needs:
       - build_for_linux
       - build_for_macos
       - build_for_macos_universal
       - build_for_windows
     runs-on: ubuntu-latest
-    # the job writes the draft, whatever the default of the repository is
+    # the job writes the release, whatever the default of the repository is
     permissions:
       contents: write
     steps:
@@ -387,12 +429,15 @@ jobs:
             --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
           prev=$(printf '%s\n' "$VER" $releases | sort -rVu \
             | awk -v ver="$VER" 'found == 1 { print; found = 2 } $0 == ver { found = 1 }')
+          # The notes of the tag come first, and then every commit
+          cp notes/notes.md notes.md
+          echo >> notes.md
           if [ -z "$prev" ]; then
             range=("${VER}")
-            echo "## Changes" > notes.md
+            echo "## Every commit" >> notes.md
           else
             range=(--cherry-pick --right-only "${prev}...${VER}")
-            echo "## Changes since ${prev}" > notes.md
+            echo "## Every commit since ${prev}" >> notes.md
           fi
           echo >> notes.md
           git log --no-merges --format='%s' "${range[@]}" | sort -u > subjects.txt
@@ -417,7 +462,8 @@ jobs:
           fi
           echo "--- generated notes ---"
           cat notes.md
-      - name: Generate Release Notes
+      # The release stays a draft until it has its archives and its notes
+      - name: Make the draft
         id: generate_release_notes
         uses: softprops/action-gh-release@v3
         with:
@@ -481,3 +527,32 @@ jobs:
             --variable '%body' \
             --expand-data '{"tag_name": "{{tag_name:json}}", "body": "{{body:trim:json}}"}' \
             $url
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # nine archives and the VEX document
+          assets=$(gh release view "$VER" --json assets --jq '.assets | length')
+          if [ "$assets" != 10 ]; then
+            echo "::error::expected 10 files on the draft of $VER, got $assets"
+            exit 1
+          fi
+          # A fix of an older version is not the latest release, because the
+          # package workflows and the install commands read the latest one
+          releases=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '.[].tagName')
+          latest=false
+          if [ "$(printf '%s\n' "$VER" $releases | sort -V | tail -n 1)" = "$VER" ]; then
+            latest=true
+          fi
+          gh release edit "$VER" --draft=false --latest="$latest"
+
+  # GitHub starts no workflow for a release that the token of a workflow
+  # published, so this workflow calls the announcement
+  announce:
+    name: Announce
+    needs: publish_release
+    uses: ./.github/workflows/announce.yml
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

@@ -1590,8 +1590,8 @@ more than a few at a time.
 CI does not test usql on macOS. Start the workflow `macos.yml` from the Actions
 page on the commit of the release, and make sure that both jobs pass. They run on
 an Intel image, so they do not run usql on Apple silicon. If you have a Mac with
-Apple silicon, run the arm64 binary of the draft release on it before you publish
-the release.
+Apple silicon, build that commit and run it before you push the tag. The tag
+publishes the release (D7).
 
 ### Connecting and the banner
 
