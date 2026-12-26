@@ -2662,6 +2662,11 @@ avatica-1.28.0 was not run.
 
 ## W40. Move ODBC, Trino and Presto to the drivers that dburl now names
 
+Update, 2026-12-26: the formula of v0.22.1 is ready. The text below says that a
+formula waits in `xo/homebrew-xo`, but it was in no branch, so it was written
+again. `brew install --build-from-source` and `brew test` pass on it in
+Homebrew's Linux container.
+
 Update, 2026-11-05: the maintainer decided that the build is not changed for the
 crash at the end of this item. The release keeps go-sqlite3 with its own SQLite,
 and DuckDB, in its one build. The README has an ODBC FAQ that explains the

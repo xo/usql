@@ -12,6 +12,11 @@ W10 waits for W92, because the maintainer submits usql to winget after a
 release has a signed `usql.exe`. The items below wait on another
 repository. Each is open in the item that it names.
 
+v0.22.1 was published on 2026-12-26. Its programs for Linux on amd64 and for
+macOS on Intel ran on that day, and the maintainer ran the universal program on
+Apple silicon. The Windows program ran in the Release workflow only, and the
+programs for Linux on arm and arm64 ran only there too.
+
 ## The checks of v0.22.0
 
 On 2026-12-25, an agent ran these checks of [RELEASE.md](RELEASE.md) on Linux
@@ -96,7 +101,7 @@ On the same day, with pgx v5.14.0 and the other new modules, on Linux for amd64:
 These checks are still open: Redshift, Snowflake, Athena, Databricks,
 MaxCompute, Tablestore, Spanner and Cosmos DB, which need a service. Vitess does
 not start on this machine. Graphics in a terminal, Windows, the archives for arm
-and arm64, the binary for Apple silicon, and the packages are open too.
+and arm64, and the packages are open too.
 
 ## Work modes
 
