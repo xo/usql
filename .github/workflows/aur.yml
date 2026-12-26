@@ -3,6 +3,11 @@ name: AUR
 # runs on a schedule, and not on the release event, because a release event
 # that does not arrive leaves the packages behind until the next release (D7).
 # A run that finds every package current changes nothing.
+#
+# The recipes are contrib/aur/PACKAGE/PKGBUILD (W111). The workflow writes the
+# version and the checksums of the release into a copy. To publish a change of a
+# recipe between two releases, set its pkgver to the latest release, and raise
+# its pkgrel.
 on:
   schedule:
     # every 12 hours. The minute is not 0, because many scheduled workflows
@@ -32,10 +37,14 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       packages: ${{ steps.check.outputs.packages }}
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
       # the latest release is the newest one that is published, and not a
       # draft or a prerelease. The AUR gives each version as pkgver-pkgrel. A
       # package is behind when its pkgver is lower than the release, so a
-      # package that a maintainer bumped past the release is left alone
+      # package that a maintainer bumped past the release is left alone. The
+      # pkgrel is that of the recipe when the recipe names the release, and
+      # else 1
       - id: check
         name: Compare the AUR packages with the latest release
         env:
@@ -53,7 +62,11 @@ jobs:
               exit 1
             fi
             echo "$PACKAGE: $CUR"
-            if dpkg --compare-versions "${VER#v}" gt "${CUR%-*}"; then
+            REL=1
+            if grep -qxF "pkgver=${VER#v}" "contrib/aur/$PACKAGE/PKGBUILD"; then
+              REL=$(sed -n 's/^pkgrel=//p' "contrib/aur/$PACKAGE/PKGBUILD")
+            fi
+            if dpkg --compare-versions "${VER#v}-$REL" gt "$CUR"; then
               STALE+=("$PACKAGE")
             fi
           done
@@ -89,6 +102,9 @@ jobs:
           # runs as this user instead
           useradd -m build
           echo "build ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+
+      - name: Checkout code
+        uses: actions/checkout@v7
 
       - name: Add AUR SSH key
         uses: shimataro/ssh-key-action@v2
@@ -130,12 +146,19 @@ jobs:
           git config --global --add safe.directory $REPO_PATH
           git -C $REPO_PATH config user.name "$AUTHOR_NAME"
           git -C $REPO_PATH config user.email "$AUTHOR_EMAIL"
-          sed -i "s/pkgver=.*$/pkgver=${VER#v}/" $REPO_PATH/PKGBUILD
+          # the recipe has its own pkgrel only for the release that it names
+          cp contrib/aur/$PACKAGE/PKGBUILD $REPO_PATH/PKGBUILD
+          SUBJECT="Update $APP version to ${VER}"
+          if ! grep -qxF "pkgver=${VER#v}" $REPO_PATH/PKGBUILD; then
+            sed -i "s/^pkgver=.*$/pkgver=${VER#v}/; s/^pkgrel=.*$/pkgrel=1/" $REPO_PATH/PKGBUILD
+          elif ! grep -qx 'pkgrel=1' $REPO_PATH/PKGBUILD; then
+            SUBJECT="Update the package of $APP ${VER}"
+            CHANGELOG="The recipe changed. The version of $APP is the same."
+          fi
           # the capture keeps the arch suffix, so sha256sums_x86_64 and
           # sha256sums_aarch64 are cleared along with the plain one and
           # updpkgsums fills in all three
           sed -i "s/sha256sums\([^=]*\)=.*$/sha256sums\1=('SKIP')/" $REPO_PATH/PKGBUILD
-          sed -i "s/pkgrel=.*$/pkgrel=1/" $REPO_PATH/PKGBUILD
           chown -R build:build $WORKDIR
           pushd $REPO_PATH &> /dev/null
           sudo -u build bash -c 'updpkgsums'
@@ -144,6 +167,6 @@ jobs:
           git -C $REPO_PATH add PKGBUILD .SRCINFO
           # git joins the two -m values with a blank line. The notes go in as
           # they are, with no printf %b, so a backslash in them is kept
-          git -C $REPO_PATH commit -m "Update $APP version to ${VER}" -m "$CHANGELOG"
+          git -C $REPO_PATH commit -m "$SUBJECT" -m "$CHANGELOG"
           git -C $REPO_PATH show -C
           git -C $REPO_PATH push origin master

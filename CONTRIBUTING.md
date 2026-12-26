@@ -534,8 +534,8 @@ run to some types. W63 in `docs/BACKLOG.md` lists the differences that are known
 Run it after a change to a PostgreSQL driver or to `drivers/pgwire/pgshared`, and
 after an update of tblfmt.
 
-`contrib/` keeps only the scripts that usql runs against a database and the
-client setup for a few drivers. A sample `config.yaml`, a sample `init.sql`,
+`contrib/` keeps only the scripts that usql runs against a database, the client
+setup for a few drivers, and the recipes of the AUR packages in `aur/`. A sample `config.yaml`, a sample `init.sql`,
 and `chart.sql`, which draws a table of PostgreSQL with `\chart`, are in
 `_samples/`.
 

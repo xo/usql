@@ -40,7 +40,9 @@ the same choices as its D52, D53 and D66.
 - `.github/workflows/aur.yml` keeps the AUR packages `usql` and `usql-bin`
   at the latest published release. It runs every 12 hours, at 00:23 and
   12:23 UTC, and can also be started by hand. `usql` builds from the release
-  tarball, and `usql-bin` takes the release archives.
+  tarball, and `usql-bin` takes the release archives. The recipes are in
+  `contrib/aur/`, and the workflow publishes them with the version and the
+  checksums of the release (W111).
 - Each reads the tag of the latest published release, and bumps only what is
   behind it. A formula or a package at the release, or past it, is left
   alone. If a bump fails, the next run tries again.

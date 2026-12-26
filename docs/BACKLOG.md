@@ -7016,3 +7016,17 @@ and the workflow publishes the release and announces it. See
 [D7](decisions/D007-a-release-builds-only-for-a-version-tag.md). The steps for
 the notes and for publishing ran on a machine against a stand-in for `gh`. The
 next tag is the first real run.
+
+## W111. The AUR recipes are in this repository: Done
+
+The workflow `aur.yml` changed only the version and the checksums of each recipe
+in the AUR, so the rest stayed as it was for v0.21.6. The packages had no man
+pages. On 2026-12-26 the maintainer decided that the recipes live here, in
+`contrib/aur/usql/PKGBUILD` and `contrib/aur/usql-bin/PKGBUILD`, and that the
+workflow publishes them.
+
+- Both packages install the three man pages, and name `unixodbc` as an optional
+  dependency for ODBC. `usql` builds with the tags that `build.sh -T` prints.
+- To publish a change of a recipe between two releases, set its `pkgver` to the
+  latest release and raise its `pkgrel`. At the next release, the workflow writes
+  the new version and a `pkgrel` of 1 into its copy.
