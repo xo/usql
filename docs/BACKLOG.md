@@ -7125,7 +7125,7 @@ Each one was tested with the sample shop of usql-site, on PostgreSQL 18, MySQL
   because a TIMESTAMP of DuckDB holds six digits of a second. Without it, the
   dump stops before it writes a row. This is a change for a user of v0.22.1.
 
-## W117. Prepare v0.22.2
+## W117. Prepare v0.22.2: Done
 
 On 2026-12-27 the maintainer decided that the next release is a point release,
 because the signing certificate is not issued. v0.23.0 stays the first signed
@@ -7140,6 +7140,5 @@ release (W92).
   the comparison with `mysqldump` failed, because the machine has the `mysqldump`
   of MariaDB. `build.sh -v 0.22.2` made the archive for Linux on amd64.
 
-Left to do before the tag: run `macos.yml` on the commit of the release, and make
-sure that the variables `SIGNPATH_ENABLED` and `APPLE_SIGNING_ENABLED` are not
-`true`.
+The maintainer ran `macos.yml` on 1e3959d and approved the tag. The release came
+out on 2026-12-27 with its 10 files.

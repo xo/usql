@@ -6,11 +6,15 @@ stops can be picked up again. Update it at each checkpoint.
 No work is in progress across sessions. W36, which this file followed, is
 done, and [BACKLOG.md](BACKLOG.md) holds its record. Two items wait for a
 maintainer. W92 waits for the production certificate of SignPath Foundation
-and the certificate of Apple. Signing is for v0.23.0. The next release is the
-point release v0.22.2, which ships unsigned.
-W10 waits for W92, because the maintainer submits usql to winget after a
+and the certificate of Apple. Signing is for v0.23.0. The next release is not
+planned yet. W10 waits for W92, because the maintainer submits usql to winget after a
 release has a signed `usql.exe`. The items below wait on another
 repository. Each is open in the item that it names.
+
+v0.22.2 was published on 2026-12-27, unsigned. It is the first release that the
+workflow published and announced from its tag, with no step by hand (W110). Both
+of its programs for Linux on amd64 ran on that day. The macOS workflow and the
+Windows build passed on its commit.
 
 v0.22.1 was published on 2026-12-26. Its programs for Linux on amd64 and for
 macOS on Intel ran on that day, and the maintainer ran the universal program on
