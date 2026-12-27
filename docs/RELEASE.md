@@ -1,13 +1,17 @@
-# The next release, v0.22.1
+# The next release, v0.22.2
 
-This file lists what changed in usql since v0.21.6, and what must be checked
-by hand before the release of v0.22.1. It is the largest set of changes that
-usql has had. Automated tests cover much of it, and a maintainer checks the rest by
-hand.
+This file lists what changed in usql, and what must be checked by hand before a
+release. v0.22.2 is a point release. "What changed since v0.22.1" lists its
+changes. "What changed in v0.22.1" lists the changes from v0.21.6 to v0.22.1,
+which is the largest set of changes that usql has had. Automated tests cover much
+of it, and a maintainer checks the rest by hand.
+
+v0.22.2 has no signature. The maintainer decided on 2026-12-27 that signing waits
+for the certificate, and that v0.23.0 is the first signed release (W92).
 
 v0.22.0 is a tag with no release. Its workflow failed when it packed the Windows
 zip, and the Go module proxy already had the tag, so the version cannot move to
-another commit (W107). `go.mod` of v0.22.1 retracts it.
+another commit (W107). `go.mod` retracts it from v0.22.1 on.
 
 Each check names the databases it covers. Tick a check off in a copy of this
 file, not here. When a check finds a fault, record it in
@@ -66,12 +70,54 @@ Read these first. Some of them can stop the release.
   but does not write. A dump does not load a Cassandra table that has a
   compound primary key or a `duration` column, and it leaves out the composite
   types of CockroachDB with no warning. A dump with `--table` makes no schema,
-  as with pg_dump, but it also writes the types, the sequences and the routines
-  of the schema (W106).
+  as with pg_dump, so the schema must exist where the script runs (W106).
+- On Oracle, the first `\d` of a table takes about 20 seconds on a server
+  that has no plans in memory, and the next one takes about 5 (W116).
 
-## What changed
+## What changed since v0.22.1
 
-usql requires dbfwd v0.4.0, dbmeta v0.55.15, dburl v0.61.0, ox v0.10.4,
+usql requires dbmeta v0.57.0, transit v0.15.1, zuzu v0.14.9 and pgx v5.14.1, and
+Go 1.27.5.
+
+One change can stop a script that worked:
+
+- A dump of SQL Server for DuckDB needs `-allow-lossy` when a table has a
+  `datetime2(7)` column, which is the default precision. A TIMESTAMP of DuckDB
+  holds six digits of a second. Without the option, the dump stops before it
+  writes a row (W116).
+
+Fixes:
+
+- pgx v5.14.1 fixes an SQL injection in the simple protocol
+  (GHSA-m6r9-8553-h4xj). usql uses that protocol only when the URL has
+  `default_query_exec_mode=simple_protocol`.
+- `\sf` and `\ef` work on MySQL, MariaDB, Oracle and DuckDB (W116).
+- `\dump -target duckdb` writes an enum of PostgreSQL, MySQL and ClickHouse as an
+  ENUM, and gives the second index with a name another name. The scripts of these
+  databases did not load before (W116).
+- A dump with `--table` holds only the types, sequences and routines that the
+  table uses. The script of one table did not load on PostgreSQL before (W106).
+- On Oracle, `\dm` lists the materialized views, `\dt` leaves them out, and `\d` of
+  a table takes less time (W116).
+- `EXPLAIN PLAN` and `CALL` on Oracle print their tag. They printed an empty table
+  (W112).
+
+New:
+
+- usql prints the messages of `PRINT` on SQL Server and of `DBMS_OUTPUT` on Oracle
+  to standard error (W112).
+- `zero=on` of `\chart` labels zero on an axis that crosses it (W108).
+- `man usql` has a full description (W115). The help and the packages name
+  <https://usql.app> (W113).
+- The packages for APT, RPM and the AUR install the man pages (W111, W114).
+
+A release needs no work by hand after its tag. The message of the tag holds the
+notes, and the workflow publishes the release and announces it (W110). v0.22.2 is
+the first release that does so, so look at each of its steps.
+
+## What changed in v0.22.1
+
+v0.22.1 requires dbfwd v0.4.0, dbmeta v0.55.15, dburl v0.61.0, ox v0.10.4,
 tblfmt v0.26.1, transit v0.14.1, rline v0.19.6, rasterm v0.4.0 and zuzu
 v0.14.5, all in `go.mod`.
 It builds with no `go.work`.

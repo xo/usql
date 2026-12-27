@@ -7124,3 +7124,22 @@ Each one was tested with the sample shop of usql-site, on PostgreSQL 18, MySQL
 - A `datetime2` column of SQL Server needs `-allow-lossy` for DuckDB now,
   because a TIMESTAMP of DuckDB holds six digits of a second. Without it, the
   dump stops before it writes a row. This is a change for a user of v0.22.1.
+
+## W117. Prepare v0.22.2
+
+On 2026-12-27 the maintainer decided that the next release is a point release,
+because the signing certificate is not issued. v0.23.0 stays the first signed
+release (W92).
+
+- Every module is updated: transit v0.15.1, zuzu v0.14.9, ydb-go-sdk v3.161.1 and
+  pgx v5.14.1, which fixes an SQL injection in the simple protocol
+  (GHSA-m6r9-8553-h4xj). `go.mod` names Go 1.27.5, which has security fixes.
+- [RELEASE.md](RELEASE.md) lists the changes since v0.22.1.
+- The driver and dump tests pass on PostgreSQL 18, CockroachDB 26.4, MariaDB 13.1,
+  SQL Server 2025, Oracle 26ai, ClickHouse 26.11 and YDB 26.4. On MySQL 26.7, only
+  the comparison with `mysqldump` failed, because the machine has the `mysqldump`
+  of MariaDB. `build.sh -v 0.22.2` made the archive for Linux on amd64.
+
+Left to do before the tag: run `macos.yml` on the commit of the release, and make
+sure that the variables `SIGNPATH_ENABLED` and `APPLE_SIGNING_ENABLED` are not
+`true`.

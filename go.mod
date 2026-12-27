@@ -1,6 +1,6 @@
 module github.com/xo/usql
 
-go 1.27.4
+go 1.27.5
 
 // v0.22.0 is a tag with no release and no programs to download. Use v0.22.1.
 retract v0.22.0
@@ -14,7 +14,7 @@ require (
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/goccy/go-yaml v1.19.2
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jeandeaual/go-locale v0.0.0-20250612000132-0ef82f21eade
 	github.com/kenshaw/colors v0.2.4
 	github.com/kenshaw/rasterm v0.4.0
@@ -40,24 +40,24 @@ require (
 	github.com/xo/rline/config v0.3.1
 	github.com/xo/sqlite3wasm v0.2.1
 	github.com/xo/tblfmt v0.26.1
-	github.com/xo/transit v0.14.1
-	github.com/xo/transit/grammars/clickhouse v0.14.1
-	github.com/xo/transit/grammars/cql v0.14.1
-	github.com/xo/transit/grammars/duckdb v0.14.1
-	github.com/xo/transit/grammars/mysql v0.14.1
-	github.com/xo/transit/grammars/neo4j v0.14.1
-	github.com/xo/transit/grammars/oracle v0.14.1
-	github.com/xo/transit/grammars/postgres v0.14.1
-	github.com/xo/transit/grammars/sql v0.14.1
-	github.com/xo/transit/grammars/sqlite3 v0.14.1
-	github.com/xo/transit/grammars/sqlserver v0.14.1
-	github.com/xo/transit/grammars/surrealdb v0.14.1
-	github.com/xo/transit/grammars/trino v0.14.1
-	github.com/xo/transit/grammars/usql v0.14.1
-	github.com/xo/transit/grammars/ydb v0.14.1
-	github.com/xo/transit/styles v0.14.1
-	github.com/xo/zuzu v0.14.6
-	github.com/ydb-platform/ydb-go-sdk/v3 v3.161.0
+	github.com/xo/transit v0.15.1
+	github.com/xo/transit/grammars/clickhouse v0.15.1
+	github.com/xo/transit/grammars/cql v0.15.1
+	github.com/xo/transit/grammars/duckdb v0.15.1
+	github.com/xo/transit/grammars/mysql v0.15.1
+	github.com/xo/transit/grammars/neo4j v0.15.1
+	github.com/xo/transit/grammars/oracle v0.15.1
+	github.com/xo/transit/grammars/postgres v0.15.1
+	github.com/xo/transit/grammars/sql v0.15.1
+	github.com/xo/transit/grammars/sqlite3 v0.15.1
+	github.com/xo/transit/grammars/sqlserver v0.15.1
+	github.com/xo/transit/grammars/surrealdb v0.15.1
+	github.com/xo/transit/grammars/trino v0.15.1
+	github.com/xo/transit/grammars/usql v0.15.1
+	github.com/xo/transit/grammars/ydb v0.15.1
+	github.com/xo/transit/styles v0.15.1
+	github.com/xo/zuzu v0.14.9
+	github.com/ydb-platform/ydb-go-sdk/v3 v3.161.1
 	github.com/yookoala/realpath v1.0.0
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
