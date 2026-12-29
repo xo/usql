@@ -7006,6 +7006,14 @@ nothing about usql. The steps that start Oracle and run its tests have
 `continue-on-error`, and a last step writes a warning. So a real fault in the
 Oracle driver is only a warning too. Read the warnings before a release.
 
+On 2026-12-29 the cause was found. While the server starts, `dbrun` of dbmeta logs
+in as SYSTEM each second, and the image changes the password of SYSTEM in that
+time. A login can hold the lock on the user, and then the statement fails. On a
+running server it failed in 11 of 120 tries beside such logins, and in none of 350
+without them. The session of dbmeta has the cause and a fix that held in 1,000
+tries. When usql moves to a dbmeta with the fix, ask the maintainer if Oracle can
+fail the workflow again.
+
 ## W110. The Release workflow publishes the release: Done
 
 On 2026-12-26 the maintainer asked that a release needs no work by hand after
@@ -7142,3 +7150,16 @@ release (W92).
 
 The maintainer ran `macos.yml` on 1e3959d and approved the tag. The release came
 out on 2026-12-27 with its 10 files.
+
+## W118. The toolchain of the Windows builds is pinned: Done
+
+On 2026-12-27 the job for Windows failed in run 52124327127, because the source
+of winget did not answer. The step also did not do what its comment said. It named
+no version, so winget installed the newest WinLibs, and the gcc went from 14 to
+16.2.0 with no change in this repository.
+
+`.github/scripts/mingw.sh` now downloads one release of WinLibs from GitHub, tries
+the download again when it fails, and checks its SHA-256. It is the file that built
+v0.22.2. `test.yml` and `release.yml` both run the script, so they cannot differ.
+The step that warned about a gcc other than 14 is gone, because gcc 16.2.0 links
+the archives of the duckdb driver.

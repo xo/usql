@@ -232,61 +232,16 @@ jobs:
     steps:
       - name: Install build dependencies
         run: choco install zip
-      # The duckdb driver links prebuilt static archives that were built by
-      # MinGW-Builds GCC 14.2.0 for x86_64, UCRT, posix-seh. Linking needs a
-      # toolchain matching all three: the MSVCRT gcc fails on __stdio_common_*
-      # because the archives want UCRT, and a newer UCRT gcc fails on
-      # __emutls_v._ZSt11__once_call because its libstdc++ no longer uses
-      # emulated TLS there. MSYS2 ships a newer gcc in both environments, so
-      # this pins the version with winget instead.
-      - name: Install MinGW toolchain for duckdb
-        shell: pwsh
-        run: |
-          winget install --id BrechtSanders.WinLibs.POSIX.UCRT.LLVM --exact --silent `
-            --accept-package-agreements --accept-source-agreements
-          $bin = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT.LLVM_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin'
-          if (-not (Test-Path $bin)) { throw "the toolchain is not at $bin" }
-          # First on PATH, so it wins over any other gcc on the image.
-          "$bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-      - name: Check the toolchain
+      # The duckdb driver needs a toolchain that matches its archives
+      - name: Install MinGW toolchain for duckdb
         shell: bash
-        run: |
-          gcc --version
-          gcc -dumpmachine
-          # The duckdb archives were built by MinGW-Builds GCC 14.2.0 for UCRT
-          # with posix-seh. A mismatch on either axis only appears at link,
-          # with undefined symbols that name neither as the cause, so describe
-          # the toolchain here where it can be read plainly.
-          #
-          # This reports and never fails. The build that follows is the real
-          # test, and a wrong guess here must not be able to block a release.
-          #
-          # _UCRT comes from the UCRT headers rather than from the compiler,
-          # so a header has to be included before asking for it. Do not test
-          # gcc -dumpmachine either: it reports x86_64-w64-mingw32 for the
-          # MSVCRT and UCRT builds alike, because the target triple does not
-          # carry the runtime.
-          ucrt=no
-          if echo '#include <stdio.h>' | gcc -E -dM - 2>/dev/null | grep -q '^#define _UCRT'; then
-            ucrt=yes
-          fi
-          major=$(gcc -dumpversion 2>/dev/null | cut -d. -f1)
-          echo "runtime: UCRT=$ucrt  gcc major: $major"
-          if [ "$ucrt" != "yes" ]; then
-            echo "warning: this gcc targets MSVCRT, and the duckdb archives need UCRT." >&2
-            echo "         expect undefined references to __stdio_common_vsnprintf_s." >&2
-          fi
-          if [ "$major" != "14" ]; then
-            echo "warning: this gcc is $major, and the duckdb archives need 14." >&2
-            echo "         a newer libstdc++ drops emulated TLS, so expect an" >&2
-            echo "         undefined reference to __emutls_v._ZSt11__once_call." >&2
-          fi
+        run: .github/scripts/mingw.sh
       - name: Build amd64
         shell: bash
         run: |
