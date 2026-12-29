@@ -6997,7 +6997,7 @@ and that `\chart` takes `zero=on`. The option writes `zuzu.zeroLabel` into the
 sets the key wins, as a size in the spec wins over `size`. The release after
 v0.22.1 has the option.
 
-## W109. A failure of Oracle does not fail CI: Done
+## W109. A failure of Oracle did not fail CI for some days: Done
 
 On 2026-12-26 the maintainer decided that Oracle cannot fail the workflow
 `test.yml`. The setup of the Oracle image fails now and then on `ALTER USER
@@ -7011,8 +7011,12 @@ in as SYSTEM each second, and the image changes the password of SYSTEM in that
 time. A login can hold the lock on the user, and then the statement fails. On a
 running server it failed in 11 of 120 tries beside such logins, and in none of 350
 without them. The session of dbmeta has the cause and a fix that held in 1,000
-tries. When usql moves to a dbmeta with the fix, ask the maintainer if Oracle can
-fail the workflow again.
+tries.
+
+On 2026-12-30, usql moved to dbmeta v0.58.1 (W119). Its `dbrun` logs in to Oracle
+only after the setup of the image is done, and it stops the wait when the container
+stopped. On the same day the maintainer decided that Oracle can fail the workflow
+again, so `continue-on-error` and the warning are gone.
 
 ## W110. The Release workflow publishes the release: Done
 
@@ -7163,3 +7167,13 @@ the download again when it fails, and checks its SHA-256. It is the file that bu
 v0.22.2. `test.yml` and `release.yml` both run the script, so they cannot differ.
 The step that warned about a gcc other than 14 is gone, because gcc 16.2.0 links
 the archives of the duckdb driver.
+
+## W119. usql uses dbmeta v0.58.1: Done
+
+The release fixes the start of Oracle in CI (W109). It also changes two results of
+usql:
+
+- A dump of a Cassandra or ScyllaDB table loads when the primary key has more than
+  one column.
+- On SQL Server, `\d` and a dump name the schema collection of an `xml` column,
+  such as `xml([app].[doc])`.
